@@ -1,32 +1,61 @@
 # pdf2docx
 
+[![Test and build](https://github.com/transmute-app/pdf2docx/actions/workflows/test.yml/badge.svg)](https://github.com/transmute-app/pdf2docx/actions/workflows/test.yml)
+[![Visual regression tests](https://github.com/transmute-app/pdf2docx/actions/workflows/visual.yml/badge.svg)](https://github.com/transmute-app/pdf2docx/actions/workflows/visual.yml)
 
-![python-version](https://img.shields.io/badge/python->=3.6-green.svg)
-![pypi-downloads](https://img.shields.io/pypi/dm/pdf2docx)
+Convert text, images and tables in a PDF into an editable Word document.
+This community fork builds on [ArtifexSoftware/pdf2docx 0.5.13](https://github.com/ArtifexSoftware/pdf2docx/tree/v0.5.13).
+[Transmute](https://github.com/transmute-app/transmute) maintains the fork independently.
+It uses the current PyMuPDF import and adds an opt-in conversion mode for large files.
 
-## ⚠️ Project Status
+## Install
 
-**pdf2docx is no longer actively maintained by Artifex.**
+Use Python 3.10 or newer in a fresh virtual environment. The distribution
+is called **transmute-pdf2docx**. It shares the Python module and command
+name with upstream, so install only one distribution per environment.
 
-The repository will remain available and has been **relicensed under the MIT License** so that the community can freely use, fork, and maintain the project.
+```sh
+python -m pip install git+https://github.com/transmute-app/pdf2docx.git@main
+pdf2docx convert report.pdf report.docx
+```
 
-Pull requests from the community are welcome, but [Artifex](https://artifex.com) no longer provides active development or maintenance.
+This installs the development branch. For reproducible builds, replace
+`main` with a commit SHA or use a tested wheel from [GitHub Releases](https://github.com/transmute-app/pdf2docx/releases).
 
----
+## Convert in Python
 
-If you are looking for a **full-featured PDF processing library**, consider using [PyMuPDF](https://github.com/pymupdf/PyMuPDF) or [MuPDF.NET](https://github.com/ArtifexSoftware/MuPDF.NET).
+```python
+from contextlib import closing
+from pdf2docx import Converter
 
-## Documentation
+with closing(Converter("report.pdf")) as converter:
+    converter.convert("report.docx", raw_exceptions=True)
+```
 
-- [Installation](https://pdf2docx.readthedocs.io/en/latest/installation.html)
-- [Quickstart](https://pdf2docx.readthedocs.io/en/latest/quickstart.html)
-    - [Convert PDF](https://pdf2docx.readthedocs.io/en/latest/quickstart.convert.html)
-    - [Extract table](https://pdf2docx.readthedocs.io/en/latest/quickstart.table.html)
-    - [Command Line Interface](https://pdf2docx.readthedocs.io/en/latest/quickstart.cli.html)
-    - [Graphic User Interface](https://pdf2docx.readthedocs.io/en/latest/quickstart.gui.html)
-- [Technical Documentation (In Chinese)](https://pdf2docx.readthedocs.io/en/latest/techdoc.html)
-- [API Documentation](https://pdf2docx.readthedocs.io/en/latest/modules.html)
+To select specific pages, pass zero-based indexes such as `pages=[0, 2]`.
+To extract tables as nested lists, call `converter.extract_tables()`.
 
-## Sample
+### Large documents
 
-![sample_compare.png](https://s1.ax1x.com/2020/08/04/aDryx1.png)
+```python
+with closing(Converter("catalog.pdf")) as converter:
+    converter.convert_batched("catalog.docx", batch_size=10)
+```
+
+This processes the full PDF in order, scans fonts once and stages unique images
+on disk beside the destination. The Word document structure stays in memory.
+Choose a smaller batch to retain fewer page layouts at once. The destination
+is replaced only after the document saves successfully. This method requires
+a filesystem path and leaves the parsed page collection unpopulated.
+
+PDF layout reconstruction is approximate. Fonts, rotation and complex tables
+can affect the result. Scans need a text layer for editable text.
+
+## Contributing
+
+See the [contribution guide](.github/CONTRIBUTING.md) for tests and releases.
+Please [report conversion issues](https://github.com/transmute-app/pdf2docx/issues)
+with the smallest non-sensitive example that reproduces the problem.
+
+The project retains the [MIT license](LICENSE) and original attribution.
+Dependencies have their own licenses, including [PyMuPDF](https://github.com/pymupdf/PyMuPDF).

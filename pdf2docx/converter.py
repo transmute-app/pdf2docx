@@ -6,17 +6,11 @@ from multiprocessing import Pool, cpu_count
 from time import perf_counter
 from typing import AnyStr, IO, Union
 
-import fitz
+import pymupdf as fitz
 from docx import Document
 
 from .page.Page import Page
 from .page.Pages import Pages
-
-# check PyMuPDF version
-# 1.19.0 <= v <= 1.23.8, or v>=1.23.16
-v = list(map(int, fitz.VersionBind.split(".")))
-if v < [1,19,0] or [1,23,8]<v<[1,23,16]:
-    raise SystemExit("1.19.0 <= PyMuPDF <= 1.23.8, or PyMuPDF>=1.23.16 is required for pdf2docx.")
 
 # logging
 logging.basicConfig(
@@ -132,6 +126,16 @@ class Converter:
             .parse_pages(**kwargs)
 
 
+    def _authenticate(self):
+        # encrypted pdf ?
+        if self._fitz_doc.needs_pass:
+            if not self.password:
+                raise ConversionException(f'Require password for {self.filename_pdf}.')
+
+            elif not self._fitz_doc.authenticate(self.password):
+                raise ConversionException('Incorrect password.')
+
+
     def load_pages(self, start:int=0, end:int=None, pages:list=None):
         '''Step 1 of converting process: open PDF file with ``PyMuPDF``, 
         especially for password encrypted file.
@@ -143,13 +147,7 @@ class Converter:
         '''
         logging.info(self._color_output('[1/4] Opening document...'))
 
-        # encrypted pdf ?
-        if self._fitz_doc.needs_pass:
-            if not self.password:
-                raise ConversionException(f'Require password for {self.filename_pdf}.')
-
-            elif not self._fitz_doc.authenticate(self.password):
-                raise ConversionException('Incorrect password.')
+        self._authenticate()
 
         # initialize empty pages
         num = len(self._fitz_doc)
@@ -355,6 +353,25 @@ class Converter:
             self.parse(start, end, pages, **settings).make_docx(docx_filename, **settings)
 
         logging.info('Terminated in %.2fs.', perf_counter()-t0)        
+
+
+    def convert_batched(self, output, *, batch_size: int = 10):
+        """Write all pages to a path, releasing layouts between batches.
+
+        Image data is staged next to the destination. The DOCX structure remains
+        in memory. Any page error aborts conversion and leaves the destination
+        untouched. This method does not populate the parsed pages collection.
+        """
+        from pathlib import Path
+        from .batches import convert_batches
+
+        if type(batch_size) is not int or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        destination = Path(output)
+        if self.filename_pdf and destination.resolve() == Path(self.filename_pdf).resolve():
+            raise ValueError("The output must differ from the source PDF")
+        self._authenticate()
+        convert_batches(self.fitz_doc, destination, batch_size, self.default_settings)
 
 
     def extract_tables(self, start:int=0, end:int=None, pages:list=None, **kwargs):

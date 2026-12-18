@@ -28,16 +28,12 @@ author = 'Artifex Software, Inc.'
 # built documents.
 #
 # The full version, including alpha/beta/rc tags.
-def get_version(fname):
-    if os.path.exists(fname):
-        with open(fname, 'r') as f:
-            release = f.readline().strip()
-    else:
-        release = 'alpha'
+from importlib.metadata import PackageNotFoundError, version as package_version
 
-    return release
-
-version = get_version('../version.txt')
+try:
+    version = package_version('transmute-pdf2docx')
+except PackageNotFoundError:
+    version = 'development'
 
 # -- General configuration ---------------------------------------------------
 

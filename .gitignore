@@ -20,3 +20,7 @@ build/
 dist/
 *egg-info/
 pdf2docx*.rst
+
+.venv*/
+.pytest_cache/
+.ruff_cache/

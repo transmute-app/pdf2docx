@@ -1,0 +1,128 @@
+"""Exercise the public API with generated, redistributable PDF inputs."""
+
+from contextlib import closing
+from io import BytesIO
+import subprocess
+import sys
+from zipfile import ZipFile
+
+from docx import Document
+import pymupdf
+import pytest
+
+from pdf2docx import Converter
+from pdf2docx.converter import ConversionException
+from pdf2docx.page.Page import Page
+
+
+@pytest.fixture
+def report():
+    with pymupdf.open() as pdf:
+        pdf.new_page(width=400, height=700)
+        for number, color in enumerate((45, 100, 45, 200), 2):
+            page = pdf.new_page(width=400 if number % 2 else 600, height=700)
+            page.insert_text((40, 40), f"Report page {number}")
+            image = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 120, 100), False)
+            image.clear_with(color)
+            page.insert_image((40, 100, 160, 200), stream=image.tobytes("png"))
+        return pdf.tobytes()
+
+
+def test_import_without_legacy_module():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['fitz'] = None; import pdf2docx",
+        ],
+        check=True,
+    )
+
+
+def test_selected_pages_in_memory(report):
+    output = BytesIO()
+    with closing(Converter(stream=report)) as converter:
+        converter.convert(output, pages=[1, 3], raw_exceptions=True)
+    assert [p.text for p in Document(output).paragraphs if p.text] == [
+        "Report page 2",
+        "Report page 4",
+    ]
+
+
+def test_batches_preserve_pages_and_share_images(report, tmp_path, monkeypatch):
+    scans = []
+    get_fonts = pymupdf.Page.get_fonts
+
+    def count_fonts(page, *args, **kwargs):
+        scans.append(page.number)
+        return get_fonts(page, *args, **kwargs)
+
+    monkeypatch.setattr(pymupdf.Page, "get_fonts", count_fonts)
+    output = tmp_path / "report.docx"
+    with closing(Converter(stream=report)) as converter:
+        converter.convert_batched(output, batch_size=2)
+        assert not converter.pages
+
+    assert scans == list(range(5))
+    doc = Document(output)
+    assert [s.page_width.pt for s in doc.sections] == [400, 600, 400, 600, 400]
+    assert [p.text for p in doc.paragraphs if p.text] == [
+        f"Report page {n}" for n in range(2, 6)
+    ]
+    assert len(doc.inline_shapes) == 4
+    with ZipFile(output) as package:
+        assert package.testzip() is None
+        assert len([n for n in package.namelist() if n.startswith("word/media/")]) == 3
+    assert list(tmp_path.iterdir()) == [output]
+
+
+def test_failed_batch_preserves_existing_document(report, tmp_path, monkeypatch):
+    output = tmp_path / "existing.docx"
+    output.write_bytes(b"previous conversion")
+    render = Page.make_docx
+
+    def fail_on_third_page(page, document):
+        if page.id == 2:
+            assert list(tmp_path.rglob("image1.png"))
+            raise RuntimeError("render error")
+        render(page, document)
+
+    monkeypatch.setattr(Page, "make_docx", fail_on_third_page)
+    with closing(Converter(stream=report)) as converter:
+        with pytest.raises(RuntimeError, match="render error"):
+            converter.convert_batched(output, batch_size=2)
+    assert output.read_bytes() == b"previous conversion"
+    assert list(tmp_path.iterdir()) == [output]
+
+
+@pytest.mark.parametrize("size", [0, -1, 1.5, True])
+def test_invalid_batch_size(report, tmp_path, size):
+    with closing(Converter(stream=report)) as converter:
+        with pytest.raises(ValueError, match="batch_size"):
+            converter.convert_batched(tmp_path / "output.docx", batch_size=size)
+    assert not list(tmp_path.iterdir())
+
+
+def test_password_and_source_protection(tmp_path):
+    source = tmp_path / "source.pdf"
+    output = tmp_path / "result.docx"
+    with pymupdf.open() as pdf:
+        pdf.new_page().insert_text((40, 40), "Private")
+        pdf.save(
+            source,
+            encryption=pymupdf.PDF_ENCRYPT_AES_256,
+            user_pw="test",
+            owner_pw="owner",
+        )
+    original = source.read_bytes()
+    for password in (None, "wrong"):
+        with closing(Converter(str(source), password)) as converter:
+            with pytest.raises(ConversionException, match="password"):
+                converter.convert_batched(output)
+        assert not output.exists()
+    with closing(Converter(str(source), "test")) as converter:
+        with pytest.raises(ValueError, match="source PDF"):
+            converter.convert_batched(source)
+        converter.convert_batched(output)
+    assert source.read_bytes() == original
+    assert "Private" in [p.text for p in Document(output).paragraphs]

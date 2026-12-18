@@ -12,17 +12,19 @@ from ..font.Fonts import Fonts
 class Pages(BaseCollection):
     '''A collection of ``Page``.'''
 
-    def parse(self, fitz_doc, **settings):
+    def parse(self, fitz_doc, *, fonts=None, **settings):
         '''Analyze document structure, e.g. page section, header, footer.
 
         Args:
             fitz_doc (fitz.Document): ``PyMuPDF`` Document instance.
+            fonts (Fonts): Precomputed document font map shared by batches.
             settings (dict): Parsing parameters.
         '''
         # ---------------------------------------------
         # 0. extract fonts properties, especially line height ratio
         # ---------------------------------------------
-        fonts = Fonts.extract(fitz_doc)
+        if fonts is None:
+            fonts = Fonts.extract(fitz_doc)
 
         # ---------------------------------------------
         # 1. extract and then clean up raw page

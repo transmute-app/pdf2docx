@@ -10,7 +10,7 @@ Both raster images and vector graphics are considered:
 
 import logging
 import math
-import fitz
+import pymupdf as fitz
 from ..common.Collection import Collection
 from ..common.share import BlockType
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
@@ -104,7 +104,7 @@ class ImagesExtractor:
         if matrix is None:
             return 0
         try:
-            a, b, c, d = matrix.a, matrix.b, matrix.c, matrix.d
+            a, b = matrix.a, matrix.b
         except AttributeError:
             return 0
         # Round to nearest 90 degrees using atan2

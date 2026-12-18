@@ -31,7 +31,7 @@ from .Lines import Lines
 from ..image.ImageSpan import ImageSpan
 from ..common.share import (RectType, TextAlignment, lower_round)
 from ..common.Block import Block
-from ..common.share import (rgb_component_from_name, lower_round)
+from ..common.share import rgb_component_from_name
 from ..common import constants
 from ..common import docx
 

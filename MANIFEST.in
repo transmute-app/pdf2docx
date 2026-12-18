@@ -1,6 +1,5 @@
-include *.md
-include LICENSE*
-include requirements.txt
+prune .github
+prune docs
 prune test
-include test/*.py
-include test/samples/*.pdf
+exclude .gitignore .readthedocs.yaml Makefile requirements-dev.txt
+include LICENSE README.md requirements.txt

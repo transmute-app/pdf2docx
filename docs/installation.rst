@@ -1,52 +1,19 @@
 .. include:: header.rst
 
 Installation
-====================
+============
 
-``pdf2docx`` can be installed from either PyPI or the source code.
+Install this fork in a new Python 3.10+ virtual environment::
 
+  python -m pip install git+https://github.com/transmute-app/pdf2docx.git@main
 
-Install from PyPI
--------------------
+For development, clone the repository and run this in the checkout::
 
-Type the command below for a new installation::
+  python -m pip install -e . -r requirements-dev.txt
 
-  $ pip install pdf2docx
+Both upstream and this fork provide the same module and command.
+Install only one of them per environment. To remove this fork::
 
-Or, upgrade this library with::
-
-  $ pip install --upgrade pdf2docx
-
-
-Install from source code remotely
---------------------------------------
-
-Install ``pdf2docx`` directly from the ``master`` branch::
-
-  $ pip install git+git://github.com/ArtifexSoftware/pdf2docx.git@master --upgrade
-
-.. note::
-  In this way, ``pdf2docx`` might have a higher version than PyPI, which is not released yet.
-
-
-Install from source code locally
----------------------------------------
-
-Clone or download `pdf2docx <https://github.com/ArtifexSoftware/pdf2docx>`_, navigate to the root directory and run::
-
-  $ python setup.py install 
-
-Or, install it in developing mode::
-
-  $ python setup.py develop
-
-
-Uninstall
---------------
-
-::
-
-  $ pip uninstall pdf2docx
-
+  python -m pip uninstall transmute-pdf2docx
 
 .. include:: footer.rst

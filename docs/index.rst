@@ -8,7 +8,7 @@ to extract data from **PDF** with PyMuPDF_, parse layout with rule, and
 generate **docx** files with ``python-docx``.
 
 
-:title:`pdf2docx` is hosted on `GitHub <https://github.com/ArtifexSoftware/pdf2docx>`_ and registered on `PyPI <https://pypi.org/project/pdf2docx/>`_.
+This community fork is maintained by `Transmute <https://github.com/transmute-app/pdf2docx>`_.
 
 ----
 

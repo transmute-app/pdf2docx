@@ -1,40 +1,20 @@
-# Project makefile
+PYTHON ?= python
+.PHONY: install lint test visual build check
 
-# working directories and files
-#
-TOPDIR		:=$(shell pwd)
-SRC			:=$(TOPDIR)/pdf2docx
-BUILD		:=$(TOPDIR)/build
-DOCSRC		:=$(TOPDIR)/doc
-TEST		:=$(TOPDIR)/test
-CLEANDIRS	:=.pytest_cache pdf2docx.egg-info dist
+install:
+	$(PYTHON) -m pip install -e . -r requirements-dev.txt
 
-# pip install sphinx_rtd_theme
-
-.PHONY: src doc test clean
-
-src:
-	@python setup.py sdist --formats=gztar,zip && \
-	python setup.py bdist_wheel
-
-doc:
-	@if [ -f "$(DOCSRC)/Makefile" ] ; then \
-	    ( cd "$(DOCSRC)" && make html MODULEDIR="$(SRC)" BUILDDIR="$(BUILD)" ) || exit 1 ; \
-	fi
+lint:
+	$(PYTHON) -m ruff check pdf2docx test
 
 test:
-	@if [ -f "$(TEST)/Makefile" ] ; then \
-	    ( cd "$(TEST)" && make test SOURCEDIR="$(SRC)" ) || exit 1 ; \
-	fi
+	$(PYTHON) -m pytest --cov=pdf2docx --cov-report=term-missing
 
-clean:
-	@if [ -e "$(DOCSRC)/Makefile" ] ; then \
-	    ( cd "$(DOCSRC)" && make $@ BUILDDIR="$(BUILD)" ) || exit 0 ; \
-	fi
-	@for p in $(CLEANDIRS) ; do \
-	    if [ -d "$(TOPDIR)/$$p" ];  then rm -rf "$(TOPDIR)/$$p" ; fi ; \
-	done
-	@if [ -d "$(BUILD)" ];  then rm -rf "$(BUILD)" ; fi
-	@if [ -e "$(TEST)/Makefile" ] ; then \
-	    ( cd "$(TEST)" && make $@ ) || exit 0 ; \
-	fi
+visual:
+	$(PYTHON) -m pytest -m visual -v
+
+build:
+	$(PYTHON) -m build
+	$(PYTHON) -m twine check --strict dist/*
+
+check: lint test build

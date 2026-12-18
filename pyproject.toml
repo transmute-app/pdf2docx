@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "transmute-pdf2docx"
+dynamic = ["version", "dependencies"]
+description = "Convert PDF files to editable Word documents using PyMuPDF and python-docx"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Artifex Software, Inc." }]
+maintainers = [{ name = "Transmute contributors" }]
+requires-python = ">=3.10"
+keywords = ["pdf-to-word", "pdf-to-docx"]
+
+[project.urls]
+Repository = "https://github.com/transmute-app/pdf2docx"
+Issues = "https://github.com/transmute-app/pdf2docx/issues"
+Upstream = "https://github.com/ArtifexSoftware/pdf2docx"
+
+[project.scripts]
+pdf2docx = "pdf2docx.main:main"
+
+[tool.setuptools.packages.find]
+include = ["pdf2docx*"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = "requirements.txt"}
+
+[tool.setuptools_scm]
+fallback_version = "0.5.14.dev0"
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+python_files = ["test.py", "test_*.py"]
+markers = ["visual: compare rendered documents using LibreOffice or Word"]
+addopts = "-m 'not visual' --strict-markers"
+filterwarnings = ["error:The `fitz` API is deprecated:FutureWarning"]
+
+[tool.ruff.lint]
+select = ["E9", "E722", "F"]
