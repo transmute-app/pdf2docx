@@ -97,6 +97,10 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           python -m pip install dist/*.whl -r requirements-dev.txt
           python -m pip check
-          python -I -m pytest --import-mode=importlib --cov=pdf2docx --cov-report=term --cov-fail-under=80
-          pdf2docx convert test/samples/demo-text.pdf "$RUNNER_TEMP/smoke.docx"
+          # Measure the installed wheel, even when a directory named pdf2docx exists in the checkout.
+          cd "$RUNNER_TEMP"
+          package=$(python -I -c 'from importlib.util import find_spec; print(find_spec("pdf2docx").submodule_search_locations[0])')
+          python -I -m pytest "$GITHUB_WORKSPACE/test" --import-mode=importlib \
+            --cov="$package" --cov-report=term --cov-fail-under=80
+          pdf2docx convert "$GITHUB_WORKSPACE/test/samples/demo-text.pdf" "$RUNNER_TEMP/smoke.docx"
           python -I -c 'from docx import Document; import sys; assert Document(sys.argv[1]).paragraphs' "$RUNNER_TEMP/smoke.docx"
