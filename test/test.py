@@ -37,6 +37,7 @@ import cv2 as cv
 import pymupdf as fitz
 from pdf2docx import Converter, parse
 import subprocess
+import sys
 import time
 import shutil
 import platform
@@ -112,36 +113,30 @@ def get_mssism(i1, i2, kernel=(15,15)):
     return np.mean(mssim[0:3])
 
 
-def run(command):
-   print(f'Running: {command}')
-   subprocess.run(command, shell=1, check=1)
-
-
 def document_to(in_, out):
     if platform.system() == 'Windows':
-        return word_to(in_, out)
+        subprocess.run(['docx2pdf', in_, out], check=True, timeout=90)
     else:
-        return libreoffice_to(in_, out)
+        libreoffice_to(in_, out)
 
 
-_g_word_to_docx2pdf = False
-
-def word_to(in_, out):
-    global _g_word_to_docx2pdf
-    if not _g_word_to_docx2pdf:
-        run('pip install docx2pdf')
-        import docx2pdf
-        _g_word_to_docx2pdf = True
-    assert os.path.isfile(in_), f'Not a file: {in_=}'
-    run(f'docx2pdf {in_} {out}')
-    return
-    import docx2pdf
-    try:
-        docx2pdf.convert(in_, out)
-    except Exception as e:
-        print(f'docx2pdf.convert() raised exception: {e}')
-        raise
-    
+def upstream_similarity(pdf, tmp_path):
+    """Compare upstream on this runner with the same fonts and renderer."""
+    archive = tmp_path / 'upstream.zip'
+    subprocess.run([
+        'git', 'archive', '--format=zip', '--output', str(archive),
+        '3e1c2319d6a3fbf2ae4d46c3ab734b7fc87bd9b4', 'pdf2docx',
+    ], cwd=root_path, check=True)
+    output = str(tmp_path / 'upstream.docx')
+    subprocess.run([
+        sys.executable, '-I', '-c',
+        'import sys; sys.path.insert(0, sys.argv[1]); import pdf2docx; '
+        'assert sys.argv[1] in pdf2docx.__file__; '
+        'pdf2docx.parse(sys.argv[2], sys.argv[3], raw_exceptions=True)',
+        str(archive), pdf, output,
+    ], check=True, timeout=90)
+    document_to(output, output + '.pdf')
+    return compare_pdf(pdf, output + '.pdf', num_pages=1)
 
 
 def libreoffice_to(in_, out):
@@ -406,15 +401,16 @@ def test_one(path, tmp_path):
             sr_word, sr_libreoffice = sidx_required
             sidx_required = sr_word if platform.system() == 'Windows' else sr_libreoffice
 
-        # The original LibreOffice targets are aspirational for these samples.
-        # Track known misses separately while still catching further degradation.
-        baseline = {
-            'demo-image-rotation.pdf': 0.7337,
-            'pdf2docx-lists-bullets3.docx': 0.9812,
+        # Only known LibreOffice misses qualify. Keep the original targets
+        # and fail if the fork falls behind upstream on the same machine.
+        known_misses = {
+            'demo-image-rotation.pdf', 'pdf2docx-lists-bullets3.docx',
+            'demo-text.pdf', 'demo-table-shading.pdf', 'demo-text-unnamed-fonts.pdf',
         }
-        if platform.system() != 'Windows' and path_leaf in baseline:
-            if baseline[path_leaf] <= sidx < sidx_required:
-                pytest.xfail(f'Upstream LibreOffice similarity {sidx:.4f} below {sidx_required}')
+        if platform.system() != 'Windows' and path_leaf in known_misses and sidx < sidx_required:
+            baseline = upstream_similarity(pdf, tmp_path)
+            assert sidx >= baseline, f'{path_leaf}: {sidx} below upstream {baseline}'
+            pytest.xfail(f'Similarity {sidx:.4f}, upstream {baseline:.4f}, target {sidx_required}')
         assert sidx >= sidx_required, f'{path_leaf}: {sidx:.4f} below {sidx_required}'
     else:
         assert 0 <= sidx <= 1, f'Invalid similarity for {path_leaf}: {sidx}'

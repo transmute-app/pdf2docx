@@ -18,12 +18,12 @@ a wheel from the source archive and installs that wheel on Python 3.10–3.14.
 Each installation must pass the conversion tests, an 80% coverage floor,
 dependency checks and a command-line conversion.
 
-Run `make visual` with LibreOffice installed on Linux or macOS. The weekly
+Run `make visual` from a full clone with LibreOffice installed on Linux or macOS. The weekly
 workflow renders single-page examples back to PDF and compares them with
 the originals. Inspect the rendered files and difference images when a
-comparison fails. Rotation and bullet spacing have known upstream misses.
-The tests preserve the original targets and fail on drops below the recorded
-baseline. Record the renderer, fonts and reason for changes to these scores.
+comparison fails. Rotation, lists, table shading and text have known upstream misses.
+If a known example misses its target, the suite renders it again with the
+original 0.5.13 code on the same machine. A drop below upstream fails the test. Record the renderer, fonts and reason for changes to these scores.
 
 ## Releases
 
