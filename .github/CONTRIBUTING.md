@@ -30,15 +30,21 @@ original 0.5.13 code on the same machine. A drop below upstream fails the test. 
 1. Open **Actions → Version bump and release** on `main`. Choose a patch,
    minor or major bump. Leave **dry run** checked to test the candidate.
 2. Inspect the checks and download the `distributions` artifact. It contains
-   the wheel, source archive and SHA-256 checksums.
+   the wheel, source archive and SHA-256 checksums. The dry run also stages
+   the two verified packages as `pypi-packages`. It creates no remote tags,
+   GitHub releases or PyPI uploads.
 3. Run again with dry run unchecked to prepare a GitHub draft. Check the
-   target commit, version, assets and generated notes before publishing.
+   target commit, version, assets and generated notes.
+4. **Publishing the stable GitHub release also publishes to PyPI.** Publish
+   the draft in the GitHub UI when ready. Check the new workflow run and
+   the [PyPI project](https://pypi.org/project/transmute-pdf2docx/).
 
 The workflow calculates the next version with the same tag action used by
 Transmute. It restores the upstream v0.5.13 tag locally for the initial bump.
-Only the draft job can write to the repository. A dry run creates no remote
-tags or releases. There is no PyPI upload step.
+Only the draft job can write to the repository.
 
-For a future PyPI release, configure a trusted publisher for the
-`transmute-pdf2docx` project and add a separate publishing job after reviewing
-the first release. Preserve the tested artifacts when publishing.
+The release event uses the attached wheel and source archive without rebuilding.
+Both filenames must match the stable tag (`vX.Y.Z`) and both digests must
+match the attached `SHA256SUMS`. Prereleases do not upload. Only the publish
+job can request the OIDC token. Its PyPI trusted publisher uses
+`transmute-app/pdf2docx`, workflow `release.yml` and environment `pypi`.
