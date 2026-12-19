@@ -15,6 +15,7 @@ requires-python = ">=3.10"
 keywords = ["pdf-to-word", "pdf-to-docx"]
 
 [project.urls]
+Documentation = "https://pdf2docx.transmute.sh/"
 Repository = "https://github.com/transmute-app/pdf2docx"
 Issues = "https://github.com/transmute-app/pdf2docx/issues"
 Upstream = "https://github.com/ArtifexSoftware/pdf2docx"

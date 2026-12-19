@@ -4,6 +4,8 @@
 [![Visual regression tests](https://github.com/transmute-app/pdf2docx/actions/workflows/visual.yml/badge.svg)](https://github.com/transmute-app/pdf2docx/actions/workflows/visual.yml)
 
 Convert text, images and tables in a PDF into an editable Word document.
+[Read the guide and compare a sample PDF and DOCX](https://pdf2docx.transmute.sh/).
+
 This community fork builds on [ArtifexSoftware/pdf2docx 0.5.13](https://github.com/ArtifexSoftware/pdf2docx/tree/v0.5.13).
 [Transmute](https://github.com/transmute-app/transmute) maintains the fork independently.
 It uses the current PyMuPDF import and adds an opt-in conversion mode for large files.

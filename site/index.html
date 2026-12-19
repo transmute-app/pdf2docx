@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pdf2docx · PDF to Word in Python | Transmute</title>
+  <meta name="description" content="Convert PDFs into editable Word documents on your own machine. Compare a real example and try the Python API and command line from Transmute’s pdf2docx fork.">
+  <link rel="canonical" href="https://pdf2docx.transmute.sh/">
+  <link rel="icon" href="beaker-red.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="guide.js"></script>
+</head>
+<body>
+<a class="skip" href="#guide">Skip to the guide</a>
+<header>
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="https://transmute.sh/"><img src="beaker-red.svg" width="32" height="32" alt="">Transmute</a>
+    <span class="project">pdf2docx</span>
+    <a href="#guide">Examples</a>
+    <a href="#reference">Reference</a>
+    <a href="https://github.com/transmute-app/pdf2docx">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="intro">
+    <div class="intro">
+      <h1 id="intro">Turn PDFs into<br><em>editable Word</em><br>documents.</h1>
+      <p>Use pdf2docx to recover text, tables and images from a PDF. Run it locally in Python or from your terminal.</p>
+      <div class="install">
+        <div class="snippet"><code>pip install transmute-pdf2docx</code></div>
+        <p>Python 3.10+ · Use a fresh virtual environment.</p>
+      </div>
+      <a class="start" href="#guide">Try an example <span aria-hidden="true">↓</span></a>
+    </div>
+    <figure>
+      <div class="switch" aria-label="Preview format" role="group">
+        <button aria-pressed="true" data-format="original">Original PDF</button>
+        <button aria-pressed="false" data-format="converted">Converted DOCX</button>
+      </div>
+      <div class="paper">
+        <img src="original.png" alt="Original PDF of an energy report with a bar chart and three monthly totals." width="840" height="960">
+        <img src="converted.png" alt="Converted Word report rendered by LibreOffice with the same chart and an editable table." width="840" height="960" hidden>
+      </div>
+      <figcaption>Download <a href="report.pdf" download>report.pdf</a><span>·</span><a href="report.docx" download>report.docx</a></figcaption>
+    </figure>
+  </section>
+  <section id="guide" aria-labelledby="examples">
+    <h2 id="examples">Conversion examples</h2>
+    <p>Start with <a href="report.pdf" download>report.pdf</a> in your working directory. The first example works with the published package. For all examples, install the development branch with Git.</p>
+    <div class="snippet"><code>pip install git+https://github.com/transmute-app/pdf2docx.git@main</code></div>
+    <div class="recipes">
+      <div class="choices" role="group" aria-label="Examples">
+        <button aria-pressed="true" data-recipe="convert">Convert a file</button>
+        <button aria-pressed="false" data-recipe="pages">Choose pages</button>
+        <button aria-pressed="false" data-recipe="tables">Extract tables</button>
+        <button aria-pressed="false" data-recipe="batches">Process large files</button>
+        <button aria-pressed="false" data-recipe="progress">Track progress</button>
+      </div>
+      <div class="examples">
+        <article id="convert">
+          <h3>Convert a file</h3>
+          <p>Write an editable Word document next to the input PDF. The <code>finally</code> block closes the PDF even if conversion fails.</p>
+          <h4>Python</h4>
+          <pre><code>from pdf2docx import Converter
+
+converter = Converter("report.pdf")
+try:
+    converter.convert("report.docx", raw_exceptions=True)
+finally:
+    converter.close()</code></pre>
+          <h4>Terminal</h4>
+          <pre><code>pdf2docx convert report.pdf report.docx</code></pre>
+        </article>
+        <article id="pages">
+          <h3>Choose pages</h3>
+          <p>Use a multipage file. Indexes start at zero, and the end is exclusive. This selects the second and third pages.</p>
+          <h4>Python</h4>
+          <pre><code>from pdf2docx import Converter
+
+with Converter("catalog.pdf") as converter:
+    converter.convert("excerpt.docx", start=1, end=3)</code></pre>
+          <h4>Terminal</h4>
+          <pre><code>pdf2docx convert catalog.pdf excerpt.docx --start=1 --end=3</code></pre>
+        </article>
+        <article id="tables">
+          <h3>Extract tables</h3>
+          <p>Read rows as nested lists without creating a Word file. This prints the first table in the sample report.</p>
+          <h4>Python</h4>
+          <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as converter:
+    tables = converter.extract_tables()
+    for row in tables[0]:
+        print(row)</code></pre>
+          <h4>Terminal</h4>
+          <pre><code>pdf2docx table report.pdf</code></pre>
+        </article>
+        <article id="batches">
+          <h3>Process large files</h3>
+          <p>Keep fewer page layouts in memory. The converter stages images on disk and keeps the Word document structure in memory.</p>
+          <h4>Python</h4>
+          <pre><code>from pdf2docx import Converter
+
+with Converter("catalog.pdf") as converter:
+    converter.convert_batched("catalog.docx", batch_size=10)</code></pre>
+          <h4>Terminal</h4>
+          <pre><code>pdf2docx convert catalog.pdf catalog.docx --batch_size=10</code></pre>
+        </article>
+        <article id="progress">
+          <h3>Track progress</h3>
+          <p>Report page progress to your application. Wait for conversion to return before opening the saved file.</p>
+          <h4>Python</h4>
+          <pre><code>from pdf2docx import Converter
+
+def progress(done, total):
+    print(f"Rendered {done} of {total}")
+
+with Converter("report.pdf") as converter:
+    converter.convert("report.docx", on_progress=progress)</code></pre>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section id="reference" aria-labelledby="ref">
+    <h2 id="ref">Reference</h2>
+    <dl>
+      <dt><code>Converter(path)</code></dt>
+      <dd>Open a PDF from a path or pass <code>stream=pdf_bytes</code> for an in-memory file. Use <code>password=</code> to open an encrypted PDF.</dd>
+      <dt><code>convert(output)</code></dt>
+      <dd>Write to a path or a binary stream. Pass <code>pages=[0, 2]</code> for the first and third pages. Use <code>raw_exceptions=True</code> to stop on a page error.</dd>
+      <dt><code>convert_batched(output)</code></dt>
+      <dd>Use a filesystem destination and a positive integer <code>batch_size</code>. Select pages with the same range or list options. Batched conversion stops on page errors and runs without multiprocessing.</dd>
+      <dt><code>extract_tables()</code></dt>
+      <dd>Return detected tables in page order. Pass <code>extract_stream_table=True</code> to include tables inferred from whitespace.</dd>
+    </dl>
+    <h3>What to expect</h3>
+    <p>Scans need a text layer for editable text. Run OCR first for image-only PDFs. Complex layouts, fonts and rotated elements may shift. Compare the result with the original before sharing it.</p>
+    <p>Transmute maintains this fork of <a href="https://github.com/ArtifexSoftware/pdf2docx">Artifex pdf2docx</a>. Both packages use the same import and command. Install only one per environment.</p>
+  </section>
+</main>
+<footer class="wrap">
+  <a href="https://transmute.sh/">Transmute</a>
+  <a href="https://github.com/transmute-app/pdf2docx/blob/main/LICENSE">MIT license</a>
+  <a href="https://github.com/transmute-app/pdf2docx/issues">Report an issue ↗</a>
+</footer>
+<div role="status" class="sr"></div>
+</body>
+</html>
