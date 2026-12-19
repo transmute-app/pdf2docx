@@ -1,15 +1,19 @@
 '''Entry for ``pdf2docx`` command line.'''
 import logging
+import sys
+
+import pymupdf
 from functools import wraps
 from pathlib import Path
 from .converter import Converter
+from .errors import ConversionException
 from .selection import selection
 
 logger = logging.getLogger(__name__)
 
 
 class PDF2DOCX:
-    '''Command line interface for ``pdf2docx``.'''
+    '''Convert PDFs to editable Word documents and extract tables.'''
 
     @staticmethod
     def convert(pdf_file:str,
@@ -20,7 +24,7 @@ class PDF2DOCX:
                 pages:list=None,
                 batch_size:int=None,
                 **kwargs):
-        '''Convert pdf file to docx file.
+        '''Convert PDF pages to an editable Word document.
 
         Args:
             pdf_file (str) : PDF filename to read from.
@@ -75,7 +79,7 @@ class PDF2DOCX:
     @staticmethod
     def table(pdf_file, password: str = None, start: int = None, end: int = None,
               pages: list = None, csv: str = None, **kwargs):
-        '''Extract table content from pdf pages.
+        '''Extract tables from PDF pages or write them to a CSV file.
 
         Args:
             pdf_file (str) : PDF filename to read from.
@@ -130,12 +134,47 @@ def parse(pdf_file, docx_file=None, password=None, *args, **kwargs):
         _convert(cv, docx_file, *args, **kwargs)
 
 
+def _command(action):
+    """Translate expected failures only at the command-line boundary."""
+    @wraps(action)
+    def invoke(*args, **kwargs):
+        try:
+            return action(*args, **kwargs)
+        except (ConversionException, OSError, ValueError, TypeError, IndexError,
+                pymupdf.FileDataError, pymupdf.FileNotFoundError) as exc:
+            if kwargs.get("raw_exceptions") is True:
+                raise
+            raise SystemExit(f"[ERROR] {exc}") from None
+
+    return invoke
+
+
 def main():
-    '''Command line entry.'''
+    """Run the installed command or python -m pdf2docx."""
+    from multiprocessing import freeze_support
+
+    freeze_support()
+    args = sys.argv[1:]
+    if args in (["--version"], ["-V"]):
+        from . import __version__
+        print(f"transmute-pdf2docx {__version__}")
+        return
+
     import fire
     logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
-    fire.Fire(PDF2DOCX)
+    commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "table", "debug", "gui")}
+    # Fire otherwise treats --help as a conversion setting after a filename
+    # and exits with an error when required positional arguments are absent.
+    if any(flag in args for flag in ("-h", "--help")):
+        if args[0] in commands:
+            args = [args[0], "--", "--help"]
+        elif args[0] in ("-h", "--help"):
+            args = ["--", "--help"]
+    try:
+        fire.Fire(commands, command=args, name="pdf2docx")
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

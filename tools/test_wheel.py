@@ -73,6 +73,11 @@ def main():
             "--cov-report=term",
             "--cov-fail-under=80",
         )
+        expected_version = "transmute-pdf2docx " + wheel.name.split("-")[1]
+        for command in (["pdf2docx"], [*python, "-m", "pdf2docx"]):
+            version = subprocess.check_output([*command, "--version"], cwd=work, text=True)
+            if version.strip() != expected_version:
+                raise RuntimeError(f"Wrong installed version for {command}: {version}")
         output = work / "CLI smoke test.docx"
         run("pdf2docx", "convert", ROOT / "test/samples/demo-text.pdf", output)
         run(
