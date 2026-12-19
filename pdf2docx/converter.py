@@ -122,6 +122,7 @@ class Converter:
             'min_svg_w'                      : 2.0,    # ignore vector graphics if the bbox width is less than this value
             'min_svg_h'                      : 2.0,    # ignore vector graphics if the bbox height is less than this value
             'extract_stream_table'           : False,  # don't consider stream table when extracting tables
+            'rasterize_bar_charts'          : True,   # keep dense bar charts and their labels together
             'parse_lattice_table'            : True,   # whether parse lattice table or not; may destroy the layout if set False
             'parse_stream_table'             : True,   # whether parse stream table or not; may destroy the layout if set False
             'delete_end_line_hyphen'         : False,  # delete hyphen at the end of a line

@@ -6,9 +6,12 @@ This developer tool is outside the package and is never run during conversion.
 
 import argparse
 from hashlib import sha256
+from http.client import IncompleteRead
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import sleep
+from urllib.error import HTTPError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -27,14 +30,27 @@ XML_NS = "http://www.w3.org/XML/1998/namespace"
 IGNORABLE = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Ignorable"
 
 
+def download(url):
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=45) as response:
+                return response.read()
+        except (OSError, IncompleteRead) as error:
+            if isinstance(error, HTTPError) and error.code < 500 and error.code not in (408, 429):
+                raise
+            if attempt == 2:
+                raise
+            print(f"Retrying {url} after {error}", flush=True)
+            sleep(2 ** attempt)
+
+
 def fetch(source, cache):
     url, expected = source
     local = cache / url.rsplit("/", 1)[-1]
     if local.is_file():
         data = local.read_bytes()
     else:
-        with urlopen(url, timeout=45) as response:
-            data = response.read()
+        data = download(url)
     if sha256(data).hexdigest() != expected:
         raise ValueError(f"Unexpected digest for {local.name}. Check the schema source.")
     if not local.is_file():

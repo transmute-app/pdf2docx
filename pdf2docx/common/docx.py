@@ -245,15 +245,17 @@ def _orient_picture(drawing, rotation, flip_v):
             transform.set('flipV', '1')
 
 
-def add_image(p, image_path_or_stream, x_pos, y_pos, width, height, rotation=0, flip_v=False):
+def add_image(p, image_path_or_stream, x_pos, y_pos, width, height, rotation=0, flip_v=False, *, description=''):
     """Keep images within table cells inline so their positions remain cell-relative."""
     in_cell = isinstance(p._parent, _Cell)
     if (rotation % 360 or flip_v) and not in_cell:
         add_float_image(p, image_path_or_stream, width, pos_x=x_pos, pos_y=y_pos,
-                        height=height, rotation=rotation, flip_v=flip_v)
+                        height=height, rotation=rotation, flip_v=flip_v, description=description)
     else:
         picture = p.add_run().add_picture(image_path_or_stream, width=Pt(width), height=Pt(height))
         _orient_picture(picture._inline, rotation, flip_v)
+        if description:
+            picture._inline.docPr.set('descr', description)
     p.paragraph_format.line_spacing = 1.0
 
 
@@ -348,7 +350,7 @@ def _describe_layer(anchor, mrc):
 
 
 def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *,
-                    mrc=None, height=None, rotation=0, flip_v=False):
+                    mrc=None, height=None, rotation=0, flip_v=False, description=""):
     """Position a picture in points, retaining its encoded pixels at quarter turns."""
     run = p.add_run()
     shape_id = run.part.next_id
@@ -366,6 +368,8 @@ def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *,
     anchor = _CT_Anchor.new_pic_anchor(shape_id, rId, image.filename, cx, cy, x, y)
     if mrc is not None:
         _describe_layer(anchor, mrc)
+    if description:
+        anchor.docPr.set("descr", description)
     _orient_picture(anchor, rotation, flip_v)
     run._r.add_drawing(anchor)
 
