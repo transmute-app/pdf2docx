@@ -403,7 +403,14 @@ class TextSpan(Element):
         font_name = self.font
         docx_run.font.name = font_name
         docx_run._element.rPr.rFonts.set(qn('w:eastAsia'), font_name) # for CJK characters
-        docx_run.font.color.rgb = RGBColor(*rgb_component(self.color))
+        color = self.color
+        for style in self.style:
+            if style['type'] == RectType.HYPERLINK.value:
+                color = color or style.get('color', 0)
+                if not any(item['type'] == RectType.UNDERLINE.value for item in self.style):
+                    docx_run.font.underline = True
+                break
+        docx_run.font.color.rgb = RGBColor(*rgb_component(color))
 
         # font size
         # NOTE: only x.0 and x.5 is accepted in docx, so set character scaling accordingly

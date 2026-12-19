@@ -216,52 +216,18 @@ def set_char_underline(p_run, srgb:int):
 
 
 def add_hyperlink(paragraph, url, text):
-    """Create a hyperlink within a paragraph object.
+    """Create a paragraph-level hyperlink and return its run for formatting."""
+    relationship = paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), relationship)
+    link.set(qn("w:history"), "1")
+    # Move the existing run inside the link. A link nested inside a run is
+    # invalid WordprocessingML and is invisible to document readers.
+    run = paragraph.add_run(text)
+    link.append(run._r)
+    paragraph._p.append(link)
+    return run
 
-    Reference:
-
-        https://github.com/python-openxml/python-docx/issues/74#issuecomment-215678765
-
-    Args:
-        paragraph (Paragraph): ``python-docx`` paragraph adding the hyperlink to.
-        url (str): The required url.
-        text (str): The text displayed for the url.
-
-    Returns: 
-        Run: A Run object containing the hyperlink.
-    """
-
-    # This gets access to the document.xml.rels file and gets a new relation id value
-    part = paragraph.part
-    r_id = part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
-
-    # Create the w:hyperlink tag and add needed values
-    hyperlink = OxmlElement('w:hyperlink')
-    hyperlink.set(qn('r:id'), r_id, )
-    hyperlink.set(qn('w:history'), '1')
-
-    # Create a w:r element
-    new_run = OxmlElement('w:r')
-
-    # Create a new w:rPr element
-    rPr = OxmlElement('w:rPr')
-
-    # Create a w:rStyle element, note this currently does not add the hyperlink style as its not in
-    # the default template, I have left it here in case someone uses one that has the style in it
-    rStyle = OxmlElement('w:rStyle')
-    rStyle.set(qn('w:val'), 'Hyperlink')
-
-    # Join all the xml elements together add add the required text to the w:r element
-    rPr.append(rStyle)
-    new_run.append(rPr)
-    new_run.text = text
-    hyperlink.append(new_run)
-
-    # Create a new Run object and add the hyperlink into it
-    r = paragraph.add_run()
-    r._r.append(hyperlink)
-
-    return r
 
 EMU_PER_PT = 12700
 def pt_to_emu(value_pt):
