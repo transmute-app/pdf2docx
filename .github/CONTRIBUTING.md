@@ -34,6 +34,10 @@ the labels in its Word description. Inspect the rendered files and absolute
 difference images when a comparison fails. Record the renderer, fonts and
 reason for changes to the targets or per-document options in `test/test.py`.
 
+Every sample must also survive a JSON round trip. The test restores the
+layout in a fresh converter, checks that the input data remains intact and
+compares every file under `word/` byte for byte, including media and links.
+
 The visual job also validates the generated `word/document.xml` parts against the
 [ECMA-376 Transitional schemas](https://ecma-international.org/publications-and-standards/standards/ecma-376/).
 To run this locally, use a **fresh temporary directory** for pytest. Pytest

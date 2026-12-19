@@ -29,8 +29,10 @@ object. Did not convert`, it might be necessary to follow the instructions at:
 '''
 
 from collections import Counter
+import json
 from pathlib import Path
 import unicodedata
+from zipfile import ZipFile
 
 from docx import Document
 import os
@@ -328,6 +330,36 @@ page_floors = {
 }
 
 
+def check_saved_layout(pdf, docx, settings):
+    """Verify that JSON restoration preserves all Word parts and media."""
+    with Converter(pdf) as source:
+        source.convert(docx, raw_exceptions=True, **settings)
+        layout = json.dumps(source.store())
+
+    data = json.loads(layout)
+    output = io.BytesIO()
+    with Converter(pdf) as restored:
+        restored.restore(data)
+        restored.make_docx(output, raw_exceptions=True)
+    if json.dumps(data) != layout:
+        pytest.fail("Reading the saved layout mutated the input data")
+
+    with ZipFile(docx) as before, ZipFile(output) as after:
+        assert sorted(before.namelist()) == sorted(after.namelist())
+        for name in before.namelist():
+            # ZIP timestamps and document properties can depend on the clock.
+            if not name.startswith("word/"):
+                continue
+            expected = before.read(name)
+            actual = after.read(name)
+            if expected != actual:
+                offset = next(
+                    (i for i, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1]),
+                    min(len(expected), len(actual)),
+                )
+                pytest.fail(f"Restoring {Path(pdf).name} changed {name} at byte {offset}")
+
+
 @pytest.mark.visual
 @pytest.mark.parametrize('path', g_paths)
 def test_one(path, tmp_path):
@@ -385,7 +417,7 @@ def test_one(path, tmp_path):
         pdf = path
     docx2 = f'{pdf}.docx'
     settings = render_settings.get(path_leaf, {}) if platform.system() != "Windows" else {}
-    parse(pdf, docx2, raw_exceptions=True, **settings)
+    check_saved_layout(pdf, docx2, settings)
     assert os.path.isfile(docx2)
     pdf2 = f'{docx2}.pdf'
     document_to(docx2, pdf2)
