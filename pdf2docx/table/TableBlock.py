@@ -169,9 +169,13 @@ class TableBlock(Block):
         # set left indent
         docx.indent_table(table, self.left_space)
 
-        # set format and contents row by row
-        for idx_row in range(len(table.rows)):
-            self._rows[idx_row].make_docx(table, idx_row)
+        # Table.cell() rebuilds python-docx's entire logical grid on every
+        # lookup. Cache it once and track the merges as we write each row.
+        cells = table._cells
+        cols = self.num_cols
+        grid = [cells[i:i + cols] for i in range(0, len(cells), cols)] if cols else []
+        for i, row in enumerate(table.rows):
+            self._rows[i].make_docx(row, grid, i)
 
         widths = self._column_widths()
         if widths:
