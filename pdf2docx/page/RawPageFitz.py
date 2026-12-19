@@ -5,17 +5,13 @@ A wrapper of PyMuPDF Page as page engine.
 '''
 
 import pymupdf as fitz
-import logging
 from .RawPage import RawPage
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
 from ..shape.Paths import Paths
-from ..common.constants import FACTOR_A_HALF, xml_text
+from ..common.constants import xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
-from ..common.algorithm import get_area
-
-logger = logging.getLogger(__name__)
 
 
 class RawPageFitz(RawPage):
@@ -86,74 +82,46 @@ class RawPageFitz(RawPage):
 
 
     def _preprocess_text(self, **settings):
-        '''Extract page text and identify hidden text. 
-        
-        NOTE: All the coordinates are relative to un-rotated page.
-
-            https://pymupdf.readthedocs.io/en/latest/page.html#modifying-pages
-            https://pymupdf.readthedocs.io/en/latest/functions.html#Page.get_texttrace
-            https://pymupdf.readthedocs.io/en/latest/textpage.html
-        '''
-        ocr = settings['ocr']
-
-        # all text blocks no matter hidden or not
-        sort = settings.get('sort')
+        """Select visible text or the existing invisible layer, span by span."""
         raw = self.page_engine.get_text(
-                'rawdict',
-                flags=0
-                    | fitz.TEXT_MEDIABOX_CLIP
-                    | fitz.TEXT_CID_FOR_UNKNOWN_UNICODE
-                    ,
-                sort=sort,
-                )
-        text_blocks = raw.get('blocks', [])
-        for block in text_blocks:
-            for line in block.get("lines", []):
-                self._repair_type3_bounds(line)
-
-        # potential UnicodeDecodeError issue when trying to filter hidden text:
-        # https://github.com/dothinking/pdf2docx/issues/144
-        # https://github.com/dothinking/pdf2docx/issues/155
-        try:
-            spans = self.page_engine.get_texttrace()
-        except SystemError:
-            logger.warning('Ignore hidden text checking due to UnicodeDecodeError in upstream library.')
-            spans = []
-        
-        if not spans: return text_blocks
-
-        # ignore hidden text if ocr=0, while extract only hidden text if ocr=2
-        if ocr==2:
-            f = lambda span: span['type']!=3  # find displayed text and ignore it
-        else:
-            f = lambda span: span['type']==3  # find hidden text and ignore it
-        filtered_spans = list(filter(f, spans))
-        
-        def span_area(bbox):
-            x0, y0, x1, y1 = bbox
-            return (x1-x0) * (y1-y0)
-
-        # filter blocks by checking span intersection: mark the entire block if 
-        # any span is matched
+            "rawdict",
+            flags=fitz.TEXT_MEDIABOX_CLIP | fitz.TEXT_CID_FOR_UNKNOWN_UNICODE,
+            sort=settings.get("sort", False),
+        )
+        hidden = settings["ocr"] == 2
         blocks = []
-        for block in text_blocks:
-            intersected = False
-            for line in block['lines']:
-                for span in line['spans']:
-                    for filter_span in filtered_spans:
-                        intersected_area = get_area(span['bbox'], filter_span['bbox'])
-                        if intersected_area / span_area(span['bbox']) >= FACTOR_A_HALF \
-                            and span['font']==filter_span['font']:
-                            intersected = True
-                            break
-                    if intersected: break # skip further span check if found
-                if intersected: break     # skip further line check
-
-            # keep block if no any intersection with filtered span
-            if not intersected: blocks.append(block)
-
+        for block in raw.get("blocks", []):
+            lines = []
+            for line in block["lines"]:
+                # PyMuPDF exposes opacity on each span. In particular, an
+                # invisible OCR run and painted text can have identical boxes.
+                # Clipping-only copies do not represent OCR content.
+                spans = [
+                    span for span in line["spans"]
+                    if (span["alpha"] == 0) == hidden
+                    and not (hidden and span["char_flags"] & fitz.mupdf.FZ_STEXT_CLIPPED)
+                ]
+                if not spans:
+                    continue
+                if len(spans) != len(line["spans"]):
+                    line["spans"] = spans
+                    line["bbox"] = self._bounds(spans)
+                self._repair_type3_bounds(line)
+                lines.append(line)
+            if lines:
+                block["lines"] = lines
+                block["bbox"] = self._bounds(lines)
+                blocks.append(block)
         return blocks
 
+    @staticmethod
+    def _bounds(items):
+        """Keep filtered-out spans out of line and block geometry."""
+        if len(items) == 1:
+            return items[0]["bbox"]
+        boxes = [item["bbox"] for item in items]
+        return (min(box[0] for box in boxes), min(box[1] for box in boxes),
+                max(box[2] for box in boxes), max(box[3] for box in boxes))
 
     def _preprocess_images(self, **settings):
         '''Extract image blocks. Image block extracted by ``page.get_text('rawdict')`` doesn't 
