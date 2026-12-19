@@ -102,3 +102,11 @@ class Image(Element):
         docx.add_image(paragraph, BytesIO(self.image), self.bbox.x0, self.bbox.y0,
                        self.bbox.width, self.bbox.height, rotation=self.rotation,
                        flip_v=self.flip_v)
+
+
+    def make_anchor(self, paragraph):
+        """Position the picture in page coordinates, retaining the PDF transform."""
+        docx.add_float_image(
+            paragraph, BytesIO(self.image), self.bbox.width, self.bbox.x0, self.bbox.y0,
+            height=self.bbox.height, rotation=self.rotation, flip_v=self.flip_v, mrc=self.mrc,
+        )

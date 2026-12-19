@@ -92,6 +92,18 @@ with Converter("report.pdf") as pdf:
         for row in table:
             print(row)</code></pre>
       <div class="snippet"><code>pdf2docx table report.pdf</code></div>
+      <h3>Export a CSV file</h3>
+      <p>Save all tables to one UTF-8 file. Compare the <a href="../report.pdf" download>sample PDF</a> with its <a href="../report.csv" download>exported CSV</a>.</p>
+      <div class="snippet"><code>pdf2docx table report.pdf --csv=report.csv</code></div>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    count = pdf.export_tables_csv(
+        "report.csv", pages=[0]
+    )
+    print(count)</code></pre>
+      <p>The method returns the table count. A blank row separates tables. Missing cells stay empty. If no tables match, the output is an empty file. A successful export replaces an existing file at that path.</p>
+      <p>CSV export adds an apostrophe to cells that look like formulas. Plain signed numbers stay numeric. For PDFs from unknown sources, import the columns as text in your spreadsheet app. Use <code>extract_tables()</code> to read the original values.</p>
       <p>By default, extraction looks for visible table borders. To include tables inferred from whitespace, pass <code>extract_stream_table=True</code>. If columns of text are turning into unwanted tables in Word, try <code>parse_stream_table=False</code> during conversion.</p>
     </section>
     <section id="images">

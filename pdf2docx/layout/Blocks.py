@@ -377,9 +377,15 @@ class Blocks(ElementCollection):
         if not pictures:
             return self
 
-        gap = float_image_ignorable_gap
-        groups = self.group_by_connectivity(dx=-gap, dy=-gap)
-        floating = {id(line) for group in groups if len(group) > 1 for line in group}
+        # A slide split into several pictures has no paragraph flow. Avoid
+        # adding the font baseline below each tile or moving a logo. Preserve
+        # inline layout when ruling lines could still form cells.
+        if len(pictures) == len(self) > 1 and not self.parent.shapes:
+            floating = {id(line) for line in pictures}
+        else:
+            gap = float_image_ignorable_gap
+            groups = self.group_by_connectivity(dx=-gap, dy=-gap)
+            floating = {id(line) for group in groups if len(group) > 1 for line in group}
 
         # Shrinking both boxes by the gap can erase a short caption or tiny
         # icon. An image and its label must never compete as duplicate text.

@@ -41,6 +41,19 @@ An empty selection such as `pages=[]` or `end=0` raises `ConversionException`
 during conversion and returns an empty list during table extraction.
 To extract tables as nested lists, call `converter.extract_tables()`.
 
+### CSV export on the development branch
+
+```sh
+pdf2docx table report.pdf --csv=report.csv
+```
+
+In Python, `converter.export_tables_csv("report.csv", pages=[0])` returns
+the number of tables written. A blank row separates tables. The UTF-8 file
+is empty if no tables are found. The exporter prefixes formula-like cells
+with an apostrophe. Use `extract_tables()` for raw values and import data
+from unfamiliar PDFs as text in your spreadsheet application.
+[Download the sample CSV](https://pdf2docx.transmute.sh/report.csv).
+
 ### Errors on the development branch
 
 **Breaking change from 0.6.0.** Conversion now stops on the first page
