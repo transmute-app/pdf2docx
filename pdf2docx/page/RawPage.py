@@ -92,12 +92,13 @@ class RawPage(BasePage, ABC):
         return self.shapes
 
 
-    def process_font(self, fonts: Fonts, *, text_scale: float = 1.0):
+    def process_font(self, fonts: Fonts, *, text_scale: float = 1.0, font_substitutions=None):
         '''Update font properties, e.g. font name, font line height ratio, of ``TextSpan``.
 
         Args:
             fonts (Fonts): Fonts parsed by ``fonttools``.
             text_scale (float): Horizontal scale for Word. Retain original PDF geometry.
+            font_substitutions (dict): Optional case-folded face and family names.
         '''
         # get all text span
         spans = []
@@ -107,13 +108,18 @@ class RawPage(BasePage, ABC):
         # check and update font name, line height
         for span in spans:
             span.text_scale = text_scale
-            font = fonts.get(span.font)
-            if not font: continue
-
-            # update font properties with font parsed by fonttools
-            span.font = font.name
-            if font.line_height:
-                span.line_height = font.line_height * span.size
+            original = span.font
+            font = fonts.get(original)
+            if font:
+                span.font = font.name
+                if font.line_height:
+                    span.line_height = font.line_height * span.size
+            if font_substitutions:
+                # A face override is more specific than a family override.
+                # Keep PDF metrics, size and emphasis for layout analysis.
+                span.font = (font_substitutions.get(original.casefold())
+                             or font_substitutions.get(span.font.casefold())
+                             or span.font)
 
 
     def calculate_margin(self, **settings):

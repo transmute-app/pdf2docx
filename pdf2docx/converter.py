@@ -102,6 +102,7 @@ class Converter:
             'max_border_width'               : 6.0,    # max border width
             'min_border_clearance'           : 2.0,    # the minimum allowable clearance of two borders
             'float_image_ignorable_gap'      : 5.0,    # float image if the intersection exceeds this value
+            'font_substitutions'            : {},     # PDF face or family to Word font
             'text_scale'                    : 1.0,    # horizontal scale of editable text
             'page_margin_factor_top'         : 0.5,    # [0,1] reduce top margin by factor
             'page_margin_factor_bottom'      : 0.5,    # [0,1] reduce bottom margin by factor
@@ -360,6 +361,7 @@ class Converter:
             start (int, optional): First page to process. Defaults to 0, the first page.
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
+            font_substitutions (dict): Map PDF font faces or families to Word font names.
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.
             raw_exceptions (bool): Raise original page errors without wrapping or skipping.
