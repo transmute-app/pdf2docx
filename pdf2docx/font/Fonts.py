@@ -27,6 +27,7 @@ from fontTools.ttLib import TTFont
 from ..common.Collection import BaseCollection
 from ..common.constants import (CJK_CODEPAGE_BITS, CJK_UNICODE_RANGE_BITS, CJK_UNICODE_RANGES)
 from ..common.share import decode
+from ..errors import checkpoint
 
 
 Font = namedtuple('Font', [ 'descriptor',     # font descriptor
@@ -66,10 +67,14 @@ class Fonts(BaseCollection):
         # order deterministic when different subsets share a family name.
         if indexes is None:
             indexes = range(len(fitz_doc))
-        xrefs = {font[0] for index in indexes for font in fitz_doc[index].get_fonts()}
+        xrefs = set()
+        for index in indexes:
+            checkpoint()
+            xrefs.update(font[0] for font in fitz_doc[index].get_fonts())
 
         fonts = []
         for xref in sorted(xrefs):
+            checkpoint()
             basename, ext, _, buffer = fitz_doc.extract_font(xref)
             if not basename: continue
 

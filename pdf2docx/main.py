@@ -30,6 +30,7 @@ class PDF2DOCX:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
+            timeout (float, optional): Stop after this many seconds at a checkpoint.
             kwargs (dict) : Configuration parameters.
 
         .. note::
@@ -83,6 +84,7 @@ class PDF2DOCX:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             csv (str, optional): Write all tables to this UTF-8 CSV file.
+            timeout (float, optional): Stop after this many seconds at a checkpoint.
         '''
         start, end, pages = selection(start, end, pages, kwargs.pop("zero_based_index", True))
 

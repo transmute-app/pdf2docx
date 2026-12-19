@@ -11,7 +11,7 @@ import pymupdf as fitz
 from docx import Document
 
 from .common.docx import save_staged_docx
-from .errors import ConversionException, MakedocxException, page_operation
+from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 from .selection import page_indexes
@@ -253,6 +253,7 @@ class Converter:
                 # replaying progress events or retaining the failed content.
                 docx_file = Document()
                 for previous in completed:
+                    checkpoint()
                     previous.make_docx(docx_file)
             else:
                 completed.append(page)
@@ -261,6 +262,7 @@ class Converter:
         if not completed:
             raise ConversionException("No pages were rendered successfully.")
 
+        checkpoint()
         if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
             docx_file.save(filename_or_stream)
             return
@@ -345,11 +347,13 @@ class Converter:
         self.serialize(layout_file)
 
     def convert(self, docx_filename: Union[str, IO[AnyStr]] = None, start: int = 0, end: int = None, pages: list = None,
-                *, on_progress=None, **kwargs):
+                *, on_progress=None, timeout=None, should_cancel=None, **kwargs):
         """Convert specified PDF pages to docx file.
 
         Args:
             docx_filename (str, file-like, optional): docx file to write. Defaults to None.
+            timeout (float, optional): Positive deadline in seconds, checked between stages.
+            should_cancel (callable, optional): Return true to raise ConversionCancelled.
             on_progress (callable, optional): Called with (completed, total) after
                 each page render attempt in the parent process, before saving.
             start (int, optional): First page to process. Defaults to 0, the first page.
@@ -379,28 +383,29 @@ class Converter:
             Workers parse selected pages in independent processes. Python scripts
             using multiprocessing must guard their entry point with __main__.
         """
-        t0 = perf_counter()
-        logger.info('Start to convert %s', self.filename_pdf)
-        settings = conversion_settings(self.default_settings, kwargs)
+        with conversion_limits(timeout, should_cancel):
+            t0 = perf_counter()
+            logger.info('Start to convert %s', self.filename_pdf)
+            settings = conversion_settings(self.default_settings, kwargs)
 
-        if settings['multi_processing']:
-            from .workers import parse_in_workers
+            if settings['multi_processing']:
+                from .workers import parse_in_workers
 
-            self._check_destination(docx_filename)
-            self._authenticate()
-            indexes = page_indexes(start, end, pages, len(self.fitz_doc))
-            self._pages.reset()
-            if indexes:
-                parse_in_workers(self, indexes, settings)
-        else:
-            self.parse(start, end, pages, **settings)
-        self.make_docx(docx_filename, on_progress=on_progress, **settings)
+                self._check_destination(docx_filename)
+                self._authenticate()
+                indexes = page_indexes(start, end, pages, len(self.fitz_doc))
+                self._pages.reset()
+                if indexes:
+                    parse_in_workers(self, indexes, settings)
+            else:
+                self.parse(start, end, pages, **settings)
+            self.make_docx(docx_filename, on_progress=on_progress, **settings)
 
-        logger.info('Terminated in %.2fs.', perf_counter()-t0)
+            logger.info('Terminated in %.2fs.', perf_counter()-t0)
 
 
     def convert_batched(self, output, *, batch_size: int = 10, start=0, end=None,
-                        pages=None, on_progress=None, **kwargs):
+                        pages=None, on_progress=None, timeout=None, should_cancel=None, **kwargs):
         """Write selected pages to a path, releasing layouts between batches.
 
         Page selection follows convert(): pages takes priority over the
@@ -410,27 +415,30 @@ class Converter:
         in memory. Any page error aborts conversion and leaves the destination
         untouched. This method does not populate the parsed pages collection.
         on_progress(completed, total) runs after each page, before saving.
+        timeout in seconds and should_cancel() use the same checkpoints as convert().
         """
         from .batches import convert_batches
 
-        if type(batch_size) is not int or batch_size < 1:
-            raise ValueError("batch_size must be a positive integer")
-        destination = Path(output)
-        self._check_destination(destination)
-        self._authenticate()
-        options = conversion_settings(self.default_settings, kwargs)
-        if kwargs.get("multi_processing") or kwargs.get("debug") or kwargs.get("cpu_count"):
-            raise ValueError("Batched conversion does not support multiprocessing or debug mode")
+        with conversion_limits(timeout, should_cancel):
+            if type(batch_size) is not int or batch_size < 1:
+                raise ValueError("batch_size must be a positive integer")
+            destination = Path(output)
+            self._check_destination(destination)
+            self._authenticate()
+            options = conversion_settings(self.default_settings, kwargs)
+            if kwargs.get("multi_processing") or kwargs.get("debug") or kwargs.get("cpu_count"):
+                raise ValueError("Batched conversion does not support multiprocessing or debug mode")
 
-        count = len(self.fitz_doc)
-        indexes = page_indexes(start, end, pages, count)
-        if not indexes:
-            raise ConversionException("No pages selected.")
-        self._pages.reset()
-        convert_batches(self.fitz_doc, destination, batch_size, options, indexes, on_progress)
+            count = len(self.fitz_doc)
+            indexes = page_indexes(start, end, pages, count)
+            if not indexes:
+                raise ConversionException("No pages selected.")
+            self._pages.reset()
+            convert_batches(self.fitz_doc, destination, batch_size, options, indexes, on_progress)
 
 
-    def extract_tables(self, start:int=0, end:int=None, pages:list=None, **kwargs):
+    def extract_tables(self, start:int=0, end:int=None, pages:list=None, *,
+                       timeout=None, should_cancel=None, **kwargs):
         '''Extract table contents from specified PDF pages.
 
         Args:
@@ -442,6 +450,12 @@ class Converter:
         Returns:
             list: A list of parsed table content.
         '''
+        with conversion_limits(timeout, should_cancel):
+            tables = self._extract_tables(start, end, pages, kwargs)
+            checkpoint()
+            return tables
+
+    def _extract_tables(self, start, end, pages, kwargs):
         # parsing pages first
         settings = conversion_settings(self.default_settings, kwargs)
         self.parse(start, end, pages, **settings)
@@ -458,15 +472,16 @@ class Converter:
 
     def export_tables_csv(self, output: str | os.PathLike[str], *, start: int = 0,
                           end: int | None = None, pages: list[int] | None = None,
-                          **kwargs) -> int:
+                          timeout=None, should_cancel=None, **kwargs) -> int:
         """Write selected tables to a UTF-8 CSV file and return the table count.
 
         Use the same selection and settings as extract_tables(). Blank records
         separate tables. Missing cells are empty strings. Formula-like values
         are prefixed with an apostrophe. No tables produces an empty file.
         """
-        destination = Path(output)
-        self._check_destination(destination)
-        tables = self.extract_tables(start, end, pages, **kwargs)
-        write_tables_csv(tables, destination)
-        return len(tables)
+        with conversion_limits(timeout, should_cancel):
+            destination = Path(output)
+            self._check_destination(destination)
+            tables = self._extract_tables(start, end, pages, kwargs)
+            write_tables_csv(tables, destination)
+            return len(tables)
