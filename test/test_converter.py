@@ -120,6 +120,40 @@ def test_batches_preserve_pages_and_share_images(report, tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [output]
 
 
+@pytest.mark.parametrize("mode", ["regular", "workers", "batched"])
+def test_render_progress(report, tmp_path, mode):
+    source = tmp_path / "report.pdf"
+    source.write_bytes(report)
+    output = tmp_path / "report.docx"
+    events = []
+
+    def record(done, total):
+        assert not output.exists()
+        events.append((done, total))
+
+    with Converter(str(source)) as converter:
+        if mode == "batched":
+            converter.convert_batched(output, batch_size=2, on_progress=record)
+            assert events == [(i, 5) for i in range(1, 6)]
+        else:
+            converter.convert(output, start=1, end=3, multi_processing=mode == "workers",
+                              cpu_count=1, on_progress=record)
+            assert events == [(1, 2), (2, 2)]
+    assert output.exists()
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_callback_can_abort(report, tmp_path, batched):
+    def stop(done, total):
+        raise RuntimeError("cancelled")
+
+    with Converter(stream=report) as converter:
+        convert = converter.convert_batched if batched else converter.convert
+        with pytest.raises(RuntimeError, match="cancelled"):
+            convert(tmp_path / "report.docx", on_progress=stop)
+    assert not list(tmp_path.iterdir())
+
+
 def test_converter_context(report):
     with Converter(stream=report) as converter:
         assert not converter.fitz_doc.is_closed

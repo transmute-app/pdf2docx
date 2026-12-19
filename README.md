@@ -50,6 +50,12 @@ Choose a smaller batch to retain fewer page layouts at once. The destination
 is replaced only after the document saves successfully. This method requires
 a filesystem path and leaves the parsed page collection unpopulated.
 
+Both conversion methods accept an `on_progress` callback, for example
+`on_progress=lambda done, total: print(f"{done}/{total}")`. It runs in the
+calling process after each page render attempt. The final callback comes
+before saving. Wait for the method to return before opening the DOCX.
+Raising from the callback stops conversion.
+
 PDF layout reconstruction is approximate. Fonts, rotation and complex tables
 can affect the result. Scans need a text layer for editable text.
 
