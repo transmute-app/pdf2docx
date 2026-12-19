@@ -5,6 +5,8 @@ and a combination of ``Line`` and ``TableBlock`` during parsing process.
 '''
 
 import logging
+from itertools import pairwise
+from statistics import mode
 from docx.shared import Pt
 from ..common import constants
 from ..common.Collection import ElementCollection
@@ -447,14 +449,11 @@ class Blocks(ElementCollection):
             return round(h, 2)
 
         def common_vertical_spacing():
-            '''Vertical distance with most frequency: a reference of line spacing.'''        
-            _, ref1 = get_v_bdy(self._instances[0])
-            distances = []
-            for block in self._instances[1:]:
-                y0, y1 = get_v_bdy(block)
-                distances.append(round(y0-ref1, 2))
-                ref1 = y1
-            return max(distances, key=distances.count) if distances else 0.0
+            """A frequent overlap is not a negative paragraph gap."""
+            if len(self) < 2:
+                return 0.0
+            gaps = (vertical_distance(first, second) for first, second in pairwise(self))
+            return max(0.0, mode(gaps))
 
         # create text block based on lines
         blocks = [] # type: list[TextBlock]
