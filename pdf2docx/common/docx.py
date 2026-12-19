@@ -1,5 +1,6 @@
 '''docx operation methods based on ``python-docx``.'''
 
+import json
 from pathlib import Path
 
 from docx.shared import Pt
@@ -14,6 +15,9 @@ from docx.oxml.shape import CT_Picture
 from docx.oxml.xmlchemy import BaseOxmlElement, OneAndOnlyOne
 from docx.enum.text import WD_COLOR_INDEX
 from docx.table import _Cell
+from docx.image.image import Image as DocxImage
+from docx.parts.image import ImagePart
+from docx.opc.packuri import PackURI
 from docx.opc.constants import RELATIONSHIP_TYPE
 from .share import rgb_value
 
@@ -300,10 +304,41 @@ class _CT_Anchor(BaseOxmlElement):
 register_element_cls('wp:anchor', _CT_Anchor)
 
 
-def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *, height=None, rotation=0):
+def _scan_layer(part, descriptor, shape_id):
+    """Each layer is independently replaceable, even when pixels are repeated."""
+    image = DocxImage.from_file(descriptor)
+    name = f"scan{shape_id}.{image.ext}"
+    spool = getattr(part, "_pdf2docx_spool_layer", None)
+    if spool is not None:
+        image_part = spool(name, image)
+    else:
+        image_part = ImagePart.from_image(image, PackURI(f"/word/media/{name}"))
+    return part.relate_to(image_part, RELATIONSHIP_TYPE.IMAGE), image
+
+
+def _describe_layer(anchor, mrc):
+    """Attach machine-readable bounds without placing JSON in the alt text."""
+    anchor.set("relativeHeight", str(mrc["order"]))
+    anchor.docPr.set("descr", f"Scanned page {mrc['group']}, layer {mrc['order'] + 1} of {mrc['layers']}")
+    extensions = OxmlElement("a:extLst")
+    extension = OxmlElement("a:ext")
+    uri = "https://pdf2docx.transmute.sh/ns/mrc/v1"
+    extension.set("uri", uri)
+    payload = extension.makeelement(f"{{{uri}}}layer")
+    payload.text = json.dumps(mrc, separators=(",", ":"))
+    extension.append(payload)
+    extensions.append(extension)
+    anchor.docPr.append(extensions)
+
+
+def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *, mrc=None, height=None, rotation=0):
     """Position a picture in points, retaining its encoded pixels at quarter turns."""
     run = p.add_run()
-    rId, image = run.part.get_or_add_image(image_path_or_stream)
+    shape_id = run.part.next_id
+    if mrc is not None:
+        rId, image = _scan_layer(run.part, image_path_or_stream, shape_id)
+    else:
+        rId, image = run.part.get_or_add_image(image_path_or_stream)
     cx, cy = image.scaled_dimensions(Pt(width), Pt(height) if height is not None else None)
     x, y = Pt(pos_x), Pt(pos_y)
     if rotation % 180:
@@ -311,7 +346,9 @@ def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *, height=
         x += (cx - cy) // 2
         y += (cy - cx) // 2
         cx, cy = cy, cx
-    anchor = _CT_Anchor.new_pic_anchor(run.part.next_id, rId, image.filename, cx, cy, x, y)
+    anchor = _CT_Anchor.new_pic_anchor(shape_id, rId, image.filename, cx, cy, x, y)
+    if mrc is not None:
+        _describe_layer(anchor, mrc)
     if rotation % 360:
         transform = anchor.xpath('.//pic:spPr/a:xfrm')[0]
         transform.set('rot', str(int((rotation % 360) * 60000)))

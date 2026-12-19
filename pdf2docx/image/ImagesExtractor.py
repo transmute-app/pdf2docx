@@ -15,6 +15,7 @@ from io import BytesIO
 import pymupdf as fitz
 from PIL import Image
 from .ImageSettings import ImageSettings
+from .MrcLayers import extract_mrc_layers
 from ..common.Collection import Collection
 from ..common.share import BlockType
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
@@ -247,7 +248,11 @@ class ImagesExtractor:
             ``Page.get_images()`` contains each image only once, which may less than the
             real count of images in a page.
         """
-        # pdf document
+        items = self._page.get_images(full=True)
+        layers = extract_mrc_layers(self._page, self._image_settings, items)
+        if layers is not None:
+            return layers
+
         doc = self._page.parent
         rotation = self._page.rotation
 
@@ -261,9 +266,7 @@ class ImagesExtractor:
         ic = Collection()
         # Multiple resource names may refer to one xref. The occurrence lookup
         # already returns every placement, so process that image only once.
-        image_items = list(
-            {item[0]: item for item in self._page.get_images(full=True)}.values()
-        )
+        image_items = list({item[0]: item for item in items}.values())
         unrotated_page_bbox = self._page.rect * self._page.derotation_matrix
         for item in image_items:
             occurrences = self._image_occurrences(item, len(image_items) == 1)
