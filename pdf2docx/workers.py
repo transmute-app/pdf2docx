@@ -1,0 +1,127 @@
+"""Parse independent page assignments in fresh processes, then render in the parent."""
+
+import json
+from multiprocessing import get_context
+from multiprocessing.connection import wait
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from traceback import format_exc
+
+from .errors import ConversionException
+from .page.Page import Page
+
+
+def _chunks(indexes, requested):
+    """Never allocate an idle worker or split the same page twice."""
+    available = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    count = min(len(indexes), available, requested or 8)
+    if not count:
+        return
+    size, extra = divmod(len(indexes), count)
+    start = 0
+    for i in range(count):
+        stop = start + size + (i < extra)
+        yield indexes[start:stop]
+        start = stop
+
+
+def _parse_segment(source, password, indexes, settings, destination):
+    from .converter import Converter
+
+    with Converter(source, password) as converter:
+        converter._authenticate()
+        converter.pages.reset([Page(id=i, skip_parsing=False) for i in indexes])
+        converter.parse_document(**settings).parse_pages(**settings)
+        data = converter.store()
+        data["page_cnt"] = len(converter.fitz_doc)
+        with destination.open("w", encoding="utf-8") as stream:
+            json.dump(data, stream, ensure_ascii=False, separators=(",", ":"))
+
+
+def _worker(sender, target, args):
+    # Only status and exceptions travel over the pipe. Large layouts stay
+    # in private files so they cannot block worker shutdown.
+    with sender:
+        try:
+            target(*args)
+        except Exception as exc:
+            details = format_exc()
+            try:
+                sender.send((exc, details))
+            except Exception:
+                # Native exception objects are not always pickleable.
+                sender.send((ConversionException(str(exc)), details))
+        else:
+            sender.send(None)
+
+
+def _run_workers(jobs):
+    # A Pool can replace a crashed worker and wait forever for its missing
+    # result. A dedicated pipe delivers EOF even if native code exits abruptly.
+    context = get_context("spawn")
+    processes = []
+    pending = {}
+    try:
+        for target, args in jobs:
+            reader, writer = context.Pipe(duplex=False)
+            process = context.Process(target=_worker, args=(writer, target, args))
+            pending[reader] = process
+            with writer:
+                process.start()
+            processes.append(process)
+
+        while pending:
+            for reader in wait(pending):
+                process = pending.pop(reader)
+                with reader:
+                    try:
+                        error = reader.recv()
+                    except (EOFError, OSError) as exc:
+                        raise ConversionException(
+                            f"PDF worker {process.pid} exited without returning a result"
+                        ) from exc
+                if error is not None:
+                    cause, details = error
+                    raise cause from RuntimeError(details)
+
+        # A worker may still be finalizing after it closes its pipe.
+        exiting = {process.sentinel: process for process in processes}
+        while exiting:
+            for sentinel in wait(exiting):
+                process = exiting.pop(sentinel)
+                process.join()
+                if process.exitcode:
+                    raise ConversionException(
+                        f"PDF worker {process.pid} exited with status {process.exitcode}"
+                    )
+    finally:
+        for reader in pending:
+            reader.close()
+        for process in processes:
+            if process.is_alive():
+                process.kill()
+        for process in processes:
+            process.join()
+            process.close()
+
+
+def parse_in_workers(converter, indexes, settings):
+    if settings["debug"]:
+        raise ValueError("Debug mode cannot run with multiprocessing")
+    with TemporaryDirectory(prefix="pdf2docx-") as folder:
+        scratch = Path(folder)
+        source = converter.filename_pdf
+        if converter.fitz_doc.stream is not None:
+            # Share one private copy, preserving password protection and
+            # avoiding a separate pickle of the PDF for each worker.
+            source = scratch / "input.pdf"
+            source.write_bytes(converter.fitz_doc.stream)
+        jobs, paths = [], []
+        for i, segment in enumerate(_chunks(indexes, settings["cpu_count"])):
+            path = scratch / f"pages-{i}.json"
+            paths.append(path)
+            jobs.append((_parse_segment, (source, converter.password, segment, settings, path)))
+        _run_workers(jobs)
+        for path in paths:
+            converter.deserialize(path)

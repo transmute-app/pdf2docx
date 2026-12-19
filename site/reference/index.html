@@ -150,6 +150,21 @@ with Converter("catalog.pdf") as pdf:
     )</code></pre>
       <div class="snippet"><code>pdf2docx convert catalog.pdf chapter.docx --start=1 --end=21 --batch_size=5</code></div>
       <p>The Word document structure still grows in memory. Choose a smaller positive <code>batch_size</code> to release page layouts sooner. The default is 10. Batch mode stops on a page error and runs without multiprocessing or debug mode.</p>
+      <h3>Parse pages in parallel</h3>
+      <p>For a large PDF, run this example as a Python script. The guard keeps each worker from starting more copies of the script. Workers parse pages independently. The calling process writes one Word document in the original page order.</p>
+      <pre><code>from pdf2docx import Converter
+
+if __name__ == "__main__":
+    with Converter("catalog.pdf") as pdf:
+        pdf.convert(
+            "sections.docx",
+            pages=[0, 2, 4],
+            multi_processing=True,
+            cpu_count=2,
+        )</code></pre>
+      <div class="snippet"><code>pdf2docx convert catalog.pdf sections.docx --pages=0,2,4 --multi_processing=True --cpu_count=2</code></div>
+      <p>The default <code>cpu_count=0</code> uses up to eight workers. An explicit count is limited by the available CPUs and the number of selected pages. Each worker needs memory for its own PDF reader. For short documents the startup cost can outweigh the savings.</p>
+      <p>Parallel conversion uses a temporary directory for layouts. For input from memory, it also writes one temporary copy of the PDF. Use regular conversion if the input must stay in memory.</p>
     </section>
     <section id="progress">
       <h2>Progress and errors</h2>
