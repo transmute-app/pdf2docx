@@ -1,19 +1,11 @@
 '''Object with a bounding box, e.g. Block, Line, Span.
 
-Based on ``PyMuPDF``, the coordinates (e.g. bbox of ``page.get_text('rawdict')``) are generally
-provided relative to the un-rotated page; while this ``pdf2docx`` library works under real page
-coordinate system, i.e. with rotation considered. So, any instances created by this Class are
-always applied a rotation matrix automatically.
-
-Therefore, the bbox parameter used to create ``Element`` instance MUST be relative to un-rotated
-CS. If final coordinates are provided, should update it after creating an empty object::
-
-    Element().update_bbox(final_bbox)
-
-.. note::
-    An exception is ``page.get_drawings()``, the coordinates are converted to real page CS already.
+Only original PDF blocks use unrotated coordinates. Serialized layouts and
+objects constructed during analysis already use the displayed page coordinates.
 '''
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import copy
 import pymupdf as fitz
 from .share import IText
@@ -23,26 +15,23 @@ from . import constants
 class Element(IText):
     '''Boundary box with attribute in fitz.Rect type.'''
 
-    # all coordinates are related to un-rotated page in PyMuPDF
-    # e.g. Matrix(0.0, 1.0, -1.0, 0.0, 842.0, 0.0)
-    ROTATION_MATRIX = fitz.Matrix(0.0) # rotation angle = 0 degree by default
-
+    _rotation = ContextVar("page_rotation", default=fitz.Matrix(0))
 
     @classmethod
-    def set_rotation_matrix(cls, rotation_matrix):
-        """Set global rotation matrix.
-
-        Args:
-            Rotation_matrix (fitz.Matrix): target matrix
-        """
-        if rotation_matrix and isinstance(rotation_matrix, fitz.Matrix):
-            cls.ROTATION_MATRIX = rotation_matrix
+    @contextmanager
+    def page_rotation(cls, matrix):
+        """Limit coordinate conversion to initial restoration of PDF blocks."""
+        token = cls._rotation.set(matrix)
+        try:
+            yield
+        finally:
+            cls._rotation.reset(token)
 
 
     @classmethod
     def pure_rotation_matrix(cls):
         '''Pure rotation matrix used for calculating text direction after rotation.'''
-        a,b,c,d,e,f = cls.ROTATION_MATRIX
+        a, b, c, d, _, _ = cls._rotation.get()
         return fitz.Matrix(a,b,c,d,0,0)
 
 
@@ -54,7 +43,7 @@ class Element(IText):
         # NOTE: Any coordinates provided in raw is in original page CS 
         # (without considering page rotation).
         if 'bbox' in (raw or {}):
-            rect = fitz.Rect(raw['bbox']) * Element.ROTATION_MATRIX
+            rect = fitz.Rect(raw['bbox']) * self._rotation.get()
             self.update_bbox(rect)
 
 
