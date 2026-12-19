@@ -63,7 +63,17 @@ class Converter:
     def pages(self): return self._pages
 
 
-    def close(self): self._fitz_doc.close()
+    def __enter__(self):
+        return self
+
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+
+
+    def close(self):
+        if not self._fitz_doc.is_closed:
+            self._fitz_doc.close()
 
 
     @property
