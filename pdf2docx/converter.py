@@ -30,17 +30,17 @@ class Converter:
     '''
 
     def __init__(
-        self, pdf_file: str = None, password: str = None, stream: bytes = None
+        self, pdf_file: str | os.PathLike[str] = None, password: str = None, stream: bytes = None
     ):
         '''Initialize fitz object with given pdf file path.
 
         Args:
-            pdf_file (str): pdf file path.
+            pdf_file (str or path-like): pdf file path.
             stream   (bytes): pdf file in memory.
             password (str): Password for encrypted pdf. Default to None if not encrypted.
         '''
         # fitz object
-        self.filename_pdf = pdf_file
+        self.filename_pdf = os.fspath(pdf_file) if pdf_file else None
         self.password = str(password or "")
 
         if not pdf_file and not stream:
@@ -50,7 +50,7 @@ class Converter:
             self._fitz_doc = fitz.Document(stream=stream)
 
         else:
-            self._fitz_doc = fitz.Document(pdf_file)
+            self._fitz_doc = fitz.Document(self.filename_pdf)
 
         # initialize empty pages container
         self._pages = Pages()
@@ -216,7 +216,7 @@ class Converter:
 
         if not filename_or_stream:
             if self.filename_pdf:
-                filename_or_stream = f'{self.filename_pdf[0:-len(".pdf")]}.docx'
+                filename_or_stream = os.path.splitext(self.filename_pdf)[0] + ".docx"
                 self._check_destination(filename_or_stream)
                 # remove existing file
                 if os.path.exists(filename_or_stream): os.remove(filename_or_stream)
