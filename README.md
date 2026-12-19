@@ -39,6 +39,10 @@ To extract tables as nested lists, call `converter.extract_tables()`.
 
 ### Large documents
 
+```sh
+pdf2docx convert catalog.pdf catalog.docx --batch_size=10
+```
+
 ```python
 with Converter("catalog.pdf") as converter:
     converter.convert_batched("catalog.docx", batch_size=10)

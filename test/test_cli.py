@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from docx import Document
+import pymupdf
 import pytest
 
 from pdf2docx import parse
@@ -40,3 +42,25 @@ def test_parse_error_handling(tmp_path):
     assert not output.exists()
     with pytest.raises(IndexError):
         parse(str(SAMPLE), output, pages=[99], raw_exceptions=True)
+
+
+def test_batched_command(tmp_path):
+    source = tmp_path / "catalog.pdf"
+    with pymupdf.open() as pdf:
+        for i in range(1, 5):
+            pdf.new_page().insert_text((40, 40), f"Report {i}")
+        pdf.save(source)
+
+    result = command("convert", source, "--batch_size=1", "--pages=2,4",
+                     "--zero_based_index=False", "--parse_stream_table=False")
+    assert result.returncode == 0, result.stderr
+    document = Document(source.with_suffix(".docx"))
+    assert [p.text for p in document.paragraphs if p.text] == ["Report 2", "Report 4"]
+
+
+def test_invalid_batch_size_fails(tmp_path):
+    output = tmp_path / "unused.docx"
+    result = command("convert", SAMPLE, output, "--batch_size=0")
+    assert result.returncode != 0
+    assert "positive integer" in result.stderr
+    assert not output.exists()
