@@ -83,7 +83,9 @@ class Shapes(ElementCollection):
                     shape.has_potential_type(RectType.UNDERLINE) or \
                     shape.has_potential_type(RectType.STRIKE) or \
                     shape.has_potential_type(RectType.HYPERLINK)
-        instances = set(filter(f, self._instances))
+        # A hyperlink can overlap another link or underline. Keep the first
+        # occurrence of each shape so style precedence survives a round trip.
+        instances = dict.fromkeys(filter(f, self._instances))
         return ElementCollection(instances)
 
 

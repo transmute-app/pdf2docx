@@ -1,7 +1,10 @@
 """Guard degenerate drawing geometry without changing normal shape grouping."""
 
+from pathlib import Path
+
 import pytest
 
+from pdf2docx import Converter
 from pdf2docx.common.share import RectType
 from pdf2docx.shape.Shape import Fill, Hyperlink
 from pdf2docx.shape.Shapes import Shapes
@@ -41,3 +44,18 @@ def test_merge_adjacent_fills_preserves_links_and_other_colors():
 def test_keep_disjoint_fills():
     fills = [Fill({"bbox": (x, 10, x + 10, 20)}) for x in (0, 100)]
     assert set(Shapes._merge_shapes(fills)) == set(fills)
+
+
+def test_style_candidates_keep_input_order_and_deduplicate_references():
+    raw = {"type": RectType.HYPERLINK.value, "bbox": (1, 1, 80, 13)}
+    first = Hyperlink({**raw, "uri": "https://example.org/first"})
+    second = Hyperlink({**raw, "uri": "https://example.org/second"})
+    for a, b in ((first, second), (second, first)):
+        assert list(Shapes([a, b, a]).text_style_shapes) == [a, b]
+
+
+def test_repeated_layout_with_underlined_links_is_stable():
+    source = Path(__file__).parent / "samples" / "demo-table-align-borders.pdf"
+    with Converter(source) as pdf:
+        initial = pdf.parse().store()
+        assert initial == pdf.parse().store()
