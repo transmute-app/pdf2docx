@@ -10,8 +10,8 @@ Square and Highlight considered.
 
 import pymupdf as fitz
 from ..image.ImagesExtractor import ImagesExtractor
-from ..common.share import lazyproperty
-from ..common.Collection import  Collection
+from ..common.share import BlockType, lazyproperty
+from ..common.Collection import Collection
 from .Path import Path
 
 
@@ -71,6 +71,63 @@ class Paths(Collection):
         return shapes
 
 
+    def _diagonal_header(self):
+        """Find one or two diagonal rules inside a grid's top left cell.
+
+        A diagonal joining two borders opens the contour of the header.
+        Treating the outer contour as a picture would hide every ruled
+        cell in an otherwise rectangular table from extract_tables().
+        """
+        diagonals = []
+        for path in self:
+            if path.is_iso_oriented:
+                continue
+            items = path.raw["items"]
+            if (path.path_type != "s" or len(items) != 1 or items[0][0] != "l"
+                    or path.raw.get("width", 0) > 3):
+                return None
+            diagonals.append(path.bbox)
+            if len(diagonals) > 2:
+                return None
+        if not diagonals:
+            return None
+
+        # Require at least two rows and columns. A rule can be drawn as
+        # several short rectangles, a stroked rectangle or a line.
+        columns, rows = {}, {}
+        for shape in self.to_shapes():
+            if "bbox" in shape:
+                rect = fitz.Rect(shape["bbox"])
+            else:
+                rect = fitz.Rect(shape["start"], shape["end"]).normalize()
+            if rect.height >= 10 and rect.width <= 3:
+                x = round((rect.x0 + rect.x1) / 2, 1)
+                columns.setdefault(x, []).append((rect.y0, rect.y1))
+            if rect.width >= 10 and rect.height <= 3:
+                y = round((rect.y0 + rect.y1) / 2, 1)
+                rows.setdefault(y, []).append((rect.x0, rect.x1))
+        if len(columns) < 3 or len(rows) < 3:
+            return None
+        left, right = sorted(columns)[:2]
+        top, bottom = sorted(rows)[:2]
+        header = fitz.Rect(left, top, right, bottom)
+        if header.width < 15 or header.height < 12:
+            return None
+        # Require four real edges. Unrelated grid lines elsewhere in an
+        # illustration are insufficient evidence for a table header.
+        for edge in (columns[left], columns[right]):
+            if not any(a <= top + 2 and b >= bottom - 2 for a, b in edge):
+                return None
+        for edge in (rows[top], rows[bottom]):
+            if not any(a <= left + 2 and b >= right - 2 for a, b in edge):
+                return None
+        for line in diagonals:
+            if (not (header + (-2, -2, 2, 2)).contains(line)
+                    or line.width < 0.6 * header.width or line.height < 0.6 * header.height):
+                return None
+        return header
+
+
     def to_shapes_and_images(self,
                              min_svg_gap_dx:float=15,
                              min_svg_gap_dy:float=15,
@@ -126,8 +183,21 @@ class Paths(Collection):
         # check each group
         for (bbox, inner_bboxes), paths in zip(groups, group_paths): 
             # all iso-oriented paths -> it's a table, but might contain svg in cell as well
-            if paths.is_iso_oriented:
+            upright = paths.is_iso_oriented
+            header = None if upright or self.parent.page_engine.rotation else paths._diagonal_header()
+            if header is not None and not self.parent.page_engine.rect.contains(header):
+                header = None
+            if upright or header is not None:
                 iso_shapes.extend(paths.to_shapes())
+                if header is not None:
+                    # Anchor only the decoration. Keep text in the original
+                    # cell even if the cell contains no overlapping label.
+                    picture = ie.clip_page_to_dict(
+                        header + (1, 1, -1, -1), rm_image=True, clip_image_res_ratio=clip_image_res_ratio
+                    )
+                    picture["type"] = BlockType.FLOAT_IMAGE.value
+                    images.append(picture)
+                    inner_bboxes = [box for box in inner_bboxes if not header.intersects(box)]
                 for svg_bbox in inner_bboxes:
                     images.append(ie.clip_page_to_dict(bbox=fitz.Rect(svg_bbox),
                                                         rm_image=True,
