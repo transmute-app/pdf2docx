@@ -20,10 +20,39 @@ function selectRecipe(button) {
     document.getElementById(item.dataset.recipe).hidden = !active
   })
 }
-for (const button of topics) {
-  button.addEventListener("click", () => selectRecipe(button))
+if (topics.length) {
+  const syncRecipe = () => {
+    const active = [...topics].find(item => item.dataset.recipe === location.hash.slice(1))
+    selectRecipe(active || topics[0])
+  }
+  syncRecipe()
+  window.addEventListener("hashchange", syncRecipe)
+  for (const button of topics) {
+    button.addEventListener("click", () => {
+      selectRecipe(button)
+      history.replaceState(null, "", "#" + button.dataset.recipe)
+    })
+  }
 }
-selectRecipe(topics[0])
+
+const links = [...document.querySelectorAll(".contents a[href^='#']")]
+if (links.length) {
+  const sections = links.map(link => document.getElementById(link.hash.slice(1)))
+  function showLocation() {
+    let current = 0
+    for (const [index, section] of sections.entries()) {
+      if (section.getBoundingClientRect().top <= innerHeight * .25) current = index
+    }
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) current = links.length - 1
+    for (const [index, link] of links.entries()) {
+      if (index === current && !link.hasAttribute("aria-current")) link.setAttribute("aria-current", "location")
+      else if (index !== current) link.removeAttribute("aria-current")
+    }
+  }
+  showLocation()
+  window.addEventListener("scroll", showLocation, { passive: true })
+  window.addEventListener("resize", showLocation)
+}
 document.documentElement.classList.add("interactive")
 
 for (const box of document.querySelectorAll(".snippet, pre")) {

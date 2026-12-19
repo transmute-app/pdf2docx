@@ -17,7 +17,7 @@
     <a class="brand" href="https://transmute.sh/"><img src="beaker-red.svg" width="32" height="32" alt="">Transmute</a>
     <span class="project">pdf2docx</span>
     <a href="#guide">Examples</a>
-    <a href="#reference">Reference</a>
+    <a href="reference/">Reference</a>
     <a href="https://github.com/transmute-app/pdf2docx">GitHub <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
@@ -28,7 +28,7 @@
       <p>Use pdf2docx to recover text, tables and images from a PDF. Run it locally in Python or from your terminal.</p>
       <div class="install">
         <div class="snippet"><code>pip install transmute-pdf2docx</code></div>
-        <p>Python 3.10+ · Use a fresh virtual environment.</p>
+        <p>Python 3.10+ · <a href="https://pypi.org/project/transmute-pdf2docx/">PyPI</a> · Includes the CLI</p>
       </div>
       <a class="start" href="#guide">Try an example <span aria-hidden="true">↓</span></a>
     </div>
@@ -46,13 +46,14 @@
   </section>
   <section id="guide" aria-labelledby="examples">
     <h2 id="examples">Conversion examples</h2>
-    <p>Start with <a href="report.pdf" download>report.pdf</a> in your working directory. The first example works with the published package. For all examples, install the development branch with Git.</p>
+    <p>Start with <a href="report.pdf" download>report.pdf</a> in your working directory. The first example works with the published package. The others use the <a href="reference/#install">development branch</a>. Install it with Git in a fresh environment.</p>
     <div class="snippet"><code>pip install git+https://github.com/transmute-app/pdf2docx.git@main</code></div>
     <div class="recipes">
       <div class="choices" role="group" aria-label="Examples">
         <button aria-pressed="true" data-recipe="convert">Convert a file</button>
         <button aria-pressed="false" data-recipe="pages">Choose pages</button>
         <button aria-pressed="false" data-recipe="tables">Extract tables</button>
+        <button aria-pressed="false" data-recipe="quality">Tune image quality</button>
         <button aria-pressed="false" data-recipe="batches">Process large files</button>
         <button aria-pressed="false" data-recipe="progress">Track progress</button>
       </div>
@@ -95,6 +96,17 @@ with Converter("report.pdf") as converter:
           <h4>Terminal</h4>
           <pre><code>pdf2docx table report.pdf</code></pre>
         </article>
+        <article id="quality">
+          <h3>Tune image quality</h3>
+          <p>Limit images to 150 DPI for a smaller document. The default keeps the original resolution. See <a href="reference/#images">image settings</a> for JPEG and PNG options.</p>
+          <h4>Python</h4>
+          <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as converter:
+    converter.convert("smaller.docx", image_max_dpi=150)</code></pre>
+          <h4>Terminal</h4>
+          <pre><code>pdf2docx convert report.pdf smaller.docx --image_max_dpi=150</code></pre>
+        </article>
         <article id="batches">
           <h3>Process large files</h3>
           <p>Keep fewer page layouts in memory. The converter stages images on disk and keeps the Word document structure in memory.</p>
@@ -122,7 +134,8 @@ with Converter("report.pdf") as converter:
     </div>
   </section>
   <section id="reference" aria-labelledby="ref">
-    <h2 id="ref">Reference</h2>
+    <h2 id="ref">Python API</h2>
+    <p>See the <a href="reference/">conversion reference</a> for in-memory examples, image controls and troubleshooting.</p>
     <dl>
       <dt><code>Converter(path)</code></dt>
       <dd>Open a PDF from a path or pass <code>stream=pdf_bytes</code> for an in-memory file. Use <code>password=</code> to open an encrypted PDF.</dd>

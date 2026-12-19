@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conversion reference · pdf2docx | Transmute</title>
+  <meta name="description" content="Choose pages, convert PDF bytes, export tables and tune image quality with the Python API or pdf2docx command. Includes guidance for large documents and scanned pages.">
+  <link rel="canonical" href="https://pdf2docx.transmute.sh/reference/">
+  <link rel="icon" href="../beaker-red.svg">
+  <link rel="stylesheet" href="../style.css">
+  <script defer src="../guide.js"></script>
+</head>
+<body>
+<a class="skip" href="#reference-title">Skip to the reference</a>
+<header>
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="https://transmute.sh/"><img src="../beaker-red.svg" width="32" height="32" alt="">Transmute</a>
+    <a class="project" href="../">pdf2docx</a>
+    <a href="../#guide">Examples</a>
+    <a href="./" aria-current="page">Reference</a>
+    <a href="https://github.com/transmute-app/pdf2docx">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="wrap manual">
+  <aside>
+    <nav class="contents" aria-label="On this page">
+      <a href="../" class="back"><span aria-hidden="true">←</span> pdf2docx</a>
+      <a href="#install">Installation</a>
+      <a href="#files">Files and streams</a>
+      <a href="#selection">Page selection</a>
+      <a href="#tables">Tables</a>
+      <a href="#images">Image quality</a>
+      <a href="#scans">Scanned documents</a>
+      <a href="#memory">Large files</a>
+      <a href="#progress">Progress and errors</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+    </nav>
+  </aside>
+  <div class="chapters">
+    <div class="edition">Development branch <span aria-hidden="true">/</span> <a href="https://github.com/transmute-app/pdf2docx/tree/main">main</a></div>
+    <h1 id="reference-title">Conversion reference</h1>
+    <p>Use the same conversion settings in Python and in your terminal. Try the examples with <a href="../report.pdf" download>report.pdf</a>, a one-page report with a chart and a table.</p>
+    <section id="install">
+      <h2>Installation</h2>
+      <p>The published package on <a href="https://pypi.org/project/transmute-pdf2docx/">PyPI</a> includes the command-line tool. Use Python 3.10 or later in a fresh virtual environment. Installing the upstream package alongside this fork can overwrite the shared <code>pdf2docx</code> module.</p>
+      <div class="snippet"><code>python -m pip install transmute-pdf2docx</code></div>
+      <p>This reference covers <strong>unreleased changes on main</strong>, including the context manager, progress callbacks, image controls and page selection in batches. To try them, install with Git in a separate environment.</p>
+      <div class="snippet"><code>python -m pip install git+https://github.com/transmute-app/pdf2docx.git@main</code></div>
+      <p>For reproducible builds, replace <code>main</code> with the commit you tested. Check your installation with <code>python -m pip show transmute-pdf2docx</code>.</p>
+    </section>
+    <section id="files">
+      <h2>Files and streams</h2>
+      <p>Pass a string or a <code>Path</code> to <code>Converter</code>. The context manager closes the PDF on exit. If you omit the output path, <code>convert()</code> writes a sibling file with a <code>.docx</code> extension.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.convert("report.docx", raw_exceptions=True)</code></pre>
+      <div class="snippet"><code>pdf2docx convert report.pdf report.docx</code></div>
+      <h3>In-memory conversion</h3>
+      <p>For a PDF received as bytes, supply <code>stream=</code> and an explicit destination. The caller owns the output stream. Rewind it before reading, or call <code>getvalue()</code> on a <code>BytesIO</code> buffer.</p>
+      <pre><code>from io import BytesIO
+from pathlib import Path
+from pdf2docx import Converter
+
+source = Path("report.pdf").read_bytes()
+output = BytesIO()
+with Converter(stream=source) as pdf:
+    pdf.convert(output, raw_exceptions=True)
+docx_bytes = output.getvalue()</code></pre>
+      <h3>Password-protected documents</h3>
+      <p>Pass <code>password=</code> when opening the PDF. In an interactive program, use <code>getpass.getpass()</code> to read it without displaying it on screen.</p>
+    </section>
+    <section id="selection">
+      <h2>Page selection</h2>
+      <p>Count from zero. Ranges stop just before <code>end</code>. For these examples, substitute a PDF with at least four pages for <code>catalog.pdf</code>.</p>
+      <dl>
+        <dt><code>start=1, end=3</code></dt><dd>Convert pages two and three.</dd>
+        <dt><code>pages=[0, 3]</code></dt><dd>Convert the first and fourth pages. An explicit list takes precedence over the range.</dd>
+        <dt><code>pages=[-1]</code></dt><dd>Convert only the last page.</dd>
+        <dt><code>pages=[]</code></dt><dd>Select no pages. Conversion raises an error and table extraction returns an empty list.</dd>
+      </dl>
+      <div class="snippet"><code>pdf2docx convert catalog.pdf excerpt.docx --pages=0,3</code></div>
+      <p>Selected pages appear once each in document order. Word can reflow content across page boundaries, especially when a font is unavailable.</p>
+    </section>
+    <section id="tables">
+      <h2>Tables</h2>
+      <p><code>extract_tables()</code> returns a list of tables in page order. Each table is a list of rows. Read the cells directly without creating a Word file.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    for table in pdf.extract_tables():
+        for row in table:
+            print(row)</code></pre>
+      <div class="snippet"><code>pdf2docx table report.pdf</code></div>
+      <p>By default, extraction looks for visible table borders. To include tables inferred from whitespace, pass <code>extract_stream_table=True</code>. If columns of text are turning into unwanted tables in Word, try <code>parse_stream_table=False</code> during conversion.</p>
+    </section>
+    <section id="images">
+      <h2>Image quality</h2>
+      <p>The default keeps compatible image data at its original resolution. Quarter turns and reflections can use Word picture transforms. For smaller documents, try a resolution limit before lowering JPEG quality.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.convert(
+        "smaller.docx",
+        image_max_dpi=150,
+        image_format="jpeg",
+        image_jpeg_quality=80,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert report.pdf smaller.docx --image_max_dpi=150 --image_format=jpeg --image_jpeg_quality=80</code></div>
+      <dl>
+        <dt><code>image_format</code></dt><dd>Use <code>"preserve"</code> (default), <code>"jpeg"</code> or <code>"png"</code>. Pictures with transparency stay lossless when JPEG would discard their alpha channel.</dd>
+        <dt><code>image_max_dpi</code></dt><dd>Defaults to <code>0</code> for native dimensions. A positive limit downsamples large images and never enlarges small ones.</dd>
+        <dt><code>image_jpeg_quality</code></dt><dd>Choose 1 to 100 for JPEG encoding. The default is 95. Lower values favor smaller files.</dd>
+        <dt><code>image_png_compress_level</code></dt><dd>Choose 0 to 9. Higher levels spend more time compressing the same pixels. Defaults to 6.</dd>
+        <dt><code>clip_image_res_ratio</code></dt><dd>Scales rendered graphics relative to 72 DPI. The default of 4 renders at 288 DPI.</dd>
+      </dl>
+    </section>
+    <section id="scans">
+      <h2>Scanned documents</h2>
+      <p>Image-only pages remain pictures in Word. For editable text, run optical character recognition (OCR) first. If a scan already contains an invisible text layer, use <code>ocr=2</code> to extract that layer and omit the scanned pictures.</p>
+      <div class="snippet"><code>pdf2docx convert scan.pdf text.docx --ocr=2</code></div>
+      <p>For simple layered scans, the default image settings keep a JPEG background and each binary stencil as separate Word pictures. More complex compositions may be rendered as a single image.</p>
+      <p>Keep the default <code>ocr=0</code> for ordinary PDFs with visible text. The converter does not run an OCR engine.</p>
+    </section>
+    <section id="memory">
+      <h2>Large files</h2>
+      <p>Use <code>convert_batched()</code> with a filesystem destination to limit the number of page layouts held in memory. It stages image data on disk next to the destination. Leave room for temporary files and the final DOCX.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("catalog.pdf") as pdf:
+    pdf.convert_batched(
+        "chapter.docx",
+        start=1, end=21,
+        batch_size=5,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert catalog.pdf chapter.docx --start=1 --end=21 --batch_size=5</code></div>
+      <p>The Word document structure still grows in memory. Choose a smaller positive <code>batch_size</code> to release page layouts sooner. The default is 10. Batch mode stops on a page error and runs without multiprocessing or debug mode.</p>
+    </section>
+    <section id="progress">
+      <h2>Progress and errors</h2>
+      <p>Both conversion methods accept <code>on_progress</code>. The callback runs in the calling process after each page render attempt. The last callback precedes the save. Wait for conversion to return before using the output.</p>
+      <pre><code>from pdf2docx import Converter
+
+def report(done, total):
+    print(f"{done} of {total} pages rendered")
+
+with Converter("report.pdf") as pdf:
+    pdf.convert("report.docx", on_progress=report,
+                raw_exceptions=True)</code></pre>
+      <p>Use <code>raw_exceptions=True</code> to stop on the original page error. Raising from the callback also stops the job. Filesystem outputs replace the previous document only after saving succeeds. A failed write to a caller-owned stream may leave partial data.</p>
+    </section>
+    <section id="troubleshooting">
+      <h2>Troubleshooting</h2>
+      <h3>Command not found</h3>
+      <p>Activate the environment where you installed the package. Use <code>python -m pip show transmute-pdf2docx</code> to confirm its location.</p>
+      <h3>Missing text or shifted columns</h3>
+      <p>Try selecting text in a PDF viewer. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
+      <h3>Reproduce one page</h3>
+      <p>Run a single page through the debugger to inspect the layout PDF and JSON. These files can contain private text and images. Share only a minimal, non-sensitive example with your <a href="https://github.com/transmute-app/pdf2docx/issues">issue report</a>.</p>
+      <div class="snippet"><code>pdf2docx debug report.pdf --page=0</code></div>
+    </section>
+  </div>
+</main>
+<footer class="wrap">
+  <a href="../">Back to examples</a>
+  <a href="https://github.com/transmute-app/pdf2docx/blob/main/LICENSE">MIT license</a>
+  <a href="https://github.com/transmute-app/pdf2docx/issues">Report an issue ↗</a>
+</footer>
+<div role="status" class="sr"></div>
+</body>
+</html>
