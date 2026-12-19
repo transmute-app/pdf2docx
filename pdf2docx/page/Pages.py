@@ -7,6 +7,7 @@ import logging
 from .RawPageFactory import RawPageFactory
 from ..common.Collection import BaseCollection
 from ..font.Fonts import Fonts
+from ..errors import page_operation
 
 logger = logging.getLogger(__name__)
 
@@ -28,67 +29,27 @@ class Pages(BaseCollection):
         if fonts is None:
             fonts = Fonts.extract(fitz_doc, (p.id for p in self if not p.skip_parsing))
 
-        # ---------------------------------------------
-        # 1. extract and then clean up raw page
-        # ---------------------------------------------
-        pages, raw_pages = [], []
+        raw_pages = []
         words_found = False
         for page in self:
-            if page.skip_parsing: continue
+            if page.skip_parsing:
+                continue
+            with page_operation(page, "extracting", settings):
+                raw = RawPageFactory.create(page_engine=fitz_doc[page.id], backend="PyMuPDF")
+                raw.restore(**settings)
+                if not words_found and raw.raw_text.strip():
+                    words_found = True
+                raw.clean_up(**settings)
+                raw.process_font(fonts)
+                page.width = raw.width
+                page.height = raw.height
+                page.float_images.reset().extend(raw.blocks.floating_image_blocks)
+                raw_pages.append((page, raw))
 
-            # init and extract data from PDF
-            raw_page = RawPageFactory.create(page_engine=fitz_doc[page.id], backend='PyMuPDF')
-            raw_page.restore(**settings)
+        if raw_pages and not words_found:
+            logger.info("No text found. Image-only scans require OCR for editable text.")
 
-            # check if any words are extracted since scanned pdf may be directed
-            if not words_found and raw_page.raw_text.strip():
-                words_found = True
-
-            # process blocks and shapes based on bbox
-            raw_page.clean_up(**settings)
-
-            # process font properties
-            raw_page.process_font(fonts)            
-
-            # after this step, we can get some basic properties
-            # NOTE: floating images are detected when cleaning up blocks, so collect them here
-            page.width = raw_page.width
-            page.height = raw_page.height
-            page.float_images.reset().extend(raw_page.blocks.floating_image_blocks)
-
-            raw_pages.append(raw_page)
-            pages.append(page)
-
-        # show message if no words found
-        if pages and not words_found:
-            logger.info('No text found. Image-only scans require OCR for editable text.')
-
-        
-        # ---------------------------------------------
-        # 2. parse structure in document/pages level
-        # ---------------------------------------------
-        # NOTE: blocks structure might be changed in this step, e.g. promote page header/footer,
-        # so blocks structure based process, e.g. calculating margin, parse section should be 
-        # run after this step.
-        header, footer = Pages._parse_document(raw_pages)
-
-
-        # ---------------------------------------------
-        # 3. parse structure in page level, e.g. page margin, section
-        # ---------------------------------------------
-        # parse sections
-        for page, raw_page in zip(pages, raw_pages):
-            # page margin
-            margin = raw_page.calculate_margin(**settings)
-            raw_page.margin = page.margin = margin
-
-            # page section
-            sections = raw_page.parse_section(**settings)
-            page.sections.extend(sections)
-    
-
-    @staticmethod
-    def _parse_document(raw_pages:list):
-        '''Parse structure in document/pages level, e.g. header, footer'''
-        # TODO
-        return '', ''
+        for page, raw in raw_pages:
+            with page_operation(page, "analyzing", settings):
+                raw.margin = page.margin = raw.calculate_margin(**settings)
+                page.sections.extend(raw.parse_section(**settings))

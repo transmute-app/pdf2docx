@@ -6,7 +6,7 @@ from docx import Document
 import pymupdf as fitz
 import pytest
 
-from pdf2docx import Converter
+from pdf2docx import ConversionException, Converter
 from pdf2docx.common.Element import Element
 from pdf2docx.layout.Blocks import Blocks
 from pdf2docx.text.Line import Line
@@ -49,7 +49,8 @@ def test_roundtrip_preserves_displayed_geometry(rotation, tmp_path):
         )
 
 
-def test_failed_restoration_resets_rotation(monkeypatch):
+@pytest.mark.parametrize("raw, error", [(False, ConversionException), (True, ValueError)])
+def test_failed_restoration_resets_rotation(monkeypatch, raw, error):
     def stop(*args):
         assert Line({"dir": (1, 0)}).dir == [0, 1]
         raise ValueError("layout error")
@@ -57,9 +58,12 @@ def test_failed_restoration_resets_rotation(monkeypatch):
     monkeypatch.setattr(Blocks, "restore", stop)
     with (
         Converter(stream=rotated_pdf(90)) as converter,
-        pytest.raises(ValueError, match="layout error"),
+        pytest.raises(error, match="layout error") as failure,
     ):
-        converter.parse(**converter.default_settings)
+        converter.parse(raw_exceptions=raw)
+    if not raw:
+        assert "page 1" in str(failure.value)
+        assert isinstance(failure.value.__cause__, ValueError)
     assert Line({"dir": (1, 0)}).dir == [1, 0]
 
 

@@ -38,7 +38,8 @@ def test_successful_table_query():
 
 def test_parse_error_handling(tmp_path):
     output = tmp_path / "unused.docx"
-    parse(str(SAMPLE), output, pages=[99])
+    with pytest.raises(IndexError, match="out of range"):
+        parse(str(SAMPLE), output, pages=[99])
     assert not output.exists()
     with pytest.raises(IndexError):
         parse(str(SAMPLE), output, pages=[99], raw_exceptions=True)

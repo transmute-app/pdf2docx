@@ -76,6 +76,7 @@ class Page(BasePage):
         # page index
         self.id = id
         self.skip_parsing = skip_parsing
+        self.failed = False
 
         # page size and margin
         super().__init__(width=width, height=height, margin=margin)

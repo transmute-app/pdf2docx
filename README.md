@@ -32,7 +32,7 @@ This installs the development branch. For reproducible builds, replace
 from pdf2docx import Converter
 
 with Converter("report.pdf") as converter:
-    converter.convert("report.docx", raw_exceptions=True)
+    converter.convert("report.docx")
 ```
 
 To select specific pages, pass zero-based indexes such as `pages=[0, 2]`.
@@ -40,6 +40,20 @@ Ranges use an exclusive end, so `start=1, end=3` selects pages two and three.
 An empty selection such as `pages=[]` or `end=0` raises `ConversionException`
 during conversion and returns an empty list during table extraction.
 To extract tables as nested lists, call `converter.extract_tables()`.
+
+### Errors on the development branch
+
+**Breaking change from 0.6.0.** Conversion now stops on the first page
+failure. The Python shortcut `parse()` also raises instead of logging a
+failure and returning normally. Catch `pdf2docx.ConversionException` for
+page errors. Its message includes the one-based page number and its
+`__cause__` holds the original exception. Pass `raw_exceptions=True` to
+receive that exception directly. File and resource errors still propagate.
+
+For partial results from regular conversion or table extraction, explicitly
+set `ignore_page_error=True` and inspect `converter.skipped_pages` for the
+zero-based indexes of skipped pages. Raw exceptions and debug mode take
+precedence. Batched conversion always stops on a page error.
 
 ### Large documents
 
