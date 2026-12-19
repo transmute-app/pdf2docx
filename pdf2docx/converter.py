@@ -3,6 +3,7 @@ import json
 import logging
 import os
 from multiprocessing import Pool, cpu_count
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import AnyStr, IO, Union
 
@@ -408,21 +409,20 @@ class Converter:
         '''
         # make vectors of arguments for the processes
         cpu = min(kwargs['cpu_count'], cpu_count()) if kwargs['cpu_count'] else cpu_count()        
-        prefix = 'pages' # json file writing parsed pages per process
-        vectors = [(i, cpu, start, end, self.filename_pdf, self.password, 
-                            kwargs, f'{prefix}-{i}.json') for i in range(cpu)]
+        with TemporaryDirectory(prefix="pdf2docx-") as scratch:
+            filenames = [os.path.join(scratch, f"pages-{i}.json") for i in range(cpu)]
+            vectors = [
+                (i, cpu, start, end, self.filename_pdf, self.password, kwargs, filename)
+                for i, filename in enumerate(filenames)
+            ]
+            with Pool(processes=cpu) as pool:
+                pool.map(self._parse_pages_per_cpu, vectors, 1)
 
-        # start parsing processes
-        pool = Pool()
-        pool.map(self._parse_pages_per_cpu, vectors, 1)
-        
-        # restore parsed page data
-        for i in range(cpu):
-            filename = f'{prefix}-{i}.json'
-            if not os.path.exists(filename): continue            
-            self.deserialize(filename)
-            os.remove(filename)
-        
+            # Preserve document order regardless of when each worker finishes.
+            self._pages.reset()
+            for filename in filenames:
+                self.deserialize(filename)
+
         # create docx file
         self.make_docx(docx_filename, **kwargs)
 
