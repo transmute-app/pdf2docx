@@ -21,6 +21,8 @@ from ..table.Cell import Cell
 from ..image.ImageBlock import ImageBlock
 from ..table.TableBlock import TableBlock
 
+logger = logging.getLogger(__name__)
+
 
 class Blocks(ElementCollection):
     '''Block collections.'''
@@ -402,7 +404,7 @@ class Blocks(ElementCollection):
             # keep only the line with largest area
             sorted_lines = sorted(group, key=lambda line: line.bbox.get_area())
             for line in sorted_lines[:-1]:
-                logging.warning('Ignore Line "%s" due to overlap', line.text)
+                logger.warning('Skipping overlapping line at %s', tuple(line.bbox))
                 line.update_bbox((0,0,0,0))
 
         return self

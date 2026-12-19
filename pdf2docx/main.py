@@ -4,6 +4,8 @@ from functools import wraps
 from pathlib import Path
 from .converter import Converter
 
+logger = logging.getLogger(__name__)
+
 
 class PDF2DOCX:
     '''Command line interface for ``pdf2docx``.'''
@@ -105,7 +107,7 @@ class PDF2DOCX:
         try:
             from .gui.App import App
         except Exception:
-            logging.error('GUI is not supported in current platform.')
+            logger.error('GUI is not supported in current platform.')
         else:
             app = App(title='PDF_2_Docx Converter', width=500, height=600)
             app.mainloop()
@@ -139,12 +141,13 @@ def parse(pdf_file, docx_file=None, password=None, *args, **kwargs):
         except Exception as exc:
             if kwargs.get("raw_exceptions", False):
                 raise
-            logging.error("%s", exc)
+            logger.error("%s", exc)
 
 
 def main():
     '''Command line entry.'''
     import fire
+    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
     fire.Fire(PDF2DOCX)
 
 
