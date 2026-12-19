@@ -150,27 +150,25 @@ class Page(BasePage):
         return self.sections # for debug plot
 
 
-    def extract_tables(self, **settings):
-        '''Extract content from tables (top layout only).
-        
-        .. note::
-            Before running this method, the page layout must be either parsed from source 
-            page or restored from parsed data.
-        '''
-        # table blocks
-        collections = []        
+    def extract_tables(self, *, include_metadata=False, **settings):
+        """Extract top-level tables in reading order from a parsed or restored page."""
+        from ..table.extract import describe_table
+
+        tables = []
+        previous = []
         for section in self.sections:
             for column in section:
-                if settings['extract_stream_table']:
-                    collections.extend(column.blocks.table_blocks)
-                else:
-                    collections.extend(column.blocks.lattice_table_blocks)
-        
-        # check table
-        tables = [] # type: list[ list[list[str]] ]
-        for table_block in collections:
-            tables.append(table_block.text)
-
+                for index, block in enumerate(column.blocks):
+                    if not block.is_table_block:
+                        continue
+                    if not settings["extract_stream_table"] and not block.is_lattice_table_block:
+                        continue
+                    if include_metadata:
+                        tables.append(describe_table(self.id, column.blocks, index, previous))
+                    else:
+                        tables.append(block.text)
+            if include_metadata:
+                previous = [b for column in section for b in column.blocks[-2:]]
         return tables
 
 

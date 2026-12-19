@@ -439,24 +439,27 @@ class Converter:
 
 
     def extract_tables(self, start:int=0, end:int=None, pages:list=None, *,
-                       timeout=None, should_cancel=None, **kwargs):
+                       include_metadata: bool = False, timeout=None, should_cancel=None, **kwargs):
         '''Extract table contents from specified PDF pages.
 
         Args:
             start (int, optional): First page to process. Defaults to 0, the first page.
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
+            include_metadata (bool): Include page index, bounds, table kind and a possible title.
             kwargs (dict, optional): Configuration parameters. Defaults to None.
         
         Returns:
-            list: A list of parsed table content.
+            list: Lists of rows by default, or dictionaries with rows and metadata.
         '''
+        if not isinstance(include_metadata, bool):
+            raise TypeError("include_metadata must be a boolean")
         with conversion_limits(timeout, should_cancel):
-            tables = self._extract_tables(start, end, pages, kwargs)
+            tables = self._extract_tables(start, end, pages, kwargs, include_metadata)
             checkpoint()
             return tables
 
-    def _extract_tables(self, start, end, pages, kwargs):
+    def _extract_tables(self, start, end, pages, kwargs, include_metadata=False):
         # parsing pages first
         settings = conversion_settings(self.default_settings, kwargs)
         self.parse(start, end, pages, **settings)
@@ -466,7 +469,7 @@ class Converter:
         for page in self._pages:
             if page.finalized and not page.failed:
                 with page_operation(page, "extracting tables from", settings):
-                    tables.extend(page.extract_tables(**settings))
+                    tables.extend(page.extract_tables(include_metadata=include_metadata, **settings))
 
         return tables
 
