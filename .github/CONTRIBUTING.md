@@ -14,7 +14,7 @@ make check
 ```
 
 Run `make lint`, `make test` or `make build` to check one step. CI builds
-a wheel from the source archive and installs that wheel on Python 3.10–3.14.
+a wheel from the source archive and installs that wheel on Python 3.10–3.15.
 Each installation must pass the conversion tests, an 80% coverage floor,
 dependency checks and a command-line conversion.
 
