@@ -16,6 +16,7 @@ from .errors import ConversionException, MakedocxException, page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 from .settings import conversion_settings
+from .table.csv_export import write_tables_csv
 from .image.ImageSettings import ImageSettings
 
 __all__ = ["Converter", "ConversionException", "MakedocxException"]
@@ -455,7 +456,23 @@ class Converter:
 
         return tables
 
-    
+
+    def export_tables_csv(self, output: str | os.PathLike[str], *, start: int = 0,
+                          end: int | None = None, pages: list[int] | None = None,
+                          **kwargs) -> int:
+        """Write selected tables to a UTF-8 CSV file and return the table count.
+
+        Use the same selection and settings as extract_tables(). Blank records
+        separate tables. Missing cells are empty strings. Formula-like values
+        are prefixed with an apostrophe. No tables produces an empty file.
+        """
+        destination = Path(output)
+        self._check_destination(destination)
+        tables = self.extract_tables(start, end, pages, **kwargs)
+        write_tables_csv(tables, destination)
+        return len(tables)
+
+
     def _convert_with_multi_processing(self, docx_filename, start, end, *, on_progress, **kwargs):
         '''Parse and create pages based on page indexes with multi-processing.
 

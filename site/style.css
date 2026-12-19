@@ -134,7 +134,7 @@ header nav a[aria-current] { color: #ff9991; }
 .chapters strong { color: var(--ink); font-weight: 550; }
 .chapters .snippet, .chapters pre { margin: 18px 0; }
 .chapters section > :last-child { margin-bottom: 0; }
-.chapters .snippet code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
+.chapters .snippet code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; text-wrap: balance; }
 .chapters dl { margin: 28px 0; grid-template-columns: 38% 1fr; }
 .chapters dt { padding-right: 12px; }
 .chapters dt, .chapters dd { font-size: 16px; padding-block: 16px; }

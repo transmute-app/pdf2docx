@@ -1,6 +1,7 @@
 """Build the static guide and its downloadable example from this checkout."""
 
 import ast
+import csv
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -120,6 +121,12 @@ def build():
     sample(pdf)
     with Converter(pdf) as converter:
         converter.convert(docx, raw_exceptions=True)
+        table = output / "report.csv"
+        count = converter.export_tables_csv(table)
+    with table.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.reader(stream))
+    if count != 1 or len(rows) != 4 or rows[-1] != ["June", "371 kWh", "106 kWh"]:
+        raise ValueError("Missing sample rows in exported CSV")
     document = Document(docx)
     if (
         not document.inline_shapes

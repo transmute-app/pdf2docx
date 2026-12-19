@@ -73,7 +73,8 @@ class PDF2DOCX:
 
 
     @staticmethod
-    def table(pdf_file, password:str=None, start:int=0, end:int=None, pages:list=None, **kwargs):
+    def table(pdf_file, password: str = None, start: int = 0, end: int = None,
+              pages: list = None, csv: str = None, **kwargs):
         '''Extract table content from pdf pages.
 
         Args:
@@ -82,6 +83,7 @@ class PDF2DOCX:
             start (int, optional): First page to process. Defaults to 0.
             end (int, optional): Last page to process. Defaults to None.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
+            csv (str, optional): Write all tables to this UTF-8 CSV file.
         '''
         # index starts from zero or one
         if isinstance(pages, int): pages = [pages] # in case --pages=1
@@ -90,13 +92,13 @@ class PDF2DOCX:
             if end: end -= 1
             if pages: pages = [i-1 for i in pages]
 
-        cv = Converter(pdf_file, password)
-        try:
-            tables = cv.extract_tables(start, end, pages, **kwargs)
-        finally:
-            cv.close()
-
-        return tables
+        with Converter(pdf_file, password) as cv:
+            if csv is None:
+                return cv.extract_tables(start, end, pages, **kwargs)
+            if not isinstance(csv, (str, Path)) or not csv:
+                raise ValueError("--csv requires an output path")
+            count = cv.export_tables_csv(csv, start=start, end=end, pages=pages, **kwargs)
+            logger.info("Wrote %d table(s) to %s", count, csv)
 
 
     @staticmethod
