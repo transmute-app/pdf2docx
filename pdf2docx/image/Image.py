@@ -33,6 +33,7 @@ class Image(Element):
         self.height = raw.get('height', 0.0)
         self.mrc = raw.get('mrc')
         self.rotation = raw.get('rotation', 0)
+        self.flip_v = raw.get('flip_v', False)
 
         # source image bytes
         # - image bytes passed from PyMuPDF -> use it directly
@@ -59,6 +60,7 @@ class Image(Element):
         self.height = image.height
         self.mrc = image.mrc
         self.rotation = image.rotation
+        self.flip_v = image.flip_v
         self.image = image.image
         self.update_bbox(image.bbox)
         return self
@@ -76,6 +78,7 @@ class Image(Element):
             'height': self.height,
             'mrc': self.mrc,
             'rotation': self.rotation,
+            'flip_v': self.flip_v,
             'image': base64.b64encode(self.image).decode() # serialize image with base64
         })
 
@@ -96,5 +99,6 @@ class Image(Element):
 
     def make_docx(self, paragraph):
         '''Add image span to a docx paragraph.'''
-        # add image
-        docx.add_image(paragraph, BytesIO(self.image), self.bbox.x0, self.bbox.y0, self.bbox.x1-self.bbox.x0, self.bbox.y1-self.bbox.y0, rotation=self.rotation)
+        docx.add_image(paragraph, BytesIO(self.image), self.bbox.x0, self.bbox.y0,
+                       self.bbox.width, self.bbox.height, rotation=self.rotation,
+                       flip_v=self.flip_v)

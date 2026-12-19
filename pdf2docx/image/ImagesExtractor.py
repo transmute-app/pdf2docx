@@ -121,7 +121,7 @@ class ImagesExtractor:
         very different densities. Vector-only regions still use the clip setting.
         """
         ratios, pixel_budget = [], 0
-        for rect, item, angle in group:
+        for rect, item, angle, _ in group:
             width, height = item[2], item[3]
             pixel_budget += width * height
             if angle % 180:
@@ -262,7 +262,7 @@ class ImagesExtractor:
         # extract the equivalent image by clipping the union page region for now.
         # https://github.com/dothinking/pdf2docx/issues/123
 
-        # step 1: collect images: [(bbox, item, image_rotation), ..., ]
+        # Collect the orientation of each placement, even for repeated images.
         ic = Collection()
         # Multiple resource names may refer to one xref. The occurrence lookup
         # already returns every placement, so process that image only once.
@@ -281,10 +281,13 @@ class ImagesExtractor:
                 if not unrotated_page_bbox.intersects(bbox):
                     continue
 
-                # extract per-image rotation from transform matrix
                 image_rotation = self._get_image_rotation(matrix_t)
-
-                ic.append((bbox, item, image_rotation))
+                # The angle follows the transformed x axis. A negative
+                # determinant reverses the local y axis before that rotation.
+                flip_v = matrix_t is not None and (
+                    matrix_t.a * matrix_t.d < matrix_t.b * matrix_t.c
+                )
+                ic.append((bbox, item, image_rotation, flip_v))
 
         # step 2: group by intersection
         fun = lambda a, b: a[0].intersects(b[0])
@@ -296,7 +299,7 @@ class ImagesExtractor:
             # clip page with the union bbox of all intersected images
             if len(group) > 1:
                 clip_bbox = fitz.Rect()
-                for bbox, item, _ in group:
+                for bbox, item, _, _ in group:
                     clip_bbox |= bbox
                 native_ratio = self._bitmap_clip_ratio(
                     group, clip_bbox, clip_image_res_ratio
@@ -304,7 +307,7 @@ class ImagesExtractor:
                 raw_dict = self.clip_page_to_dict(clip_bbox, False, native_ratio)
 
             else:
-                bbox, item, image_rotation = group[0]
+                bbox, item, image_rotation, flip_v = group[0]
 
                 # Stencils need their PDF paint color and background.
                 if item[5] == "":
@@ -349,6 +352,7 @@ class ImagesExtractor:
                     # Pillow uses counterclockwise degrees; DrawingML uses clockwise degrees.
                     total_rotation = -((rotation or 0) + image_rotation)
                     display_bbox = tuple(bbox * self._page.rotation_matrix)
+                    raw_dict["flip_v"] = flip_v
                     raw_dict = self._image_settings.apply(
                         raw_dict, total_rotation, display_bbox
                     )
