@@ -228,6 +228,10 @@ class Blocks(ElementCollection):
             potential_shadings))
         def contained_in_shadings(block):
             for shading in shadings_exclude_white:
+                # A page background alone must not turn a complete grid
+                # into a new one-cell stream table.
+                if isinstance(block, TableBlock) and shading.bbox.contains(self.parent.working_bbox):
+                    continue
                 if shading.contains(block, threshold=constants.FACTOR_MOST): return True
             return False
 
