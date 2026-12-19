@@ -163,99 +163,85 @@ class RawPage(BasePage, ABC):
         elements.extend(self.shapes)
         if not elements: return
 
-        # to create section with collected lines
-        lines = Collection()
         sections = []
-        def close_section(num_col, elements, y_ref):
-            # append to last section if both single column
-            if sections and sections[-1].num_cols==num_col==1:
-                column = sections[-1][0] # type: Column
-                column.union_bbox(elements)
-                column.add_elements(elements)
-            # otherwise, create new section
+        lines = Collection()
+        gutter = None
+        y_ref = Y0
+
+        def close_section(lines, gutter, y_ref):
+            if not lines:
+                return y_ref
+            if gutter is None and sections and sections[-1].num_cols == 1:
+                column = sections[-1][0]
+                column.union_bbox(lines)
+                column.add_elements(lines)
             else:
-                section = self._create_section(num_col, elements, (X0, X1), y_ref)
-                if section:
-                    sections.append(section)
+                sections.append(self._create_section(gutter, lines, (X0, X1), y_ref))
+            return sections[-1].bbox.y1
 
-
-        # check section row by row
-        pre_num_col = 1
-        y_ref = Y0 # to calculate v-distance between sections
         for row in elements.group_by_rows():
-            # check column col by col
             cols = row.group_by_columns()
-            current_num_col = len(cols)
-
-            # column check:
-            # consider 2-cols only
-            if current_num_col>2:
-                current_num_col = 1
-
-            # the width of two columns shouldn't have significant difference
-            elif current_num_col==2:
-                u0, v0, u1, v1 = cols[0].bbox
-                m0, n0, m1, n1 = cols[1].bbox
-                x0 = (u1+m0)/2.0
-                c1, c2 = x0-X0, X1-x0 # column width
-                w1, w2 = u1-u0, m1-m0 # line width
-                f = 2.0
-                if not 1/f<=c1/c2<=f or w1/c1<0.33 or w2/c2<0.33:
-                    current_num_col = 1
-
-            # process exceptions
-            if pre_num_col==2 and current_num_col==1:
-                # though current row has one single column, it might have another virtual
-                # and empty column. If so, it should be counted as 2-cols
-                cols = lines.group_by_columns()
-                pos = cols[0].bbox[2]
-                if row.bbox[2]<=pos or row.bbox[0]>pos:
-                    current_num_col = 2
-
-                # pre_num_col!=current_num_col => to close section with collected lines,
-                # before that, further check the height of collected lines
+            if gutter is not None:
+                # A short paragraph ending, an empty column or a group of
+                # individual words can still fit either side of the gap.
+                continuation = self._extend_gutter(gutter, cols)
+                if continuation is not None:
+                    lines.extend(row)
+                    gutter = continuation
+                    continue
+                if lines.bbox.height < settings["min_section_height"]:
+                    gutter = None
                 else:
-                    x0, y0, x1, y1 = lines.bbox
-                    if y1-y0<settings['min_section_height']:
-                        pre_num_col = 1
+                    y_ref = close_section(lines, gutter, y_ref)
+                    lines = Collection()
+                    gutter = None
 
+            candidate = self._column_gutter(cols, X0, X1)
+            if candidate is not None:
+                y_ref = close_section(lines, None, y_ref)
+                lines = Collection()
+                gutter = candidate
+            lines.extend(row)
 
-            elif pre_num_col==2 and current_num_col==2:
-                # though both 2-cols, they don't align with each other
-                combine = Collection(lines)
-                combine.extend(row)
-                if len(combine.group_by_columns(sorted=False))==1: current_num_col = 1
-
-
-            # finalize pre-section if different from the column count of previous section
-            if current_num_col!=pre_num_col:
-                # process pre-section
-                close_section(pre_num_col, lines, y_ref)
-                if sections:
-                    y_ref = sections[-1][-1].bbox[3]
-
-                # start potential new section
-                lines = Collection(row)
-                pre_num_col = current_num_col
-
-            # otherwise, collect current lines for further processing
-            else:
-                lines.extend(row)
-
-        # don't forget the final section
-        close_section(current_num_col, lines, y_ref)
-
+        close_section(lines, gutter, y_ref)
         return sections
 
+    @staticmethod
+    def _column_gutter(cols, left, right):
+        """Require two substantial groups of comparable available width."""
+        if len(cols) != 2:
+            return None
+        first, second = cols[0].bbox, cols[1].bbox
+        center = (first.x1 + second.x0) / 2
+        widths = center - left, right - center
+        if min(widths) <= 0 or max(widths) > 2 * min(widths):
+            return None
+        if first.width < widths[0] * 0.33 or second.width < widths[1] * 0.33:
+            return None
+        return first.x1, second.x0
 
     @staticmethod
-    def _create_section(num_col:int, elements:Collection, h_range:tuple, y_ref:float):
-        '''Create section based on column count, candidate elements and horizontal boundary.'''
-        if not elements: return
-        X0, X1 = h_range
+    def _extend_gutter(gutter, cols):
+        """Keep the widest common gap for this row and the rows above it."""
+        left, right = gutter
+        candidates = []
+        for col in cols:
+            box = col.bbox
+            if box.x0 > left:
+                candidates.append((left, min(right, box.x0)))
+            left = max(left, box.x1)
+            if left >= right:
+                break
+        if left < right:
+            candidates.append((left, right))
+        return max(candidates, key=lambda pair: pair[1] - pair[0], default=None)
 
-        if num_col==1:
-            x0, y0, x1, y1 = elements.bbox
+    @staticmethod
+    def _create_section(gutter, elements:Collection, h_range:tuple, y_ref:float):
+        """Place every element in the column on its side of the shared gap."""
+        X0, X1 = h_range
+        if gutter is None:
+            _, y0, _, y1 = elements.bbox
             # Note: do not use Column((X0, y0, X1, y1)) directly here. We have to set final bbox
             # per update_bbox to avoid double rotation in case page rotation exists.
             column = Column().update_bbox((X0, y0, X1, y1)) # this is final bbox, must use update_bbox
@@ -263,19 +249,17 @@ class RawPage(BasePage, ABC):
             section = Section(space=0, columns=[column])
             before_space = y0 - y_ref
         else:
-            cols = elements.group_by_columns()
-            u0, v0, u1, v1 = cols[0].bbox
-            m0, n0, m1, n1 = cols[1].bbox
-            u = (u1+m0)/2.0
-
-            column_1 = Column().update_bbox((X0, v0, u, v1))
-            column_1.add_elements(elements)
-
-            column_2 = Column().update_bbox((u, n0, X1, n1))
-            column_2.add_elements(elements)
-
+            u = sum(gutter) / 2
+            left = Collection(e for e in elements if e.bbox.x1 <= u)
+            right = Collection(e for e in elements if e.bbox.x1 > u)
+            box1, box2 = left.bbox, right.bbox
+            top = min(box1.y0, box2.y0)
+            column_1 = Column().update_bbox((X0, top, u, box1.y1))
+            column_1.add_elements(left)
+            column_2 = Column().update_bbox((u, top, X1, box2.y1))
+            column_2.add_elements(right)
             section = Section(space=0, columns=[column_1, column_2])
-            before_space = v0 - y_ref
+            before_space = top - y_ref
 
-        section.before_space = round(before_space, 1)
+        section.before_space = round(max(before_space, 0), 1)
         return section
