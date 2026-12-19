@@ -57,8 +57,9 @@ class Sections(BaseCollection):
             create_dummy_paragraph_for_section(section)
         
         # create first section
-        if section.num_cols==2: 
+        if section.num_cols > 1 and section.before_space > constants.MINOR_DIST:
             doc.add_section(WD_SECTION.CONTINUOUS)
+            reset_paragraph_format(doc.paragraphs[-1], Pt(constants.MIN_LINE_SPACING))
         section.make_docx(doc)
 
         # ---------------------------------------------------
@@ -67,6 +68,7 @@ class Sections(BaseCollection):
         for section in self[1:]:
             # create new section symbol
             doc.add_section(WD_SECTION.CONTINUOUS)
+            reset_paragraph_format(doc.paragraphs[-1], Pt(constants.MIN_LINE_SPACING))
 
             # set after space of last paragraph to define the vertical
             # position of current section

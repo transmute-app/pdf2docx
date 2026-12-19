@@ -20,8 +20,10 @@ to distinguish these different layouts.
     }
 '''
 
-from docx.enum.section import WD_SECTION
-from ..common.docx import set_columns
+from docx.enum.text import WD_BREAK
+from docx.shared import Pt
+from ..common.constants import MIN_LINE_SPACING
+from ..common.docx import reset_paragraph_format, set_columns
 from ..common.Collection import BaseCollection
 from .Column import Column
 
@@ -87,11 +89,11 @@ class Section(BaseCollection):
         width_list = [c.bbox[2]-c.bbox[0] for c in self]
         set_columns(section, width_list, self.space)
 
-        # add create each column
-        for column in self:
-            # column break to start new column
-            if column != self[0]: 
-                doc.add_section(WD_SECTION.NEW_COLUMN)
-
-            # make doc
+        # A section with start type nextColumn becomes a new page in
+        # LibreOffice. A column break stays inside the same Word section.
+        for index, column in enumerate(self):
+            if index:
+                p = doc.add_paragraph()
+                reset_paragraph_format(p, line_spacing=Pt(MIN_LINE_SPACING))
+                p.add_run().add_break(WD_BREAK.COLUMN)
             column.make_docx(doc)
