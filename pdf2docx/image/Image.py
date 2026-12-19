@@ -31,6 +31,7 @@ class Image(Element):
         if raw is None: raw = {}        
         self.width = raw.get('width', 0.0)
         self.height = raw.get('height', 0.0)
+        self.mrc = raw.get('mrc')
         self.rotation = raw.get('rotation', 0)
         self.flip_v = raw.get('flip_v', False)
 
@@ -57,6 +58,7 @@ class Image(Element):
         '''
         self.width = image.width
         self.height = image.height
+        self.mrc = image.mrc
         self.rotation = image.rotation
         self.flip_v = image.flip_v
         self.image = image.image
@@ -74,6 +76,7 @@ class Image(Element):
         res.update({
             'width': self.width,
             'height': self.height,
+            'mrc': self.mrc,
             'rotation': self.rotation,
             'flip_v': self.flip_v,
             'image': base64.b64encode(self.image).decode() # serialize image with base64

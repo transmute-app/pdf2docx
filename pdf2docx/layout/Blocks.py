@@ -379,7 +379,8 @@ class Blocks(ElementCollection):
         floating = {id(line) for group in groups if len(group) > 1
                     for line in group if line.image_spans}
         for line in self:
-            if id(line) not in floating:
+            # Even a very small stencil must remain anchored to its scan.
+            if id(line) not in floating and not (line.spans and getattr(line.spans[0], 'mrc', None)):
                 continue
             float_image = ImageBlock().from_image(line.spans[0])
             float_image.set_float_image_block()

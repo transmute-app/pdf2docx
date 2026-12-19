@@ -49,6 +49,12 @@ def _spool_images(document, directory: Path) -> None:
             )
         return relationships[key], image
 
+    def spool_layer(name, image):
+        path = directory / name
+        path.write_bytes(image.blob)
+        return _DiskImage(path, image.content_type)
+
+    part._pdf2docx_spool_layer = spool_layer
     part.get_or_add_image = get_or_add_image
 
 
