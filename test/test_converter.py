@@ -137,6 +137,23 @@ def test_invalid_batch_size(report, tmp_path, size):
     assert not list(tmp_path.iterdir())
 
 
+def test_private_worker_files(report, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    unrelated = tmp_path / "pages-0.json"
+    unrelated.write_text("user data")
+    source = tmp_path / "input.pdf"
+    source.write_bytes(report)
+    output = tmp_path / "result.docx"
+    with closing(Converter(str(source))) as converter:
+        converter.convert(output, start=1, end=3, multi_processing=True,
+                          cpu_count=2, raw_exceptions=True)
+    assert unrelated.read_text() == "user data"
+    assert set(tmp_path.iterdir()) == {source, output, unrelated}
+    assert [p.text for p in Document(output).paragraphs if p.text] == [
+        "Report page 2", "Report page 3"
+    ]
+
+
 def test_password_and_source_protection(tmp_path):
     source = tmp_path / "source.pdf"
     output = tmp_path / "result.docx"
