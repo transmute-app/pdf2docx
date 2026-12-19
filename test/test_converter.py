@@ -133,3 +133,17 @@ def test_password_and_source_protection(tmp_path):
         converter.convert_batched(output)
     assert source.read_bytes() == original
     assert "Private" in [p.text for p in Document(output).paragraphs]
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_output_aliases_source(report, tmp_path, batched):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(report)
+    alias = tmp_path / "alias.docx"
+    alias.hardlink_to(source)
+    with closing(Converter(str(source))) as converter:
+        convert = converter.convert_batched if batched else converter.convert
+        for output in (source, str(source), alias):
+            with pytest.raises(ValueError, match="source PDF"):
+                convert(output)
+            assert source.read_bytes() == report

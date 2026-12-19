@@ -192,6 +192,12 @@ class Converter:
         return self
 
 
+    def _check_destination(self, destination):
+        if self.filename_pdf and isinstance(destination, (str, bytes, os.PathLike)):
+            if os.path.exists(destination) and os.path.samefile(self.filename_pdf, destination):
+                raise ValueError("The output must differ from the source PDF")
+
+
     def make_docx(self, filename_or_stream=None, **kwargs):
         '''Step 4 of converting process: create docx file with converted pages.
         
@@ -211,10 +217,13 @@ class Converter:
         if not filename_or_stream:
             if self.filename_pdf:
                 filename_or_stream = f'{self.filename_pdf[0:-len(".pdf")]}.docx'
+                self._check_destination(filename_or_stream)
                 # remove existing file
                 if os.path.exists(filename_or_stream): os.remove(filename_or_stream)
             else:
                 raise ConversionException("Please specify a docx file name or a file-like object to write.")
+
+        self._check_destination(filename_or_stream)
 
         # create page by page        
         docx_file = Document() 
@@ -368,8 +377,7 @@ class Converter:
         if type(batch_size) is not int or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
         destination = Path(output)
-        if self.filename_pdf and destination.resolve() == Path(self.filename_pdf).resolve():
-            raise ValueError("The output must differ from the source PDF")
+        self._check_destination(destination)
         self._authenticate()
         convert_batches(self.fitz_doc, destination, batch_size, self.default_settings)
 
