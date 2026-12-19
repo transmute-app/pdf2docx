@@ -4,7 +4,7 @@ In most cases, one section per page. But in case multi-columns page, sections ar
 to distinguish these different layouts.
 
 .. note::
-    Currently, support at most two columns.
+    Sections can contain one, two or three columns.
 
 ::
 

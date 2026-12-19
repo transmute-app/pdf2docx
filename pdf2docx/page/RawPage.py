@@ -7,10 +7,12 @@
 '''
 
 from abc import (ABC, abstractmethod)
+from bisect import bisect_left
 from .BasePage import BasePage
 from ..layout.Section import Section
 from ..layout.Column import Column
-from ..shape.Shape import Hyperlink
+from ..shape.Shape import Hyperlink, Stroke
+from ..text.Line import Line
 from ..shape.Shapes import Shapes
 from ..layout.Blocks import Blocks
 from ..font.Fonts import Fonts
@@ -150,77 +152,110 @@ class RawPage(BasePage, ABC):
 
 
     def parse_section(self, **settings):
-        '''Detect and create page sections.
-
-        .. note::
-            - Only two-columns Sections are considered for now.
-            - Page margin must be parsed before this step.
-        '''
-        # bbox
-        X0, Y0, X1, _ = self.working_bbox
-
-        # collect all blocks (line level) and shapes
-        elements = Collection()
-        elements.extend(self.blocks)
-        elements.extend(self.shapes)
-        if not elements: return
+        """Find shared column gaps after measuring the page margins."""
+        x0, y_ref, x1, _ = self.working_bbox
+        elements = Collection([*self.blocks, *self.shapes])
+        if not elements:
+            return []
 
         sections = []
         lines = Collection()
-        gutter = None
-        y_ref = Y0
+        gutters = None
+        rules = set()
 
-        def close_section(lines, gutter, y_ref):
+        def close_section():
+            nonlocal y_ref, lines, gutters, rules
             if not lines:
-                return y_ref
-            if gutter is None and sections and sections[-1].num_cols == 1:
+                return
+            if gutters and (len(gutters) > 1 or rules):
+                if not self._has_body_text(lines, gutters, x0, x1):
+                    # Leave short labels and numeric grids to table detection.
+                    gutters = None
+            if not gutters and sections and sections[-1].num_cols == 1:
                 column = sections[-1][0]
                 column.union_bbox(lines)
                 column.add_elements(lines)
             else:
-                sections.append(self._create_section(gutter, lines, (X0, X1), y_ref))
-            return sections[-1].bbox.y1
+                if gutters and rules:
+                    lines = Collection(e for e in lines if e not in rules)
+                section = self._create_section(gutters, lines, (x0, x1), y_ref)
+                section.separator = bool(gutters and rules)
+                sections.append(section)
+            y_ref = sections[-1].bbox.y1
+            lines = Collection()
+            gutters = None
+            rules = set()
 
         for row in elements.group_by_rows():
-            cols = row.group_by_columns()
-            if gutter is not None:
+            cols, dividers = self._split_rules(row.group_by_columns())
+            if gutters:
                 # A short paragraph ending, an empty column or a group of
-                # individual words can still fit either side of the gap.
-                continuation = self._extend_gutter(gutter, cols)
-                if continuation is not None:
+                # individual words can still fit between the same gaps.
+                common = [self._extend_gutter(gap, cols) for gap in gutters]
+                if all(common) and (not dividers or self._in_gaps(dividers, common)):
                     lines.extend(row)
-                    gutter = continuation
+                    rules.update(dividers)
+                    gutters = common
                     continue
                 if lines.bbox.height < settings["min_section_height"]:
-                    gutter = None
-                else:
-                    y_ref = close_section(lines, gutter, y_ref)
-                    lines = Collection()
-                    gutter = None
+                    gutters = None
+                close_section()
 
-            candidate = self._column_gutter(cols, X0, X1)
+            candidate = self._column_gutter(cols, x0, x1)
             if candidate is not None:
-                y_ref = close_section(lines, None, y_ref)
-                lines = Collection()
-                gutter = candidate
+                close_section()
+                gutters = candidate
+                rules.update(dividers)
             lines.extend(row)
 
-        close_section(lines, gutter, y_ref)
+        close_section()
         return sections
 
     @staticmethod
+    def _in_gaps(rules, gaps):
+        return len(gaps) == len(rules) and all(
+            a < rule.x0 < b for (a, b), rule in zip(gaps, rules)
+        )
+
+    @staticmethod
+    def _split_rules(cols):
+        """A separate thin vertical rule between each pair is not a column."""
+        if len(cols) in (3, 5):
+            rules = cols[1::2]
+            if all(len(c) == 1 and isinstance(c[0], Stroke) and c[0].vertical
+                   and c[0].bbox.width <= 2 and c[0].bbox.height >= 48 for c in rules):
+                return cols[::2], [c[0] for c in rules]
+        return cols, []
+
+    @staticmethod
+    def _has_body_text(lines, gutters, left, right):
+        """Require repeated long text lines in every proposed article column."""
+        centers = [(a + b) / 2 for a, b in gutters]
+        edges = [left, *centers, right]
+        rows = [set() for _ in edges[1:]]
+        for line in lines:
+            if not isinstance(line, Line):
+                continue
+            i = bisect_left(centers, line.bbox.x1)
+            if (line.bbox.width >= 0.5 * (edges[i + 1] - edges[i]) and
+                    sum(c.isalpha() for c in line.raw_text) >= 10):
+                rows[i].add(round(line.bbox.y0))
+        return all(len(column) >= 3 for column in rows)
+
+    @staticmethod
     def _column_gutter(cols, left, right):
-        """Require two substantial groups of comparable available width."""
-        if len(cols) != 2:
+        """Require two or three substantial groups of comparable available width."""
+        if len(cols) not in (2, 3):
             return None
-        first, second = cols[0].bbox, cols[1].bbox
-        center = (first.x1 + second.x0) / 2
-        widths = center - left, right - center
+        boxes = [col.bbox for col in cols]
+        gaps = [(a.x1, b.x0) for a, b in zip(boxes, boxes[1:])]
+        edges = [left, *((a + b) / 2 for a, b in gaps), right]
+        widths = [b - a for a, b in zip(edges, edges[1:])]
         if min(widths) <= 0 or max(widths) > 2 * min(widths):
             return None
-        if first.width < widths[0] * 0.33 or second.width < widths[1] * 0.33:
+        if any(box.width < width * 0.33 for box, width in zip(boxes, widths)):
             return None
-        return first.x1, second.x0
+        return gaps
 
     @staticmethod
     def _extend_gutter(gutter, cols):
@@ -239,29 +274,20 @@ class RawPage(BasePage, ABC):
         return max(candidates, key=lambda pair: pair[1] - pair[0], default=None)
 
     @staticmethod
-    def _create_section(gutter, elements:Collection, h_range:tuple, y_ref:float):
-        """Place every element in the column on its side of the shared gap."""
-        X0, X1 = h_range
-        if gutter is None:
-            _, y0, _, y1 = elements.bbox
-            # Note: do not use Column((X0, y0, X1, y1)) directly here. We have to set final bbox
-            # per update_bbox to avoid double rotation in case page rotation exists.
-            column = Column().update_bbox((X0, y0, X1, y1)) # this is final bbox, must use update_bbox
-            column.add_elements(elements)
-            section = Section(space=0, columns=[column])
-            before_space = y0 - y_ref
-        else:
-            u = sum(gutter) / 2
-            left = Collection(e for e in elements if e.bbox.x1 <= u)
-            right = Collection(e for e in elements if e.bbox.x1 > u)
-            box1, box2 = left.bbox, right.bbox
-            top = min(box1.y0, box2.y0)
-            column_1 = Column().update_bbox((X0, top, u, box1.y1))
-            column_1.add_elements(left)
-            column_2 = Column().update_bbox((u, top, X1, box2.y1))
-            column_2.add_elements(right)
-            section = Section(space=0, columns=[column_1, column_2])
-            before_space = top - y_ref
-
-        section.before_space = round(max(before_space, 0), 1)
+    def _create_section(gutters, elements:Collection, h_range:tuple, y_ref:float):
+        """Place every element in its column in reading order."""
+        centers = [(a + b) / 2 for a, b in gutters or ()]
+        edges = [h_range[0], *centers, h_range[1]]
+        groups = [Collection() for _ in edges[1:]]
+        for element in elements:
+            groups[bisect_left(centers, element.bbox.x1)].append(element)
+        top = elements.bbox.y0
+        columns = []
+        for group, left, right in zip(groups, edges, edges[1:]):
+            # Already in page coordinates, so do not rotate the bounds again.
+            column = Column().update_bbox((left, top, right, group.bbox.y1))
+            column.add_elements(group)
+            columns.append(column)
+        section = Section(space=0, columns=columns)
+        section.before_space = round(max(top - y_ref, 0), 1)
         return section
