@@ -43,6 +43,8 @@ from docx.shared import Pt
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
+from ..common.docx import reset_paragraph_format, set_columns
+from ..common.constants import MIN_LINE_SPACING
 from .BasePage import BasePage
 from ..layout.Sections import Sections
 from ..image.ImageBlock import ImageBlock
@@ -185,8 +187,13 @@ class Page(BasePage):
         # new page
         if doc.paragraphs:
             section = doc.add_section(WD_SECTION.NEW_PAGE)
+            reset_paragraph_format(doc.paragraphs[-1], Pt(MIN_LINE_SPACING))
         else:
             section = doc.sections[0] # a default section is there when opening docx
+
+        # New Word sections inherit the previous page's columns. Reset the
+        # initial page section even when it is blank or starts with a spacer.
+        set_columns(section, [self.width])
 
         # page size
         section.page_width  = Pt(self.width)
