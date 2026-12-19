@@ -13,6 +13,11 @@ class Spans(ElementCollection):
     def restore(self, raws:list):
         """Recreate spans, retaining word separators split off by the PDF producer."""
         spans = [ImageSpan(raw) if "image" in raw else TextSpan(raw) for raw in raws]
+        # Stored layouts have already resolved spacing and split spans at
+        # style boundaries. A second cleanup can drop intentional word gaps.
+        if all("image" in raw or ("text" in raw and "chars" not in raw) for raw in raws):
+            self.extend(spans)
+            return self
         if getattr(self.parent, "dir", [1, 0]) == [1, 0] and any(
             isinstance(span, TextSpan) and "\u200b" in span.text for span in spans
         ):
