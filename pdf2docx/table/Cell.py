@@ -70,31 +70,21 @@ class Cell(Layout):
         self.blocks.plot(page)
 
 
-    def make_docx(self, table, indexes):
-        '''Set cell style and assign contents.
-
-        Args:
-            table (Table): ``python-docx`` table instance.
-            indexes (tuple): Row and column indexes, ``(i, j)``.
-        '''
-        # set cell style, e.g. border, shading, cell width
-        self._set_style(table, indexes)
-
-        # ignore merged cells
-        if not bool(self):  return
-
-        # merge cells
-        n_row, n_col = self.merged_cells
+    def make_docx(self, grid, indexes):
+        """Style a Word cell and keep its logical references current after merging."""
         i, j = indexes
-        docx_cell = table.cell(i, j)
-        if n_row*n_col != 1 and ((i+n_row-1) * table._column_count + j+n_col-1) < len(table._cells): # check whether index is over length of cells
-            _cell = table.cell(i+n_row-1, j+n_col-1)
-            try:
-                docx_cell.merge(_cell)
-            except Exception as e:
-                def show(c):
-                    return f'[_tc.top={c._tc.top} _tc.bottom={c._tc.bottom}]'
-                raise Exception(f'Failed to merge docx_cell={show(docx_cell)} _cell={show(_cell)}. {i=} {j=} {n_row=} {n_col=}') from e
+        docx_cell = grid[i][j]
+        self._set_style(grid, indexes)
+        if not self:
+            return
+
+        n_row, n_col = self.merged_cells
+        end_row, end_col = i + n_row, j + n_col
+        if (n_row, n_col) != (1, 1) and end_row <= len(grid) and end_col <= len(grid[i]):
+            docx_cell = docx_cell.merge(grid[end_row-1][end_col-1])
+            for row in range(i, end_row):
+                for col in range(j, end_col):
+                    grid[row][col] = docx_cell
 
         # ---------------------
         # cell width (cell height is set by row height)
@@ -113,16 +103,10 @@ class Cell(Layout):
             self.blocks.make_docx(docx_cell)
 
 
-    def _set_style(self, table, indexes):
-        '''Set ``python-docx`` cell style, e.g. border, shading, width, row height,
-        based on cell block parsed from PDF.
-
-        Args:
-            table (Table): ``python-docx`` table object.
-            indexes (tuple): ``(i, j)`` index of current cell in table.
-        '''
+    def _set_style(self, grid, indexes):
+        """Set the PDF cell's borders, background and writing direction."""
         i, j = indexes
-        docx_cell = table.cell(i, j)
+        docx_cell = grid[i][j]
         n_row, n_col = self.merged_cells
 
         # ---------------------
@@ -142,10 +126,9 @@ class Cell(Layout):
             }
 
         # merged cells are assumed to have same borders with the main cell
-        for m in range(i, i+n_row):
-            for n in range(j, j+n_col):
-                if len(table._cells) > m * table._column_count + n: # check whether index is over length of cells
-                    docx.set_cell_border(table.cell(m, n), **kwargs)
+        for row in grid[i:i+n_row]:
+            for cell in row[j:j+n_col]:
+                docx.set_cell_border(cell, **kwargs)
 
         # ---------------------
         # cell bg-color
