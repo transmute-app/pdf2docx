@@ -13,7 +13,7 @@ _UNIT_INTERVAL = {
     "page_margin_factor_bottom",
 }
 _POSITIVE = {"clip_image_res_ratio", "max_line_spacing_ratio"}
-_DEBUG_INTERNALS = {"debug_doc", "debug_filename"}
+_DEBUG_INTERNALS = {"debug_doc"}
 
 
 def _font_substitutions(value):

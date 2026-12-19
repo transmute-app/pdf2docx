@@ -293,6 +293,17 @@ with Converter("report.pdf") as pdf:
       <h3>Reproduce one page</h3>
       <p>Run a single page through the debugger to inspect the layout PDF and JSON. These files can contain private text and images. Share only a minimal, non-sensitive example with your <a href="https://github.com/transmute-app/pdf2docx/issues">issue report</a>.</p>
       <div class="snippet"><code>pdf2docx debug report.pdf --page=0</code></div>
+      <p>This writes <code>report.docx</code>, <code>debug_report.pdf</code> and <code>layout.json</code> beside the input PDF. Choose separate paths with <code>--docx_file</code>, <code>--debug_pdf</code> and <code>--layout_file</code> to keep earlier results.</p>
+      <pre><code>from pathlib import Path
+from pdf2docx import Converter
+
+data = Path("report.pdf").read_bytes()
+with Converter(stream=data) as pdf:
+    pdf.debug_page(
+        0, "sample.docx",
+        debug_pdf="stages.pdf",
+        layout_file="sample.json",
+    )</code></pre>
     </section>
   </div>
 </main>
