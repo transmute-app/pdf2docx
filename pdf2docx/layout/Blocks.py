@@ -12,7 +12,7 @@ from ..common import constants
 from ..common.Collection import ElementCollection
 from ..common.share import (BlockType, lower_round, rgb_value, is_list_item)
 from ..common.Block import Block
-from ..common.docx import (reset_paragraph_format, delete_paragraph)
+from ..common.docx import (reset_paragraph_format, delete_paragraph, add_separator)
 from ..text.TextBlock import TextBlock
 from ..text.TextSpan import TextSpan
 from ..text.Line import Line, bullet_row
@@ -316,6 +316,32 @@ class Blocks(ElementCollection):
         self._parse_line_spacing()
 
 
+    def _separators(self):
+        """Find isolated column-wide rules between two text paragraphs."""
+        result = {}
+        if isinstance(self.parent, Cell) or len(self) < 2:
+            return result
+        column = self.parent.working_bbox
+        rules = [
+            stroke for stroke in self.parent.shapes.strokes
+            if not stroke.is_determined and stroke.horizontal and stroke.color != 0xFFFFFF
+            and 0 < stroke.width <= 6 and stroke.bbox.width >= column.width * 0.8
+        ]
+        if not rules:
+            return result
+        for index, (previous, current) in enumerate(pairwise(self), start=1):
+            if not (previous.is_text_block and current.is_text_block
+                    and previous.is_horizontal_text and current.is_horizontal_text):
+                continue
+            # Keep underlines, table borders and strokes inside the text out.
+            top = max(previous.bbox.y1, current.bbox.y0 - current.before_space)
+            between = [stroke for stroke in rules
+                       if stroke.bbox.y0 >= top + 2 and stroke.bbox.y1 <= current.bbox.y0 - 2]
+            if len(between) == 1:
+                result[index] = between[0]
+        return result
+
+
     def make_docx(self, doc):
         '''Create page based on parsed block structure. 
         
@@ -339,12 +365,17 @@ class Blocks(ElementCollection):
 
         pre_table = False
         cell_layout = isinstance(self.parent, Cell)
-        for block in self._instances:
+        separators = self._separators()
+        for index, block in enumerate(self._instances):
             # make paragraphs
-            if block.is_text_image_block:                
-                # new paragraph
+            if block.is_text_image_block:
+                if index in separators:
+                    add_separator(doc, separators[index], self.parent.working_bbox,
+                                  block.before_space, block.bbox.y0)
                 p = doc.add_paragraph()
                 block.make_docx(p)
+                if index in separators:
+                    p.paragraph_format.space_before = Pt(0)
 
                 pre_table = False # mark block type
             

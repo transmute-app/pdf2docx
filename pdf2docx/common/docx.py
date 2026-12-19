@@ -137,6 +137,27 @@ def reset_paragraph_format(p, line_spacing:float=1.05):
     return pf
 
 
+def add_separator(doc, stroke, column, gap, following_top):
+    """Use an editable paragraph border within the existing inter-paragraph gap."""
+    rect = stroke.bbox
+    below = following_top - rect.y1
+    above = gap - below - stroke.width
+    paragraph = doc.add_paragraph()
+    fmt = reset_paragraph_format(paragraph, line_spacing=Pt(below))
+    fmt.space_before = Pt(above)
+    fmt.left_indent = Pt(max(0, rect.x0 - column.x0))
+    fmt.right_indent = Pt(max(0, column.x1 - rect.x1))
+    fmt.keep_with_next = True
+    props = paragraph._p.get_or_add_pPr()
+    borders = _property(props, "w:pBdr", "w:autoSpaceDE", "w:spacing")
+    line = OxmlElement("w:top")
+    borders.append(line)
+    line.set(qn("w:val"), "single")
+    line.set(qn("w:sz"), str(min(96, max(2, round(stroke.width * 8)))))
+    line.set(qn("w:space"), "0")
+    line.set(qn("w:color"), f"{stroke.color:06X}")
+
+
 def set_hidden_property(p):
     '''Hide paragraph. This method just sets the paragraph property, while the added text must
     be hided explicitly.
