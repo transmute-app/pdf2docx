@@ -206,12 +206,12 @@ class Lines(ElementCollection):
         '''
 
         block = self.parent        
-        idx0, idx1 = (0, 2) if block.is_horizontal_text else (3, 1)
+        idx0, idx1, sign = block.inline_axis
         block_width = abs(block.bbox[idx1]-block.bbox[idx0])
-        layout_width = bbox[idx1] - bbox[idx0]
+        layout_width = sign * (bbox[idx1] - bbox[idx0])
 
         # hard break if exceed the width ratio
-        line_break = block_width/layout_width <= line_break_width_ratio
+        line_break = layout_width <= 0 or block_width <= layout_width * line_break_width_ratio
 
         # check by each physical row
         rows = self.group_by_physical_rows()
@@ -231,7 +231,7 @@ class Lines(ElementCollection):
             # break line if 
             # - width ratio lower than the threshold; or 
             # - free space exceeds the threshold
-            if line_break or free_space/block_width > line_break_free_space_ratio:
+            if line_break or free_space > block_width * line_break_free_space_ratio:
                 end_line.line_break = 1
         
         # no break for last row
@@ -247,7 +247,7 @@ class Lines(ElementCollection):
         # set all tab stop positions for parent block
         # Note these values are relative to the left boundary of parent block
         block = self.parent        
-        idx0, idx1 = (0, 2) if block.is_horizontal_text else (3, 1)
+        idx0, idx1, sign = block.inline_axis
         fun = lambda line: round(abs(line.bbox[idx0]-block.bbox[idx0]), 1)
         all_pos = set(map(fun, self._instances))
         tab_stops = list(filter(lambda pos: pos>=constants.MINOR_DIST, all_pos))
@@ -260,7 +260,7 @@ class Lines(ElementCollection):
         def tab_position(pos): # tab stop index of given position
             # 0   T0  <pos>  T1    T2
             i = 0
-            pos -= block.bbox[idx0]
+            pos = sign * (pos - block.bbox[idx0])
             for t in tab_stops:
                 if pos<t: break
                 i += 1
@@ -272,7 +272,7 @@ class Lines(ElementCollection):
         ref = block.bbox[idx0]
         for i, line in enumerate(self._instances):
             # left indentation implemented with tab
-            distance = line.bbox[idx0] - ref
+            distance = sign * (line.bbox[idx0] - ref)
             if distance>line_separate_threshold:
                 line.tab_stop = tab_position(line.bbox[idx0])-tab_position(ref)
 

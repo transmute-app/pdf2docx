@@ -2,6 +2,7 @@
 
 from docx.shared import Pt
 from ..common.Element import Element
+from ..common.share import TextDirection
 from ..layout.Layout import Layout
 from ..common import docx
 
@@ -144,4 +145,5 @@ class Cell(Layout):
 
         # set vertical direction if contained text blocks are in vertical direction
         if self.blocks.is_vertical_text:
-            docx.set_vertical_cell_direction(docx_cell)
+            direction = "tbRl" if self.blocks.text_direction == TextDirection.TOP_BOTTOM else "btLr"
+            docx.set_vertical_cell_direction(docx_cell, direction)

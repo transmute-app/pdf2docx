@@ -215,7 +215,8 @@ class Collection(BaseCollection, IText):
         if self.is_horizontal_text:
             self._instances.sort(key=lambda e: (e.bbox.y0, e.bbox.x0, e.bbox.x1))
         else:
-            self._instances.sort(key=lambda e: (e.bbox.x0, e.bbox.y1, e.bbox.y0))
+            start, end, sign = self.inline_axis
+            self._instances.sort(key=lambda e: (-sign * e.bbox.x0, sign * e.bbox[start], sign * e.bbox[end]))
         return self
 
 
@@ -226,7 +227,8 @@ class Collection(BaseCollection, IText):
         if not self.is_vertical_text:
             self._instances.sort(key=lambda e: (e.bbox.x0, e.bbox.y0, e.bbox.x1))
         else:
-            self._instances.sort(key=lambda e: (e.bbox.y1, e.bbox.x0, e.bbox.y0))
+            start, end, sign = self.inline_axis
+            self._instances.sort(key=lambda e: (sign * e.bbox[start], -sign * e.bbox.x0, sign * e.bbox[end]))
         return self
 
 
@@ -314,7 +316,7 @@ class ElementCollection(Collection):
         if len(self.group_by_columns())>1: return False
 
         # group in physical row and check distance between lines
-        idx0, idx1 = (0, 2) if self.is_horizontal_text else (3, 1)
+        idx0, idx1, _ = self.inline_axis
         for row in self.group_by_physical_rows(text_direction=True):
             for i in range(1, len(row)):
                 dis = abs(row[i].bbox[idx0]-row[i-1].bbox[idx1])
