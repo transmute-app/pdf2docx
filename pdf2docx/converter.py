@@ -12,6 +12,7 @@ from docx import Document
 
 from .common.docx import save_staged_docx
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
+from .output import check_destinations, staged_files
 from .page.Page import Page
 from .page.Pages import Pages
 from .selection import page_indexes
@@ -47,6 +48,7 @@ class Converter:
         '''
         # fitz object
         self.filename_pdf = os.fspath(pdf_file) if pdf_file else None
+        self._source_path = Path(os.fsdecode(self.filename_pdf)).absolute() if self.filename_pdf else None
         self.password = str(password or "")
 
         if not pdf_file and not stream:
@@ -212,9 +214,7 @@ class Converter:
 
 
     def _check_destination(self, destination):
-        if self.filename_pdf and isinstance(destination, (str, bytes, os.PathLike)):
-            if os.path.exists(destination) and os.path.samefile(self.filename_pdf, destination):
-                raise ValueError("The output must differ from the source PDF")
+        check_destinations(self._source_path, destination)
 
 
     def make_docx(self, filename_or_stream=None, *, on_progress=None, **kwargs):
@@ -304,11 +304,17 @@ class Converter:
             self._pages[idx].restore(raw_page)
 
 
-    def serialize(self, filename:str):
-        '''Write parsed pages to specified JSON file.'''
-        with open(filename, 'w', encoding='utf-8') as f:
-            f.write(json.dumps(self.store(), indent=4))
-    
+    def serialize(self, filename: str | os.PathLike[str]):
+        """Replace the layout file only after successfully writing the complete JSON."""
+        destination = Path(os.fsdecode(filename))
+        self._check_destination(destination)
+        with staged_files(destination) as (staged,):
+            self._write_layout(staged)
+
+    def _write_layout(self, filename: Path):
+        with filename.open("w", encoding="utf-8") as stream:
+            json.dump(self.store(), stream, indent=4, allow_nan=False)
+
 
     def deserialize(self, filename:str):
         '''Load parsed pages from specified JSON file.'''
