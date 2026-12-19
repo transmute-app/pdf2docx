@@ -1,5 +1,6 @@
 '''Entry for ``pdf2docx`` command line.'''
 import logging
+from functools import wraps
 from .converter import Converter
 
 
@@ -39,10 +40,6 @@ class PDF2DOCX:
         cv = Converter(pdf_file, password)
         try:
             cv.convert(docx_file, start, end, pages, **kwargs)
-        except Exception as e:
-            logging.error(e)
-            if kwargs.get('raw_exceptions', False):
-                raise
         finally:
             cv.close()
 
@@ -74,8 +71,10 @@ class PDF2DOCX:
 
         # explode exception directly if debug mode
         cv = Converter(pdf_file, password)
-        cv.debug_page(page, docx_file, debug_pdf, layout_file, **kwargs)
-        cv.close()
+        try:
+            cv.debug_page(page, docx_file, debug_pdf, layout_file, **kwargs)
+        finally:
+            cv.close()
 
 
     @staticmethod
@@ -99,9 +98,6 @@ class PDF2DOCX:
         cv = Converter(pdf_file, password)
         try:
             tables = cv.extract_tables(start, end, pages, **kwargs)
-        except Exception as e:
-            tables = []
-            logging.error(e)
         finally:
             cv.close()
 
@@ -122,7 +118,16 @@ class PDF2DOCX:
             app.mainloop()
 
 
-parse = PDF2DOCX.convert
+@wraps(PDF2DOCX.convert)
+def parse(*args, **kwargs):
+    # Preserve the Python shortcut's historical error handling independently
+    # of the command-line exit status.
+    try:
+        return PDF2DOCX.convert(*args, **kwargs)
+    except Exception as exc:
+        if kwargs.get("raw_exceptions", False):
+            raise
+        logging.error("%s", exc)
 
 
 def main():
