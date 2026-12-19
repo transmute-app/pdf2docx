@@ -140,6 +140,21 @@ def reset_paragraph_format(p, line_spacing:float=1.05):
     return pf
 
 
+def add_drop_cap(paragraph, lines, gap, size):
+    """Create the separate framed paragraph Word uses for a dropped initial."""
+    cap = paragraph.insert_paragraph_before()
+    reset_paragraph_format(cap, line_spacing=Pt(size))
+    props = cap._p.get_or_add_pPr()
+    frame = _property(props, "w:framePr", "w:widowControl", "w:autoSpaceDE", "w:spacing")
+    frame.set(qn("w:dropCap"), "drop")
+    frame.set(qn("w:lines"), str(lines))
+    frame.set(qn("w:wrap"), "around")
+    frame.set(qn("w:hSpace"), str(max(0, round(20 * gap))))
+    frame.set(qn("w:vAnchor"), "text")
+    frame.set(qn("w:hAnchor"), "text")
+    return cap
+
+
 def add_separator(doc, stroke, column, gap, following_top):
     """Use an editable paragraph border within the existing inter-paragraph gap."""
     rect = stroke.bbox

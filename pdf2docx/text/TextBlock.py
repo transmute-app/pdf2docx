@@ -29,6 +29,7 @@ from docx.shared import (Pt,Inches)
 from docx.table import _Cell
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from .Lines import Lines
+from .TextSpan import TextSpan
 from ..image.ImageSpan import ImageSpan
 from ..common.share import (RectType, TextAlignment, lower_round)
 from ..common.Block import Block
@@ -49,6 +50,8 @@ class TextBlock(Block):
 
         # collect lines
         self.lines = Lines(parent=self).restore(raw.get('lines', []))
+        self.drop_cap = TextSpan(raw["drop_cap"]) if "drop_cap" in raw else None
+        self.drop_cap_lines = raw.get("drop_cap_lines", 0)
 
         # set type
         self.set_text_block()
@@ -58,13 +61,13 @@ class TextBlock(Block):
     def text(self):
         '''Text content in block. Note image is counted as a placeholder ``<image>``.'''
         lines_text = [line.text for line in self.lines]
-        return ''.join(lines_text)
+        return (self.drop_cap.text if self.drop_cap else "") + "".join(lines_text)
 
     @property
     def raw_text(self):
         '''Raw text content in block without considering images.'''
         lines_text = [line.raw_text for line in self.lines]
-        return ''.join(lines_text)
+        return (self.drop_cap.text if self.drop_cap else "") + "".join(lines_text)
 
     @property
     def white_space_only(self):
@@ -106,6 +109,9 @@ class TextBlock(Block):
         res.update({
             'lines': self.lines.store()
         })
+        if self.drop_cap:
+            res["drop_cap"] = self.drop_cap.store()
+            res["drop_cap_lines"] = self.drop_cap_lines
         return res
 
 
@@ -183,6 +189,15 @@ class TextBlock(Block):
         '''
         idx0, idx1, f = self.inline_axis
         
+        if self.drop_cap:
+            # Word reserves the initial's width on the affected rows.
+            # Tabs or hard line breaks here would indent the text twice.
+            self.left_space = max(0, self.drop_cap.bbox.x0 - bbox.x0)
+            self.right_space = max(0, bbox.x1 - self.bbox.x1 - 2)
+            self.first_line_space = 0
+            self.alignment = TextAlignment.JUSTIFY
+            return
+
         # text alignment
         self.alignment = self._parse_alignment(bbox, 
             (idx0, idx1, f),
@@ -299,6 +314,10 @@ class TextBlock(Block):
         .. note::
             The left position of paragraph is set by paragraph indent, rather than ``TAB`` stop.
         '''
+        if self.drop_cap:
+            gap = self.lines[0].bbox.x0 - self.drop_cap.bbox.x1
+            cap = docx.add_drop_cap(p, self.drop_cap_lines, gap, self.drop_cap.size)
+            self.drop_cap.make_docx(cap)
         pf = docx.reset_paragraph_format(p)
 
         # ------------------------------------
