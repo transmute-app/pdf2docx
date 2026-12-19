@@ -80,7 +80,8 @@ docx_bytes = output.getvalue()</code></pre>
         <dt><code>pages=[]</code></dt><dd>Select no pages. Conversion raises an error and table extraction returns an empty list.</dd>
       </dl>
       <div class="snippet"><code>pdf2docx convert catalog.pdf excerpt.docx --pages=0,3</code></div>
-      <p>Selected pages appear once each in document order. Word can reflow content across page boundaries, especially when a font is unavailable.</p>
+      <p>Selected pages appear once each in document order. Use integers for page numbers. With <code>--zero_based_index=False</code> on the CLI, the first page is 1 and zero is invalid. Negative offsets still count from the end and <code>end</code> stays exclusive.</p>
+      <p>Word can reflow content across page boundaries, especially when a font is unavailable.</p>
     </section>
     <section id="tables">
       <h2>Tables</h2>

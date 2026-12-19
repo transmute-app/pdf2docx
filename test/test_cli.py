@@ -77,3 +77,11 @@ def test_parse_positional_selection(tmp_path):
     output = tmp_path / "sample.docx"
     parse(SAMPLE, output, None, 0, 1, raw_exceptions=True)
     assert Document(output).paragraphs
+
+
+def test_one_based_page_zero_fails(tmp_path):
+    output = tmp_path / "unused.docx"
+    result = command("convert", SAMPLE, output, "--pages=0", "--zero_based_index=False")
+    assert result.returncode != 0
+    assert "one-based" in result.stderr
+    assert not output.exists()
