@@ -211,7 +211,8 @@ class Shapes(ElementCollection):
         for group in groups:
             merged_area = group.bbox.get_area()
             sum_area = sum(shape.bbox.get_area() for shape in group)
-            if sum_area/merged_area >= constants.FACTOR_ALMOST:
+            # Thin borders may collapse to a line after coordinate rounding.
+            if merged_area > 0 and sum_area / merged_area >= constants.FACTOR_ALMOST:
                 merged_shapes.append(group[0].update_bbox(group.bbox))
             else:
                 merged_shapes.extend(group)
