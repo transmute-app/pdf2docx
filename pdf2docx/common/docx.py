@@ -34,6 +34,15 @@ def save_staged_docx(document, output: Path, directory: Path):
 # ---------------------------------------------------------
 # section and paragraph
 # ---------------------------------------------------------
+def _property(parent, tag, *successors):
+    """Return one Word property, inserting it in schema order when absent."""
+    node = parent.find(qn(tag))
+    if node is None:
+        node = OxmlElement(tag)
+        parent.insert_element_before(node, *successors)
+    return node
+
+
 def set_equal_columns(section, num=2, space=0):
     """Set section column count and space. All the columns have same width.
 
@@ -117,12 +126,11 @@ def reset_paragraph_format(p, line_spacing:float=1.05):
     pf.right_indent = Pt(0)
     pf.widow_control = True
 
-    # do not adjust spacing between Chinese and Latin/number
-    xml = r'<w:autoSpaceDE {} w:val="0"/>'.format(nsdecls('w'))
-    p._p.get_or_add_pPr().insert(0, parse_xml(xml))
-
-    xml = r'<w:autoSpaceDN {} w:val="0"/>'.format(nsdecls('w'))
-    p._p.get_or_add_pPr().insert(0, parse_xml(xml))
+    # Keep mixed-script spacing unchanged. These properties follow tab
+    # stops and precede paragraph spacing in CT_PPrBase.
+    props = p._p.get_or_add_pPr()
+    for tag in ("w:autoSpaceDE", "w:autoSpaceDN"):
+        _property(props, tag, "w:spacing").set(qn("w:val"), "0")
 
     return pf
 
@@ -138,12 +146,8 @@ def set_hidden_property(p):
     Args:
         p (Paragraph): python-docx created paragraph.
     '''
-    pPr = OxmlElement('w:pPr') # paragraph property
-    rPr = OxmlElement('w:rPr') # run property
-    v = OxmlElement('w:vanish') # hidden
-    rPr.append(v)
-    pPr.append(rPr)
-    p._p.append(rPr)
+    paragraph_mark = _property(p._p.get_or_add_pPr(), "w:rPr", "w:sectPr", "w:pPrChange")
+    _property(paragraph_mark, "w:vanish").set(qn("w:val"), "1")
 
 
 # ---------------------------------------------------------
@@ -158,8 +162,8 @@ def set_char_scaling(p_run, scale:float=1.0):
         p_run (docx.text.run.Run): Proxy object wrapping <w:r> element.
         scale (float, optional): scaling factor. Defaults to 1.0.
     '''
-    p_run._r.get_or_add_rPr().insert(0, 
-        parse_xml(r'<w:w {} w:val="{}"/>'.format(nsdecls('w'), 100*scale)))
+    value = max(1, min(600, round(100 * scale)))
+    _property(p_run._r.get_or_add_rPr(), "w:w", "w:sz").set(qn("w:val"), str(value))
 
 
 def set_char_spacing(p_run, space:float=0.0):
@@ -171,8 +175,8 @@ def set_char_spacing(p_run, space:float=0.0):
         p_run (docx.text.run.Run): Proxy object wrapping <w:r> element.
         space (float, optional): Spacing value in Pt. Expand if positive else condense. Defaults to 0.0.
     '''
-    p_run._r.get_or_add_rPr().insert(0, 
-        parse_xml(r'<w:spacing {} w:val="{}"/>'.format(nsdecls('w'), 20*space)))
+    spacing = _property(p_run._r.get_or_add_rPr(), "w:spacing", "w:w", "w:sz")
+    spacing.set(qn("w:val"), str(round(20 * space)))
 
 
 def set_char_shading(p_run, srgb:int):
