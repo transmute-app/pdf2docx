@@ -8,6 +8,8 @@ Square and Highlight considered.
 * https://pymupdf.readthedocs.io/en/latest/faq.html#extracting-drawings
 '''
 
+from bisect import bisect_left, bisect_right
+
 import pymupdf as fitz
 from ..image.ImagesExtractor import ImagesExtractor
 from ..common.share import BlockType, lazyproperty
@@ -69,6 +71,47 @@ class Paths(Collection):
             if not path.is_iso_oriented: continue
             shapes.extend(path.to_shapes())
         return shapes
+
+
+    def _legend_lines(self):
+        """Find short detached strokes between two adjacent boxed labels."""
+        boxes = []
+        candidates = []
+        for path in self:
+            items = path.raw.get("items", ())
+            if not path.is_stroke or len(items) != 1:
+                continue
+            item = items[0]
+            if item[0] == "re" and path.bbox.height >= 6:
+                boxes.append(path.bbox)
+            elif (item[0] == "l" and item[1][1] == item[2][1]
+                  and 0 < path.raw.get("width", 0) <= 3 and 5 <= path.bbox.width <= 72):
+                candidates.append(path)
+
+        if len(boxes) < 2 or not candidates:
+            return
+        # On dense grids, examine only boxes in the same horizontal band.
+        boxes.sort(key=lambda box: box.y0)
+        tops = [box.y0 for box in boxes]
+        height = max(box.height for box in boxes)
+        for path in candidates:
+            _, start, end = path.raw["items"][0]
+            left, right = sorted((start[0], end[0]))
+            y = start[1]
+            before = after = False
+            for i in range(bisect_right(tops, y - height), bisect_left(tops, y)):
+                box = boxes[i]
+                if y >= box.y1:
+                    continue
+                if box.x0 < right and box.x1 > left:
+                    break  # inside a label or crossing a border
+                if abs((box.y0 + box.y1) / 2 - y) > box.height * 0.2:
+                    continue
+                before |= 1 < left - box.x1 <= 12
+                after |= 1 < box.x0 - right <= 12
+            else:
+                if before and after:
+                    yield path
 
 
     def _diagonal_header(self):
@@ -151,15 +194,30 @@ class Paths(Collection):
         Returns:
             tuple: (list of shape raw dict, list of image raw dict).
         '''
-        # convert all paths to shapes if no non-iso-orientated path exists
-        iso_shapes = []
+        iso_shapes, images = [], []
+        ie = ImagesExtractor(self.parent.page_engine, image_settings)
+
+        def add_shapes(paths):
+            # Word table borders cannot represent a line in the whitespace
+            # between two boxes. Keep just the line in page coordinates.
+            if not self.parent.page_engine.rotation:
+                lines = list(paths._legend_lines())
+                if lines:
+                    for line in lines:
+                        picture = ie.clip_page_to_dict(
+                            line.bbox, rm_image=True, clip_image_res_ratio=clip_image_res_ratio
+                        )
+                        picture["type"] = BlockType.FLOAT_IMAGE.value
+                        images.append(picture)
+                    used = set(lines)
+                    paths = Paths([p for p in paths if p not in used])
+            iso_shapes.extend(paths.to_shapes())
+
         if self.is_iso_oriented:
-            iso_shapes.extend(self.to_shapes())
-            return iso_shapes, []
+            add_shapes(self)
+            return iso_shapes, images
 
         # detect svg with python opencv
-        images = []
-        ie = ImagesExtractor(self.parent.page_engine, image_settings)
         groups = ie.detect_svg_contours(min_svg_gap_dx, min_svg_gap_dy, min_w, min_h)
 
         # `bbox` is the external bbox of current region, while `inner_bboxes` are the inner contours
@@ -188,7 +246,7 @@ class Paths(Collection):
             if header is not None and not self.parent.page_engine.rect.contains(header):
                 header = None
             if upright or header is not None:
-                iso_shapes.extend(paths.to_shapes())
+                add_shapes(paths)
                 if header is not None:
                     # Anchor only the decoration. Keep text in the original
                     # cell even if the cell contains no overlapping label.
