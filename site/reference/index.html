@@ -135,7 +135,7 @@ with Converter("report.pdf") as pdf:
       <p>Image-only pages remain pictures in Word. For editable text, run optical character recognition (OCR) first. If a scan already contains an invisible text layer, use <code>ocr=2</code> to extract that layer and omit the scanned pictures.</p>
       <div class="snippet"><code>pdf2docx convert scan.pdf text.docx --ocr=2</code></div>
       <p>For simple layered scans, the default image settings keep a JPEG background and each binary stencil as separate Word pictures. More complex compositions may be rendered as a single image.</p>
-      <p>Keep the default <code>ocr=0</code> for ordinary PDFs with visible text. The converter does not run an OCR engine.</p>
+      <p>Keep the default <code>ocr=0</code> to retain visible text, even when it shares a line with hidden OCR text. With <code>ocr=2</code>, visible captions are omitted. Zero-opacity text can include material other than OCR, so review the extracted text before sharing it. The converter does not run an OCR engine.</p>
     </section>
     <section id="memory">
       <h2>Large files</h2>
