@@ -258,6 +258,11 @@ with Converter("report.pdf") as pdf:
       <h2>Troubleshooting</h2>
       <h3>Command not found</h3>
       <p>Activate the environment where you installed the package. Use <code>python -m pip show transmute-pdf2docx</code> to confirm its location.</p>
+      <p>You can also run the command with the Python interpreter that has the package installed. Check the distribution version, open command help or run a conversion.</p>
+      <div class="snippet"><code>python -m pdf2docx --version</code></div>
+      <div class="snippet"><code>python -m pdf2docx convert --help</code></div>
+      <div class="snippet"><code>python -m pdf2docx convert report.pdf report.docx</code></div>
+      <p>On failure the command exits with a nonzero status and writes the error to standard error. Add <code>--raw_exceptions</code> to see a traceback for a conversion error.</p>
       <h3>Missing text or shifted columns</h3>
       <p>Try selecting text in a PDF viewer. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
       <p>The converter looks for consistent gaps between two or three text columns. It can also follow vertical rules between columns. With tightly packed articles, check the reading order in Word and compare the last few lines of each column with the PDF.</p>

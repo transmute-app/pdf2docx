@@ -26,6 +26,10 @@ pdf2docx convert report.pdf report.docx
 This installs the development branch. For reproducible builds, replace
 `main` with a commit SHA or use a tested wheel from [GitHub Releases](https://github.com/transmute-app/pdf2docx/releases).
 
+If the command is missing from your shell, run `python -m pdf2docx convert report.pdf report.docx`.
+Use `python -m pdf2docx --version` to check the installed distribution and
+`python -m pdf2docx convert --help` for command options.
+
 ## Convert in Python
 
 ```python
