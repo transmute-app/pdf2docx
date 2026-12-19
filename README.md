@@ -32,6 +32,9 @@ with Converter("report.pdf") as converter:
 ```
 
 To select specific pages, pass zero-based indexes such as `pages=[0, 2]`.
+Ranges use an exclusive end, so `start=1, end=3` selects pages two and three.
+An empty selection such as `pages=[]` or `end=0` raises `ConversionException`
+during conversion and returns an empty list during table extraction.
 To extract tables as nested lists, call `converter.extract_tables()`.
 
 ### Large documents
