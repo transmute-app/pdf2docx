@@ -20,13 +20,19 @@ dependency checks and a command-line conversion. A second Python 3.10 job
 pins each runtime dependency to its declared minimum. Keep one simple
 ``package>=version`` requirement per line in `requirements.txt`.
 
-Run `make visual` from a full clone with LibreOffice installed on Linux or macOS.
-The visual workflow runs weekly and on pull requests affecting layout. It
-renders single-page examples back to PDF and compares them with the originals.
-Inspect the rendered files and difference images when a
-comparison fails. Rotation, lists, table shading and text have known upstream misses.
-If a known example misses its target, the suite renders it again with the
-original 0.5.13 code on the same machine. A drop below upstream fails the test. Record the renderer, fonts and reason for changes to these scores.
+Run `make visual` with LibreOffice on Linux or macOS. The Ubuntu CI runner
+uses `fonts-liberation`, `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
+Carlito and Caladea provide compatible metrics for Calibri and Cambria.
+
+The visual workflow runs weekly and on pull requests affecting conversion.
+It checks every page of every sample, including the dense papers. Each file
+must retain its page count and meet its mean and worst-page similarity
+targets. For multipage files, at least 95% of letters and digits must survive
+on each page, counted by frequency after Unicode normalization. This check
+ignores reading order. For the rasterized bar chart, the checker also counts
+the labels in its Word description. Inspect the rendered files and absolute
+difference images when a comparison fails. Record the renderer, fonts and
+reason for changes to the targets or per-document options in `test/test.py`.
 
 The visual job also validates the generated `word/document.xml` parts against the
 [ECMA-376 Transitional schemas](https://ecma-international.org/publications-and-standards/standards/ecma-376/).

@@ -28,8 +28,11 @@ object. Did not convert`, it might be necessary to follow the instructions at:
     password.
 '''
 
+from collections import Counter
 from pathlib import Path
-import glob
+import unicodedata
+
+from docx import Document
 import os
 import io
 import numpy as np
@@ -37,7 +40,6 @@ import cv2 as cv
 import pymupdf as fitz
 from pdf2docx import Converter, parse
 import subprocess
-import sys
 import time
 import shutil
 import platform
@@ -64,7 +66,7 @@ def get_page_similarity(page_a, page_b, diff_img_filename='diff.png'):
 
     # write different image
     if diff_img_filename:
-        diff = cv.subtract(image_a, image_b)
+        diff = cv.absdiff(image_a, image_b)
         cv.imwrite(diff_img_filename, diff)
 
     return get_mssism(image_a, image_b)
@@ -72,9 +74,9 @@ def get_page_similarity(page_a, page_b, diff_img_filename='diff.png'):
 
 def get_page_image(pdf_page):
     '''Convert fitz page to opencv image.'''
-    img_byte = pdf_page.get_pixmap(clip=pdf_page.rect).tobytes()
-    img = np.frombuffer(img_byte, np.uint8)
-    return cv.imdecode(img, cv.IMREAD_COLOR)
+    pix = pdf_page.get_pixmap(colorspace=fitz.csRGB, alpha=False)
+    image = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
+    return cv.cvtColor(image, cv.COLOR_RGB2BGR)
 
 
 def get_mssism(i1, i2, kernel=(15,15)):
@@ -120,25 +122,6 @@ def document_to(in_, out):
         libreoffice_to(in_, out)
 
 
-def upstream_similarity(pdf, tmp_path):
-    """Compare upstream on this runner with the same fonts and renderer."""
-    archive = tmp_path / 'upstream.zip'
-    subprocess.run([
-        'git', 'archive', '--format=zip', '--output', str(archive),
-        '3e1c2319d6a3fbf2ae4d46c3ab734b7fc87bd9b4', 'pdf2docx',
-    ], cwd=root_path, check=True)
-    output = str(tmp_path / 'upstream.docx')
-    subprocess.run([
-        sys.executable, '-I', '-c',
-        'import sys; sys.path.insert(0, sys.argv[1]); import pdf2docx; '
-        'assert sys.argv[1] in pdf2docx.__file__; '
-        'pdf2docx.parse(sys.argv[2], sys.argv[3], raw_exceptions=True)',
-        str(archive), pdf, output,
-    ], check=True, timeout=90)
-    document_to(output, output + '.pdf')
-    return compare_pdf(pdf, output + '.pdf', num_pages=1)
-
-
 def libreoffice_to(in_, out):
     '''Converts file to pdf using libreoffice. Returns generated path
     f'{in_}.pdf'.'''
@@ -173,27 +156,34 @@ def libreoffice_to(in_, out):
             os.remove(out2)
 
 
-def compare_pdf(pdf1, pdf2, num_pages=None):
-    #print(f'Comparing {pdf1=} {pdf2=}')
-    with fitz.Document(pdf1) as doc1, fitz.Document(pdf2) as doc2:
-        if num_pages:
-            n1 = num_pages
-        else:
-            n1 = len(doc1)
-            n2 = len(doc2)
-            if n1 != n2:
-                print(f'Differing numbers of pages: {n1=} {n2=}.')
-                return -1
-        sidx = 0
-        # Find average similarity.
-        for n in range(n1):
-            diff_png = f'{pdf2}.diff.{n}.png'
-            sidx_n = get_page_similarity(doc1[n], doc2[n], diff_png)
-            #print(f'Page {n}: {diff_png} {sidx_n=}.')
-            sidx += sidx_n
-        sidx /= n1
-        #print(f'{sidx=}')
-        return sidx
+def character_counts(text):
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    return Counter(c for c in normalized if c.isalnum())
+
+
+def compare_pdf(original, rendered, *, page_floor, descriptions=None):
+    """Check pagination and individual pages before averaging the document."""
+    with fitz.open(original) as source, fitz.open(rendered) as result:
+        assert len(result) == len(source), f"Expected {len(source)} pages, got {len(result)}"
+        scores = []
+        for before, after in zip(source, result):
+            page = before.number + 1
+            diff = f"{rendered}.diff.{page}.png"
+            score = get_page_similarity(before, after, diff)
+            print(f"Page {page} SSIM {score:.4f}")
+            assert score >= page_floor, f"Page {page} SSIM {score:.4f} below {page_floor}"
+            scores.append(score)
+
+            # A high average image score can hide clipped table cells or
+            # missing captions. Ignore whitespace, case and word wrapping.
+            if len(source) > 1:
+                expected = character_counts(before.get_text())
+                if expected:
+                    alt = (descriptions or {}).get(page, "")
+                    actual = character_counts(after.get_text() + alt)
+                    recall = sum((expected & actual).values()) / sum(expected.values())
+                    assert recall >= 0.95, f"Page {page} retained {recall:.1%} of characters"
+        return sum(scores) / len(scores)
 
 
 class TestConversion:
@@ -311,26 +301,32 @@ class TestConversion:
 
 # We make a separate pytest test for each sample file.
 
-def _find_paths():
-    ret = list()
-    for path in glob.glob(f'{sample_path}/*.docx') + glob.glob(f'{sample_path}/*.pdf'):
-        path_leaf = os.path.basename(path)
-        if path_leaf.count('.') > 1:
-            continue
-        if path_leaf == 'demo-whisper_2_3.pdf':
-            # Known to fail.
-            continue
-        ret.append(os.path.relpath(path, root_path))
-    return ret
+g_paths = sorted(
+    str(path.relative_to(root_path))
+    for path in Path(sample_path).iterdir()
+    if path.suffix in {".pdf", ".docx"} and not path.name.startswith("~$")
+)
 
-g_paths = _find_paths()
+# These compact examples exercise the public controls for different
+# replacement font widths in LibreOffice.
+render_settings = {
+    "demo-issue-340.pdf": dict(text_scale=0.98, page_margin_factor_bottom=0.1),
+    "demo-whisper_2_3.pdf": dict(text_scale=0.98, page_margin_factor_bottom=0.1),
+    "demo-section.pdf": dict(text_scale=0.95, page_margin_factor_bottom=0.1),
+    "demo-image.pdf": dict(text_scale=0.98, page_margin_factor_bottom=0.1),
+    # NSimSun's half-width Latin glyphs are 0.5 em vs 0.6 em in the fallback.
+    "demo-table-align-borders.pdf": dict(text_scale=0.82),
+}
 
-# We create a separate pytest for each sample file, paramaterised using the
-# path of the sample file relative to the pdf2docx directory.
-#
-# So one can run a specific test with:
-#
-# pytest pdf2docx/test/test.py::test_one[test/samples/demo-whisper_2_3.pdf]
+# Do not let a good average hide a page regression in a long document.
+page_floors = {
+    "demo.pdf": 0.37,
+    "demo-issue-340.pdf": 0.36,
+    "demo-issue-346.pdf": 0.48,
+    "demo-table-empty-cell.pdf": 0.53,
+    "demo-whisper_2_3.pdf": 0.37,
+}
+
 
 @pytest.mark.visual
 @pytest.mark.parametrize('path', g_paths)
@@ -342,9 +338,16 @@ def test_one(path, tmp_path):
     # sidx_required_libreoffice).
     #
     docx_to_sidx_required = {
+        'demo.pdf': 0.48,
+        'demo-issue-340.pdf': 0.50,
+        'demo-issue-346.pdf': 0.66,
+        'demo-table-empty-cell.pdf': 0.69,
+        'demo-whisper_2_3.pdf': 0.55,
+        'demo-image-colorspace.pdf': 0.80,
+        'demo-image-floating.pdf': 0.90,
+        'demo-table-weird.pdf': 0.90,
+        'demo-text-vertical.pdf': 0.86,
         'demo-blank.pdf': 1.0,
-        'demo-image-cmyk.pdf': 0.90,
-        'demo-image-transparent.pdf': 0.90,
         'demo-image-vector-graphic.pdf': (0.89, 0.68),
         'demo-image.pdf': 0.90,
         'demo-image-rotation.pdf': (0.90, 0.82),
@@ -381,36 +384,25 @@ def test_one(path, tmp_path):
     else:
         pdf = path
     docx2 = f'{pdf}.docx'
-    pages = None
-    if os.path.basename(path) == 'demo-whisper_2_3.pdf':
-        pages = [25, 26, 27]
-    else:
-        with fitz.Document(pdf) as doc:
-            if len(doc) > 1:
-                pytest.skip('Visual comparison requires a single page')
-    #print(f'Calling parse() {pdf=} {docx2=}')
-    parse(pdf, docx2, pages=pages, raw_exceptions=True)
+    settings = render_settings.get(path_leaf, {}) if platform.system() != "Windows" else {}
+    parse(pdf, docx2, raw_exceptions=True, **settings)
     assert os.path.isfile(docx2)
     pdf2 = f'{docx2}.pdf'
     document_to(docx2, pdf2)
-    sidx = compare_pdf(pdf, pdf2, num_pages=1)
 
-    sidx_required = docx_to_sidx_required.get(path_leaf)
-    if sidx_required:
-        if isinstance(sidx_required, tuple):
-            sr_word, sr_libreoffice = sidx_required
-            sidx_required = sr_word if platform.system() == 'Windows' else sr_libreoffice
+    required = docx_to_sidx_required[path_leaf]
+    if isinstance(required, tuple):
+        word, libreoffice = required
+        required = word if platform.system() == "Windows" else libreoffice
 
-        # Only known LibreOffice misses qualify. Keep the original targets
-        # and fail if the fork falls behind upstream on the same machine.
-        known_misses = {
-            'demo-image-rotation.pdf', 'pdf2docx-lists-bullets3.docx',
-            'demo-text.pdf', 'demo-table-shading.pdf', 'demo-text-unnamed-fonts.pdf',
-        }
-        if platform.system() != 'Windows' and path_leaf in known_misses and sidx < sidx_required:
-            baseline = upstream_similarity(pdf, tmp_path)
-            assert sidx >= baseline, f'{path_leaf}: {sidx} below upstream {baseline}'
-            pytest.xfail(f'Similarity {sidx:.4f}, upstream {baseline:.4f}, target {sidx_required}')
-        assert sidx >= sidx_required, f'{path_leaf}: {sidx:.4f} below {sidx_required}'
-    else:
-        assert 0 <= sidx <= 1, f'Invalid similarity for {path_leaf}: {sidx}'
+    descriptions = {}
+    if path_leaf == "demo-whisper_2_3.pdf":
+        # The dense chart is intentionally a picture. Its labels are
+        # accessible in the Word drawing description, absent in PDF text.
+        alt, = Document(docx2).element.body.xpath(".//wp:docPr/@descr")
+        assert "Hours of audio" in alt
+        descriptions[27] = alt
+
+    score = compare_pdf(pdf, pdf2, page_floor=page_floors.get(path_leaf, required),
+                        descriptions=descriptions)
+    assert score >= required, f"{path_leaf} mean SSIM {score:.4f} below {required}"
