@@ -1,5 +1,5 @@
 prune .github
 prune docs
 prune test
-exclude .gitignore .readthedocs.yaml Makefile requirements-dev.txt
+exclude .gitignore Makefile requirements-dev.txt
 include LICENSE README.md requirements.txt
