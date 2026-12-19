@@ -97,9 +97,11 @@ class ImageSettings:
                 # Rotate the DrawingML picture, not its compressed pixels. This also
                 # preserves JPEGs whose dimensions are not MCU-aligned for jpegtran.
                 return {**raw, "rotation": (-rotation) % 360}
-            image = (
-                original.rotate(rotation, expand=True) if rotation % 360 else original
-            )
+            image = original
+            if raw.get("flip_v"):
+                image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            if rotation % 360:
+                image = image.rotate(rotation, expand=True)
             if image.mode == "P" and has_alpha and scale < 1.0:
                 image = image.convert("RGBA")
             if scale < 1.0:
@@ -134,4 +136,5 @@ class ImageSettings:
                 "width": image.width,
                 "height": image.height,
                 "rotation": 0,
+                "flip_v": False,
             }
