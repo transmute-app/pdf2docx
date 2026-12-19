@@ -56,6 +56,21 @@ def test_selected_pages_in_memory(report):
     ]
 
 
+def test_stream_layout_round_trip(report, tmp_path):
+    layout = tmp_path / "layout.json"
+    with closing(Converter(stream=report)) as converter:
+        converter.convert(BytesIO(), pages=[1], raw_exceptions=True)
+        assert converter.store()["filename"] == ""
+        converter.serialize(layout)
+
+    output = BytesIO()
+    with closing(Converter(stream=report)) as restored:
+        restored.deserialize(layout)
+        assert len(restored.pages) == 5
+        restored.make_docx(output, **restored.default_settings)
+    assert "Report page 2" in [p.text for p in Document(output).paragraphs]
+
+
 def test_batches_preserve_pages_and_share_images(report, tmp_path, monkeypatch):
     scans = []
     get_fonts = pymupdf.Page.get_fonts
