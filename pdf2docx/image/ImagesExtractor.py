@@ -16,6 +16,7 @@ import math
 from io import BytesIO
 import pymupdf as fitz
 from PIL import Image
+from .ContentStream import hide_paint
 from .ImageSettings import ImageSettings
 from .MrcLayers import extract_mrc_layers
 from ..common.Collection import Collection
@@ -499,37 +500,7 @@ class ImagesExtractor:
         xref_list = [xref for (xref, name, invoker, bbox) in page.get_xobjects()]
         xref_list.extend(page.get_contents())
 
-        # (1) hide text
-        # render Tr: set the text rendering mode
-        # - 3: neither fill nor stroke the text -> invisible
-        # read more:
-        # - https://github.com/pymupdf/PyMuPDF/issues/257
-        # - https://www.adobe.com/content/dam/acom/en/devnet/pdf/pdfs/pdf_reference_archives/PDFReference.pdf
-        def hide_text(stream):
-            res = stream
-            found = False
-            # set 3 Tr to text block
-            for k in ["BT", "Tm", "Td", "2 Tr"]:
-                bk = k.encode()
-                if bk in stream:
-                    found = True
-                    res = res.replace(bk, f"{k} 3 Tr".encode())
-            return res, found
-
-        # (2) hide image
-        # https://github.com/pymupdf/PyMuPDF/issues/338
-        img_names = [item[7] for item in page.get_images(full=True)] if rm_image else []
-
-        def hide_images(stream):
-            res = stream
-            found = False
-            # image names, e.g. [[270, 0, 261, 115, 8, 'DeviceRGB', '', 'Im1', 'DCTDecode']]
-            for k in img_names:
-                bk = f"/{k} Do".encode()
-                if bk in stream:
-                    found = True
-                    res = res.replace(bk, b"")
-            return res, found
+        images = {item[7].encode() for item in page.get_images(full=True)} if rm_image else set()
 
         doc = page.parent
         with ExitStack() as restore:
@@ -539,11 +510,8 @@ class ImagesExtractor:
                 src = doc.xref_stream(xref)
                 if not src:
                     continue
-                stream, found_text = hide_text(src) if rm_text else (src, False)
-                stream, found_images = (
-                    hide_images(stream) if rm_image else (stream, False)
-                )
-                if found_text or found_images:
+                stream = hide_paint(src, rm_text, images)
+                if stream != src:
                     restore.callback(doc.update_stream, xref, src)
                     doc.update_stream(xref, stream)
             yield
