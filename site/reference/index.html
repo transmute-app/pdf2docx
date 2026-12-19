@@ -67,6 +67,18 @@ output = BytesIO()
 with Converter(stream=source) as pdf:
     pdf.convert(output)
 docx_bytes = output.getvalue()</code></pre>
+      <h3>Reuse a saved layout</h3>
+      <p>Save the parsed pages to JSON to create a Word document later without analyzing the PDF again. Reopen the same source PDF and use a layout you trust. The JSON can contain text, links and images from the document.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.parse(pages=[0])
+    pdf.serialize("report.json")
+
+with Converter("report.pdf") as pdf:
+    pdf.deserialize("report.json")
+    pdf.make_docx("restored.docx")</code></pre>
+      <p>Use <code>store()</code> and <code>restore(data)</code> for a dictionary in memory. Loading a layout replaces the current page selection. Use <code>merge=True</code> on <code>restore()</code> or <code>deserialize()</code> to combine selections. The most recently loaded copy of each page wins.</p>
       <h3>Password-protected documents</h3>
       <p>Pass <code>password=</code> when opening the PDF. In an interactive program, use <code>getpass.getpass()</code> to read it without displaying it on screen.</p>
     </section>
@@ -238,6 +250,7 @@ with Converter("report.pdf") as pdf:
     for index in pdf.skipped_pages:
         print(f"Skipped page {index + 1}")</code></pre>
       <p>Raising from the callback also stops the job. Filesystem outputs replace the previous document only after saving succeeds. A failed write to a caller-owned stream may leave partial data.</p>
+      <p>If you previously loaded multiple saved layouts into a single converter, pass <code>merge=True</code> after the first one. See <a href="#files">Files and streams</a> for the new default.</p>
       <h3>Application logs</h3>
       <p>The Python API uses the <code>pdf2docx</code> logger. Configure logging in your application to see progress and warnings. The command-line tool writes its own diagnostics to standard error.</p>
     </section>

@@ -14,6 +14,7 @@ from .common.docx import save_staged_docx
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
 from .page.Page import Page
 from .page.Pages import Pages
+from .page.layout import restore_layout
 from .selection import page_indexes
 from .settings import conversion_settings
 from .table.csv_export import write_tables_csv
@@ -60,6 +61,7 @@ class Converter:
 
         # initialize empty pages container
         self._pages = Pages()
+        self._source_page_count = len(self._fitz_doc)
 
 
     @property
@@ -288,20 +290,17 @@ class Converter:
         }
 
 
-    def restore(self, data:dict):
-        '''Restore pages from parsed results.'''
-        # init empty pages if necessary
-        if not self._pages:
-            num = data.get('page_cnt', 100)
-            self._pages.reset([Page(id=i, skip_parsing=True) for i in range(num)])
-        
-        for index in data.get('skipped', []):
-            self._pages[index].failed = True
+    def restore(self, data: dict, *, merge: bool = False):
+        """Load a saved snapshot for this PDF, replacing the previous selection.
 
-        # restore pages
-        for raw_page in data.get('pages', []):
-            idx = raw_page.get('id', -1)
-            self._pages[idx].restore(raw_page)
+        Set merge=True to combine layouts from separate page selections.
+        Pages present in the new snapshot replace their old versions.
+        """
+        if not isinstance(merge, bool):
+            raise TypeError("merge must be a boolean")
+        previous = self._pages if merge else ()
+        pages = restore_layout((data,), self._source_page_count, previous=previous)
+        self._pages.reset(pages)
 
 
     def serialize(self, filename:str):
@@ -310,11 +309,11 @@ class Converter:
             f.write(json.dumps(self.store(), indent=4))
     
 
-    def deserialize(self, filename:str):
+    def deserialize(self, filename:str, *, merge: bool = False):
         '''Load parsed pages from specified JSON file.'''
         with open(filename, 'r', encoding='utf-8') as f:
             data = json.load(f)
-        self.restore(data)
+        self.restore(data, merge=merge)
 
 
     # -----------------------------------------------------------------------
