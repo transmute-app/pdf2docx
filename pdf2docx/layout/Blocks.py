@@ -13,6 +13,7 @@ from ..common.Collection import ElementCollection
 from ..common.share import (BlockType, lower_round, rgb_value, is_list_item)
 from ..common.Block import Block
 from ..common.docx import (reset_paragraph_format, delete_paragraph, add_separator)
+from ..text.DropCaps import find_drop_caps, split_initial
 from ..text.TextBlock import TextBlock
 from ..text.TextSpan import TextSpan
 from ..text.Line import Line, bullet_row
@@ -154,6 +155,8 @@ class Blocks(ElementCollection):
                             line.is_horizontal_text or line.is_vertical_text)
         instances = list(filter(f, instances))
 
+        instances = [part for line in instances for part in split_initial(line, instances)]
+
         # delete redundant blanks
         for line in instances: line.strip()
 
@@ -286,17 +289,34 @@ class Blocks(ElementCollection):
     def parse_block(self, max_line_spacing_ratio:float, line_break_free_space_ratio:float,
                     new_paragraph_free_space_ratio:float, list_not_table=True):
         '''Group lines into text block.'''
-        # sort in normal reading order
+        # An initial spanning several rows would join them into a single
+        # physical row and scramble their order. Keep it with the first line.
+        caps = {}
+        if self.parent and not isinstance(self.parent, Cell) and self.is_horizontal_text:
+            caps = find_drop_caps(self, self.parent)
+        if caps:
+            initials = {initial for initial, _ in caps.values()}
+            self.reset([line for line in self if line not in initials])
         self.sort_in_reading_order_plus()
 
         # join lines with similar properties, e.g. spacing, together into text block
-        blocks = self._join_lines_vertically(max_line_spacing_ratio)
+        blocks = self._join_lines_vertically(max_line_spacing_ratio, caps)
 
         # split text block by checking text
         blocks = self._split_text_block_vertically(blocks,
             line_break_free_space_ratio, 
             new_paragraph_free_space_ratio, list_not_table)
         
+        if caps:
+            for block in blocks:
+                if not block.is_text_block:
+                    continue
+                for line in block.lines:
+                    if line in caps:
+                        initial, count = caps[line]
+                        block.drop_cap = initial.spans[0]
+                        block.drop_cap_lines = count
+                        break
         self.reset(blocks)
 
 
@@ -512,7 +532,7 @@ class Blocks(ElementCollection):
             blocks.append(block)
 
 
-    def _join_lines_vertically(self, max_line_spacing_ratio:float):
+    def _join_lines_vertically(self, max_line_spacing_ratio:float, starts=()):
         '''Create text blocks by merge lines with same properties (spacing, font, size) in 
         vertical direction. At this moment, the block instance is either Line or TableBlock.
         '''
@@ -572,7 +592,9 @@ class Blocks(ElementCollection):
                 ref_line = lines[-1] if lines else None
 
                 # first line or in same row with previous line: needn't to create new text block
-                if not ref_line or ref_line.in_same_row(block):
+                if block in starts:
+                    start_new_block = True
+                elif not ref_line or ref_line.in_same_row(block):
                     start_new_block = False
                 
                 # image line: create new text block
