@@ -52,7 +52,6 @@ class RawPageFitz(RawPage):
             https://pymupdf.readthedocs.io/en/latest/textpage.html
         '''
         ocr = settings['ocr']
-        if ocr==1: raise SystemExit("OCR feature is planned but not implemented yet.")
 
         # all text blocks no matter hidden or not
         sort = settings.get('sort')

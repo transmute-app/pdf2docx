@@ -1,0 +1,45 @@
+"""Shared validation for conversion, table extraction and the individual layout steps."""
+
+from math import isfinite
+
+_UNIT_INTERVAL = {
+    "line_overlap_threshold",
+    "line_break_width_ratio",
+    "line_break_free_space_ratio",
+    "page_margin_factor_top",
+    "page_margin_factor_bottom",
+}
+_POSITIVE = {"clip_image_res_ratio", "max_line_spacing_ratio"}
+_DEBUG_INTERNALS = {"debug_doc", "debug_filename"}
+
+
+def conversion_settings(defaults: dict, overrides: dict) -> dict:
+    """Return a fresh settings mapping or fail before parsing a page."""
+    unknown = overrides.keys() - defaults.keys() - _DEBUG_INTERNALS
+    if unknown:
+        raise TypeError(f"Unknown conversion settings: {', '.join(sorted(unknown))}")
+    settings = {**defaults, **overrides}
+    for name, default in defaults.items():
+        value = settings[name]
+        if isinstance(default, bool):
+            if not isinstance(value, bool):
+                raise TypeError(f"{name} must be a boolean")
+        elif name == "cpu_count":
+            if type(value) is not int or value < 0:
+                raise ValueError("cpu_count must be a non-negative integer")
+        elif name == "ocr":
+            if type(value) is not int or value not in (0, 2):
+                raise ValueError(
+                    "ocr must be 0 (visible text) or 2 (existing hidden text). "
+                    "This converter does not perform OCR."
+                )
+        elif isinstance(default, float):
+            if isinstance(value, bool) or not isinstance(value, (float, int)):
+                raise TypeError(f"{name} must be a number")
+            if not isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and non-negative")
+            if name in _UNIT_INTERVAL and value > 1:
+                raise ValueError(f"{name} must be between 0 and 1")
+            if name in _POSITIVE and not value:
+                raise ValueError(f"{name} must be positive")
+    return settings
