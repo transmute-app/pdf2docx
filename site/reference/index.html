@@ -148,6 +148,8 @@ with Converter("report.pdf") as pdf:
     pdf.convert("report.docx", on_progress=report,
                 raw_exceptions=True)</code></pre>
       <p>Use <code>raw_exceptions=True</code> to stop on the original page error. Raising from the callback also stops the job. Filesystem outputs replace the previous document only after saving succeeds. A failed write to a caller-owned stream may leave partial data.</p>
+      <h3>Application logs</h3>
+      <p>The Python API uses the <code>pdf2docx</code> logger. Configure logging in your application to see progress and warnings. The command-line tool writes its own diagnostics to standard error.</p>
     </section>
     <section id="troubleshooting">
       <h2>Troubleshooting</h2>

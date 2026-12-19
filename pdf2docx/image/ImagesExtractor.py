@@ -22,6 +22,8 @@ from ..common.Collection import Collection
 from ..common.share import BlockType
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class _Placement:
@@ -583,7 +585,7 @@ class ImagesExtractor:
             if pix.width == mask.width and pix.height == mask.height:
                 pix = fitz.Pixmap(pix, mask)  # now compose final pixmap
             else:
-                logging.warning(
+                logger.warning(
                     "Ignore image due to inconsistent size of color and mask pixmaps: %s",
                     item,
                 )

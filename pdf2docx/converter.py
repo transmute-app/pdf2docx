@@ -17,10 +17,7 @@ from .page.Pages import Pages
 from .settings import conversion_settings
 from .image.ImageSettings import ImageSettings
 
-# logging
-logging.basicConfig(
-    level=logging.INFO, 
-    format="[%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
 
 
 class Converter:
@@ -162,7 +159,7 @@ class Converter:
             end (int, optional): Last page to process. Defaults to None, the last page.
             pages (list, optional): Range of page indexes to parse. Defaults to None.
         '''
-        logging.info(self._color_output('[1/4] Opening document...'))
+        logger.info('[1/4] Opening document...')
 
         self._authenticate()
 
@@ -181,7 +178,7 @@ class Converter:
     def parse_document(self, **kwargs):
         '''Step 2 of converting process: analyze whole document, e.g. page section,
         header/footer and margin.'''
-        logging.info(self._color_output('[2/4] Analyzing document...'))
+        logger.info('[2/4] Analyzing document...')
         
         settings = conversion_settings(self.default_settings, kwargs)
         self._pages.parse(self.fitz_doc, **settings)
@@ -190,21 +187,21 @@ class Converter:
     
     def parse_pages(self, **kwargs):
         '''Step 3 of converting process: parse pages, e.g. paragraph, image and table.'''
-        logging.info(self._color_output('[3/4] Parsing pages...'))
+        logger.info('[3/4] Parsing pages...')
 
         kwargs = conversion_settings(self.default_settings, kwargs)
         pages = [page for page in self._pages if not page.skip_parsing]
         num_pages = len(pages)
         for i, page in enumerate(pages, start=1):
             pid = page.id + 1
-            logging.info('(%d/%d) Page %d', i, num_pages, pid)
+            logger.info('(%d/%d) Page %d', i, num_pages, pid)
             try:
                 page.parse(**kwargs)
             except Exception as e:
                 if kwargs['raw_exceptions']:
                     raise
                 if not kwargs['debug'] and kwargs['ignore_page_error']:
-                    logging.error('Ignore page %d due to parsing page error: %s', pid, e)
+                    logger.error('Ignore page %d due to parsing page error: %s', pid, e)
                 else:
                     raise ConversionException(f'Error when parsing page {pid}: {e}')
 
@@ -224,7 +221,7 @@ class Converter:
             filename_or_stream (str, file-like): docx file to write.
             kwargs (dict, optional): Configuration parameters.
         '''
-        logging.info(self._color_output('[4/4] Creating pages...'))
+        logger.info('[4/4] Creating pages...')
 
         kwargs = conversion_settings(self.default_settings, kwargs)
         # check parsed pages
@@ -248,14 +245,14 @@ class Converter:
         for i, page in enumerate(parsed_pages, start=1):
             if not page.finalized: continue # ignore unparsed pages
             pid = page.id + 1
-            logging.info('(%d/%d) Page %d', i, num_pages, pid)
+            logger.info('(%d/%d) Page %d', i, num_pages, pid)
             try:
                 page.make_docx(docx_file)
             except Exception as e:
                 if kwargs['raw_exceptions']:
                     raise
                 if not kwargs['debug'] and kwargs['ignore_page_error']:
-                    logging.error('Ignore page %d due to making page error: %s', pid, e)
+                    logger.error('Ignore page %d due to making page error: %s', pid, e)
                 else:
                     raise MakedocxException(f'Error when make page {pid}: {e}')
             if on_progress is not None:
@@ -372,7 +369,7 @@ class Converter:
             Multi-processing works only for continuous pages specified by ``start`` and ``end`` only.
         """
         t0 = perf_counter()
-        logging.info('Start to convert %s', self.filename_pdf)
+        logger.info('Start to convert %s', self.filename_pdf)
         settings = conversion_settings(self.default_settings, kwargs)
 
         # input check
@@ -386,7 +383,7 @@ class Converter:
         else:
             self.parse(start, end, pages, **settings).make_docx(docx_filename, on_progress=on_progress, **settings)
 
-        logging.info('Terminated in %.2fs.', perf_counter()-t0)        
+        logger.info('Terminated in %.2fs.', perf_counter()-t0)
 
 
     def convert_batched(self, output, *, batch_size: int = 10, start=0, end=None,
@@ -531,10 +528,6 @@ class Converter:
             indexes = range(pdf_len)[s]
         
         return indexes
-
-    
-    @staticmethod
-    def _color_output(msg): return f'\033[1;36m{msg}\033[0m'
 
 
 class ConversionException(Exception): 

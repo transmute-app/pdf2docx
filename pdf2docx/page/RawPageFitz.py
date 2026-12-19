@@ -14,6 +14,8 @@ from ..common.constants import FACTOR_A_HALF, xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
 from ..common.algorithm import get_area
 
+logger = logging.getLogger(__name__)
+
 
 class RawPageFitz(RawPage):
     '''A wrapper of ``fitz.Page`` to extract source contents.'''
@@ -72,7 +74,7 @@ class RawPageFitz(RawPage):
         try:
             spans = self.page_engine.get_texttrace()
         except SystemError:
-            logging.warning('Ignore hidden text checking due to UnicodeDecodeError in upstream library.')
+            logger.warning('Ignore hidden text checking due to UnicodeDecodeError in upstream library.')
             spans = []
         
         if not spans: return text_blocks

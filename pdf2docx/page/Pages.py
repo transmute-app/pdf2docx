@@ -8,6 +8,8 @@ from .RawPageFactory import RawPageFactory
 from ..common.Collection import BaseCollection
 from ..font.Fonts import Fonts
 
+logger = logging.getLogger(__name__)
+
 
 class Pages(BaseCollection):
     '''A collection of ``Page``.'''
@@ -58,8 +60,8 @@ class Pages(BaseCollection):
             pages.append(page)
 
         # show message if no words found
-        if not words_found:
-            logging.warning('Words count: 0. It might be a scanned pdf, which is not supported yet.')
+        if pages and not words_found:
+            logger.info('No text found. Image-only scans require OCR for editable text.')
 
         
         # ---------------------------------------------
