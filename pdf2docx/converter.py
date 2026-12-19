@@ -88,7 +88,12 @@ class Converter:
         self.close()
 
 
+    def clear_layout(self):
+        """Drop parsed pages and skipped indexes without closing the source PDF."""
+        self._pages.reset()
+
     def close(self):
+        """Close the PDF. Parsed pages remain available until clear_layout() or reuse."""
         if not self._fitz_doc.is_closed:
             self._fitz_doc.close()
 
@@ -143,7 +148,10 @@ class Converter:
     # -----------------------------------------------------------------------
 
     def parse(self, start:int=0, end:int=None, pages:list=None, **kwargs):
-        '''Parse pages in three steps:
+        '''Parse pages, retaining individual character boxes for inspection.
+
+        Conversion and table extraction release these boxes once a page is laid out.
+        Parse pages in three steps:
         * open PDF file with ``PyMuPDF``
         * analyze whole document, e.g. page section, header/footer and margin
         * parse specified pages, e.g. paragraph, image and table
@@ -216,6 +224,12 @@ class Converter:
 
         return self
 
+
+    def _parse_for_output(self, start, end, pages, settings):
+        """Convert one layout at a time while leaving parse() available for inspection."""
+        self.load_pages(start, end, pages)
+        logger.info("[2-3/4] Analyzing and parsing pages...")
+        self._pages.parse(self.fitz_doc, finalize=True, **settings)
 
     def _check_destination(self, destination):
         check_destinations(self._source_path, destination)
@@ -433,7 +447,7 @@ class Converter:
                 if indexes:
                     parse_in_workers(self, indexes, settings)
             else:
-                self.parse(start, end, pages, **settings)
+                self._parse_for_output(start, end, pages, settings)
             self.make_docx(docx_filename, on_progress=on_progress, **settings)
 
             logger.info('Terminated in %.2fs.', perf_counter()-t0)
@@ -496,7 +510,7 @@ class Converter:
     def _extract_tables(self, start, end, pages, kwargs, include_metadata=False):
         # parsing pages first
         settings = conversion_settings(self.default_settings, kwargs)
-        self.parse(start, end, pages, **settings)
+        self._parse_for_output(start, end, pages, settings)
 
         # get parsed tables
         tables = []

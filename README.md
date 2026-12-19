@@ -94,6 +94,11 @@ Choose a smaller batch to retain fewer page layouts at once. The destination
 is replaced only after the document saves successfully. This method requires
 a filesystem path and leaves the parsed page collection unpopulated.
 
+Regular conversion and table extraction keep the finished layout, dropping
+individual character boxes as each page finishes. Call `parse()` directly
+if you need character geometry. Use `clear_layout()` to drop the converter’s
+references to the parsed pages and skipped indexes without closing the PDF.
+
 Both conversion methods accept an `on_progress` callback, for example
 `on_progress=lambda done, total: print(f"{done}/{total}")`. It runs in the
 calling process after each page render attempt. The final callback comes

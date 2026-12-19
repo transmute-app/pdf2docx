@@ -76,6 +76,7 @@ def verify(folder, sources, code):
                 raise ValueError("The OCR example lost text or included the visible caption")
         selection = {
             "chapter.docx": range(2, 22),
+            "appendix.docx": [22],
             "catalog.docx": range(1, 23),
             "excerpt.docx": [1, 4] if "--pages" in code else [2, 3],
             "sections.docx": [1, 3, 5],

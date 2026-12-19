@@ -61,10 +61,8 @@ def _spool_images(document, directory: Path) -> None:
 
 def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, total, on_progress):
     pages = Pages([Page(id=i, skip_parsing=False) for i in indexes])
-    pages.parse(pdf, fonts=fonts, **options)
+    pages.parse(pdf, fonts=fonts, finalize=True, **options)
     for completed, page in enumerate(pages, start + 1):
-        with page_operation(page, "parsing", options):
-            page.parse(**options)
         with page_operation(page, "rendering", options):
             page.make_docx(document)
         if on_progress is not None:
