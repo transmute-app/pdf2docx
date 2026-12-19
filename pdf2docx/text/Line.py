@@ -87,7 +87,7 @@ class Line(Element):
 
     @property
     def text_direction(self):
-        '''Get text direction. Consider ``LEFT_RIGHT`` and ``LEFT_RIGHT`` only.
+        '''Get the displayed horizontal or vertical writing direction.
 
         Returns:
             TextDirection: Text direction of this line.
@@ -96,6 +96,8 @@ class Line(Element):
             return TextDirection.LEFT_RIGHT
         elif self.dir[1] == -1.0:
             return TextDirection.BOTTOM_TOP
+        elif self.dir[1] == 1.0:
+            return TextDirection.TOP_BOTTOM
         else:
             return TextDirection.IGNORE
 

@@ -30,13 +30,15 @@ class TextDirection(Enum):
     '''Text direction.
     * LEFT_RIGHT: from left to right within a line, and lines go from top to bottom
     * BOTTOM_TOP: from bottom to top within a line, and lines go from left to right
-    * MIX       : a mixture if LEFT_RIGHT and BOTTOM_TOP
-    * IGNORE    : neither LEFT_RIGHT nor BOTTOM_TOP
+    * TOP_BOTTOM: from top to bottom within a line, and lines go from right to left
+    * MIX       : a mixture of recognized directions
+    * IGNORE    : unsupported direction
     '''
     IGNORE     = -1
     LEFT_RIGHT = 0
     BOTTOM_TOP = 1
     MIX        = 2
+    TOP_BOTTOM = 3
 
 
 class TextAlignment(Enum):
@@ -71,8 +73,18 @@ class IText:
 
     @property
     def is_vertical_text(self):
-        '''Check whether text direction is from bottom to top.'''
-        return self.text_direction == TextDirection.BOTTOM_TOP
+        """Check whether the baseline runs vertically in either direction."""
+        return self.text_direction in (TextDirection.BOTTOM_TOP, TextDirection.TOP_BOTTOM)
+
+    @property
+    def inline_axis(self):
+        """Start and end rectangle indexes and sign along the reading direction."""
+        direction = self.text_direction
+        if direction == TextDirection.BOTTOM_TOP:
+            return 3, 1, -1
+        if direction == TextDirection.TOP_BOTTOM:
+            return 1, 3, 1
+        return 0, 2, 1
 
     @property
     def is_mix_text(self):

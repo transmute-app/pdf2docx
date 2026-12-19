@@ -180,9 +180,7 @@ class TextBlock(Block):
         from ``PyMuPDF``), e.g. some lines align left, and others right. In this case,
         **LEFT** alignment is set, and use ``TAB`` to position each line.
         '''
-        # NOTE: in PyMuPDF CS, horizontal text direction is same with positive x-axis,
-        # while vertical text is on the contrary, so use f = -1 here
-        idx0, idx1, f = (0, 2, 1.0) if self.is_horizontal_text else (3, 1, -1.0)
+        idx0, idx1, f = self.inline_axis
         
         # text alignment
         self.alignment = self._parse_alignment(bbox, 
