@@ -1,6 +1,7 @@
 """Prevent Word line wrapping and extra baselines between neighboring pictures."""
 
 from io import BytesIO
+from pathlib import Path
 
 from docx import Document
 from docx.oxml.ns import qn
@@ -11,9 +12,11 @@ import pytest
 from pdf2docx import Converter
 
 
-def photo_row(caption=True, count=3):
+def photo_row(caption=True, count=3, background=False):
     with fitz.open() as pdf:
         page = pdf.new_page(width=360, height=250)
+        if background:
+            page.draw_rect(page.rect, fill=(1, 1, 1), color=None)
         for i in range(count):
             pic = fitz.Pixmap(fitz.csRGB, (0, 0, 100, 80), False)
             pic.clear_with(30 + i * 75)
@@ -48,8 +51,9 @@ def test_pictures_share_one_row_without_wrap(batched, tmp_path):
     assert len(list(doc.part.package.image_parts)) == 3
 
 
-def test_tiled_slide_uses_page_coordinates_after_restore():
-    data = photo_row(caption=False)
+@pytest.mark.parametrize("background", [False, True])
+def test_tiled_slide_uses_page_coordinates_after_restore(background):
+    data = photo_row(caption=False, background=background)
     with Converter(stream=data) as converter:
         converter.parse()
         layout = converter.store()
@@ -61,6 +65,18 @@ def test_tiled_slide_uses_page_coordinates_after_restore():
     [row] = doc.paragraphs
     assert positions(row) == [(20, 40), (130, 40), (240, 40)]
     assert row.paragraph_format.line_spacing < Pt(2)
+
+
+@pytest.mark.parametrize("page, count", [(1, 1), (7, 3)])
+def test_solid_slide_background_does_not_create_tables(page, count):
+    out = BytesIO()
+    source = Path(__file__).parent / "samples" / "demo-issue-346.pdf"
+    with Converter(source) as converter:
+        converter.convert(out, pages=[page])
+    doc = Document(out)
+    assert not doc.tables
+    assert not doc.inline_shapes
+    assert len(doc.element.body.xpath(".//wp:anchor")) == count
 
 
 def test_standalone_picture_keeps_its_inline_layout():

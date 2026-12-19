@@ -324,7 +324,9 @@ render_settings = {
 page_floors = {
     "demo.pdf": 0.37,
     "demo-issue-340.pdf": 0.36,
-    "demo-issue-346.pdf": 0.48,
+    # Image-only slides render with page-relative anchors. LibreOffice
+    # on macOS and Ubuntu reached 0.95 mean, 0.81 on the lowest page.
+    "demo-issue-346.pdf": 0.48 if platform.system() == "Windows" else 0.75,
     "demo-table-empty-cell.pdf": 0.53,
     "demo-whisper_2_3.pdf": 0.37,
 }
@@ -372,7 +374,7 @@ def test_one(path, tmp_path):
     docx_to_sidx_required = {
         'demo.pdf': 0.48,
         'demo-issue-340.pdf': 0.50,
-        'demo-issue-346.pdf': 0.66,
+        'demo-issue-346.pdf': (0.66, 0.90),
         'demo-table-empty-cell.pdf': 0.69,
         'demo-whisper_2_3.pdf': 0.55,
         'demo-image-colorspace.pdf': 0.80,
