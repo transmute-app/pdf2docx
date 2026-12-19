@@ -20,9 +20,10 @@ dependency checks and a command-line conversion. A second Python 3.10 job
 pins each runtime dependency to its declared minimum. Keep one simple
 ``package>=version`` requirement per line in `requirements.txt`.
 
-Run `make visual` from a full clone with LibreOffice installed on Linux or macOS. The weekly workflow and
-pull requests affecting layout render single-page examples back to PDF and compares them with
-the originals. Inspect the rendered files and difference images when a
+Run `make visual` from a full clone with LibreOffice installed on Linux or macOS.
+The visual workflow runs weekly and on pull requests affecting layout. It
+renders single-page examples back to PDF and compares them with the originals.
+Inspect the rendered files and difference images when a
 comparison fails. Rotation, lists, table shading and text have known upstream misses.
 If a known example misses its target, the suite renders it again with the
 original 0.5.13 code on the same machine. A drop below upstream fails the test. Record the renderer, fonts and reason for changes to these scores.
