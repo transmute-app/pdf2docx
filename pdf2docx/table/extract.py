@@ -5,6 +5,14 @@ from statistics import median
 from typing import Literal, TypedDict
 
 
+class NestedTable(TypedDict):
+    """A child table and the zero-based cell containing it."""
+
+    row_index: int
+    column_index: int
+    table: "ExtractedTable"
+
+
 class ExtractedTable(TypedDict):
     """A detected table in displayed PDF page coordinates, measured in points."""
 
@@ -13,6 +21,7 @@ class ExtractedTable(TypedDict):
     kind: Literal["lattice", "stream"]
     title: str | None
     rows: list[list[str | None]]
+    nested_tables: list[NestedTable]
 
 
 _UNIT = re.compile(r"^(?:units?|单位|單位)\s*[:：]", re.IGNORECASE)
@@ -85,10 +94,21 @@ def _title(table, candidates):
 
 def describe_table(page_index, blocks, index, previous) -> ExtractedTable:
     table = blocks[index]
+    nested: list[NestedTable] = []
+    for row_index, row in enumerate(table):
+        for column_index, cell in enumerate(row):
+            for child_index, child in enumerate(cell.blocks):
+                if child.is_table_block:
+                    nested.append({
+                        "row_index": row_index,
+                        "column_index": column_index,
+                        "table": describe_table(page_index, cell.blocks, child_index, []),
+                    })
     return {
         "page_index": page_index,
         "bbox": list(table.bbox),
         "kind": "lattice" if table.is_lattice_table_block else "stream",
         "title": _title(table, _preceding(blocks, index, previous)),
         "rows": table.text,
+        "nested_tables": nested,
     }

@@ -3,6 +3,7 @@
 import ast
 import csv
 from hashlib import sha256
+import json
 from pathlib import Path
 import re
 import shutil
@@ -16,14 +17,21 @@ import pymupdf
 
 from pdf2docx import Converter
 
+ROWS = [
+    ("Month", "Output", "Peak week"),
+    ("April", "176 kWh", "55 kWh"),
+    ("May", "253 kWh", "72 kWh"),
+    ("June", "371 kWh", "106 kWh"),
+]
 
-def sample(path):
+
+def sample(path, *, nested=False):
     ink = (0.08, 0.14, 0.24)
     coral = (0.92, 0.22, 0.18)
     gray = (0.30, 0.37, 0.48)
     rule = (0.81, 0.84, 0.89)
     with pymupdf.open() as pdf:
-        page = pdf.new_page(width=420, height=480)
+        page = pdf.new_page(width=420, height=360 if nested else 480)
 
         def text(x, y, value, size=12, color=ink, bold=False):
             page.insert_text(
@@ -36,6 +44,26 @@ def sample(path):
 
         text(36, 44, "SOLAR   /   FIELD REPORT", 10, coral, True)
         text(335, 44, "Q2 2026", 10, gray, True)
+        if nested:
+            text(35, 94, "Output by array", 33, ink, True)
+            text(36, 122, "Monthly totals for the second quarter.", 14, gray)
+            for y in (146, 180, 324):
+                page.draw_line((36, y), (384, y), color=rule)
+            for x in (36, 150, 384):
+                page.draw_line((x, 146), (x, 324), color=rule)
+            text(48, 167, "Array", bold=True)
+            text(162, 167, "Monthly readings", bold=True)
+            text(48, 212, "Rooftop")
+            for y in (194, 223, 252, 281, 310):
+                page.draw_line((164, y), (370, y), color=rule)
+            for x in (164, 255, 370):
+                page.draw_line((x, 194), (x, 310), color=rule)
+            for index, (month, value, _) in enumerate(ROWS):
+                text(176, 212 + index * 29, month, bold=index == 0)
+                text(267, 212 + index * 29, value, bold=index == 0)
+            pdf.save(path, deflate=True)
+            return
+
         text(35, 94, "Energy production", 33, ink, True)
         text(36, 122, "Weekly readings from the rooftop array, in kWh.", 14, gray)
 
@@ -53,21 +81,31 @@ def sample(path):
             image = plot.get_pixmap(matrix=pymupdf.Matrix(3, 3))
             page.insert_image((36, 145, 384, 260), stream=image.tobytes())
 
-        rows = [
-            ("Month", "Output", "Peak week"),
-            ("April", "176 kWh", "55 kWh"),
-            ("May", "253 kWh", "72 kWh"),
-            ("June", "371 kWh", "106 kWh"),
-        ]
         for i in range(5):
             y = 286 + 33 * i
             page.draw_line((36, y), (384, y), color=rule)
         for x in (36, 152, 268, 384):
             page.draw_line((x, 286), (x, 418), color=rule)
-        for row, values in enumerate(rows):
+        for row, values in enumerate(ROWS):
             for col, value in enumerate(values):
                 text(48 + 116 * col, 307 + 33 * row, value, 12, ink, row == 0)
         pdf.save(path, deflate=True)
+
+
+def nested_sample(output):
+    source = output / "arrays.pdf"
+    sample(source, nested=True)
+    with Converter(source) as pdf:
+        records = pdf.extract_tables(include_metadata=True)
+    nested, = records[0]["nested_tables"]
+    if (
+        (nested["row_index"], nested["column_index"]) != (1, 1)
+        or nested["table"]["rows"] != [list(row[:2]) for row in ROWS]
+    ):
+        raise ValueError("Missing nested readings in sample output")
+    (output / "arrays.json").write_text(
+        json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def preview(source, image):
@@ -155,6 +193,7 @@ def build():
             timeout=90,
         )
         preview(root / "report.pdf", output / "converted.png")
+    nested_sample(output)
     prepare_pages(output)
 
 
