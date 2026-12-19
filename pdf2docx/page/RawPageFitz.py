@@ -8,6 +8,7 @@ import pymupdf as fitz
 import logging
 from .RawPage import RawPage
 from ..image.ImagesExtractor import ImagesExtractor
+from ..image.ImageSettings import ImageSettings
 from ..shape.Paths import Paths
 from ..common.constants import FACTOR_A_HALF, xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
@@ -118,7 +119,8 @@ class RawPageFitz(RawPage):
         # ignore image if ocr-ed pdf: get ocr-ed text only
         if settings['ocr']==2: return []
         
-        return ImagesExtractor(self.page_engine).extract_images(settings['clip_image_res_ratio'])
+        extractor = ImagesExtractor(self.page_engine, ImageSettings.from_settings(settings))
+        return extractor.extract_images(settings['clip_image_res_ratio'])
 
 
     def _order_pictures(self, bitmaps, vectors):
@@ -161,7 +163,7 @@ class RawPageFitz(RawPage):
             settings['min_svg_gap_dy'], 
             settings['min_svg_w'], 
             settings['min_svg_h'], 
-            settings['clip_image_res_ratio'])
+            settings['clip_image_res_ratio'], ImageSettings.from_settings(settings))
     
 
     @debug_plot('Source Paths')
