@@ -20,6 +20,7 @@ but more generic properties are required further:
 '''
 
 import os
+import re
 from io import BytesIO
 from collections import namedtuple
 from fontTools.ttLib import TTFont
@@ -74,13 +75,19 @@ class Fonts(BaseCollection):
 
             basename = decode(basename)
             name = cls._normalized_font_name(basename)
+            descriptor = cls._to_descriptor(name)
 
             line_height = None
             # Base fonts and bare CFF streams have no OpenType tables.
-            if buffer and ext not in ("n/a", "cff"):
+            if buffer and ext in ("pfa", "pfb"):
+                # Keep the PostScript descriptor for matching PDF spans.
+                # Expose the actual family for Word's font substitution.
+                name = cls._type1_family(buffer) or name
+            elif buffer and ext not in ("n/a", "cff"):
                 try:
                     with TTFont(BytesIO(buffer)) as tt:
                         name = cls.get_font_family_name(tt) or name
+                        descriptor = cls._to_descriptor(name)
                         line_height = cls.get_line_height_factor(tt)
                 except MemoryError:
                     raise
@@ -90,11 +97,32 @@ class Fonts(BaseCollection):
                     line_height = None
 
             fonts.append(Font(
-                descriptor=cls._to_descriptor(name),
+                descriptor=descriptor,
                 name=name,
                 line_height=line_height))
 
         return cls(fonts)
+
+
+    @staticmethod
+    def _type1_family(data):
+        """Read a plain FamilyName declaration without executing PostScript."""
+        header = data[:16384].partition(b"eexec")[0]
+        # Custom glyph encodings can share one family across distinct
+        # math symbol and text faces. Retain those specialized face names.
+        if re.search(rb"/Encoding\s+\d+\s+array\b", header):
+            return ""
+        match = re.search(
+            rb"(?m)^[ \t]*/FamilyName[ \t]*\(([^()\\\r\n]{1,127})\)[ \t]+(?:readonly[ \t]+)?def\b",
+            header.replace(b"\r", b"\n"),
+        )
+        if match:
+            value = match[1].strip()
+            if value.isascii():
+                name = value.decode("ascii")
+                if name.isprintable():
+                    return name
+        return ""
 
 
     @staticmethod
