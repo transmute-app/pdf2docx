@@ -38,7 +38,7 @@ def test_location_and_title_leave_the_rows_unchanged(tmp_path):
         record, = pdf.extract_tables(pages=[-1], include_metadata=True)
         assert record == {
             "title": "Budget report", "page_index": 1, "kind": "lattice",
-            "bbox": [40.0, 120.0, 340.0, 220.0], "rows": original,
+            "bbox": [40.0, 120.0, 340.0, 220.0], "rows": original, "nested_tables": [],
         }
         assert json.loads(json.dumps(record)) == record
         assert pdf.extract_tables(pages=[0], include_metadata=True) == []

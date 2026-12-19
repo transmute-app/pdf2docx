@@ -22,9 +22,9 @@ class Cell(Layout):
 
     def _block_text(self, block):
         '''Get text from a block, always returning a str (for join).'''
-        if not hasattr(block, 'text'):
-            return '<NEST TABLE>'
-        t = block.text
+        # Reading a table's text walks its descendants. Avoid evaluating
+        # the property twice at each nesting level through hasattr().
+        t = getattr(block, "text", "<NEST TABLE>")
         if t is None:
             return ''
         if isinstance(t, list):
@@ -35,13 +35,7 @@ class Cell(Layout):
     def text(self):
         '''Text contained in this cell.'''
         if not self: return None
-        # NOTE: sub-table may exists in
-        # fixme: prev code did `if block.is_text_block`, but sometimes
-        # there is no `is_text_block` member; would be good to ensure
-        # this member is always present and avoid use of `hasattr()`.
-        return '\n'.join([self._block_text(block) for block in self.blocks])
-        # return '\n'.join([block.text if hasattr(block, 'text') else '<NEST TABLE>'
-        #                         for block in self.blocks])
+        return "\n".join(self._block_text(block) for block in self.blocks)
 
 
     @property

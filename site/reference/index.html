@@ -107,6 +107,20 @@ with Converter("report.pdf") as pdf:
         print(table["bbox"])</code></pre>
       <div class="snippet"><code>pdf2docx table report.pdf --include_metadata=True</code></div>
       <p>The title is an estimate from a nearby heading above the table. It can be <code>None</code>. The <code>kind</code> is <code>lattice</code> for a ruled table or <code>stream</code> for a table inferred from spacing. CSV output only contains cells.</p>
+      <h3>Read a nested table</h3>
+      <p>In the <a href="../arrays.pdf" download>array report</a>, the second row contains a table of monthly readings. Each entry in <code>nested_tables</code> gives the cell’s zero-based row and column and a child table with the same fields as its parent. Compare your results with the <a href="../arrays.json" download>extracted JSON</a>.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("arrays.pdf") as pdf:
+    tables = pdf.extract_tables(
+        include_metadata=True
+    )
+
+items = tables[0]["nested_tables"]
+for item in items:
+    print(item["row_index"])
+    print(item["column_index"])
+    print(item["table"]["rows"])</code></pre>
       <h3>Export a CSV file</h3>
       <p>Save all tables to one UTF-8 file. Compare the <a href="../report.pdf" download>sample PDF</a> with its <a href="../report.csv" download>exported CSV</a>.</p>
       <div class="snippet"><code>pdf2docx table report.pdf --csv=report.csv</code></div>
