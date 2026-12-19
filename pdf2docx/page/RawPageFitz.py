@@ -45,6 +45,41 @@ class RawPageFitz(RawPage):
         return raw_dict
     
 
+    @staticmethod
+    def _repair_type3_bounds(line):
+        """Repair implausibly tall Type 3 text before page rotation and grouping."""
+        if line.get("dir") != (1, 0):
+            return
+        changed = False
+        for span in line["spans"]:
+            if not span["font"].startswith("Type3 "):
+                continue
+            x0, y0, x1, y1 = span["bbox"]
+            size = span["size"]
+            if size <= 0 or y1 - y0 <= 3 * size or not span.get("chars"):
+                continue
+            # Some PDF producers report the font's entire coordinate space
+            # below the baseline. Match PyMuPDF's text trace height while
+            # preserving the exact horizontal advances for table assignment.
+            ascent, descent = span["ascender"], span["descender"]
+            if not ascent > 0 >= descent:
+                continue
+            above = size * ascent / (ascent - descent)
+            top, bottom = float("inf"), float("-inf")
+            for char in span["chars"]:
+                left, _, right, _ = char["bbox"]
+                y = char["origin"][1] - above
+                char["bbox"] = (left, y, right, y + size)
+                top, bottom = min(top, y), max(bottom, y + size)
+            span["bbox"] = (x0, top, x1, bottom)
+            changed = True
+        if changed:
+            bounds = fitz.Rect()
+            for span in line["spans"]:
+                bounds |= fitz.Rect(span["bbox"])
+            line["bbox"] = tuple(bounds)
+
+
     def _preprocess_text(self, **settings):
         '''Extract page text and identify hidden text. 
         
@@ -67,6 +102,9 @@ class RawPageFitz(RawPage):
                 sort=sort,
                 )
         text_blocks = raw.get('blocks', [])
+        for block in text_blocks:
+            for line in block.get("lines", []):
+                self._repair_type3_bounds(line)
 
         # potential UnicodeDecodeError issue when trying to filter hidden text:
         # https://github.com/dothinking/pdf2docx/issues/144
