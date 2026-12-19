@@ -27,6 +27,20 @@ comparison fails. Rotation, lists, table shading and text have known upstream mi
 If a known example misses its target, the suite renders it again with the
 original 0.5.13 code on the same machine. A drop below upstream fails the test. Record the renderer, fonts and reason for changes to these scores.
 
+## Website
+
+The [guide](https://pdf2docx.transmute.sh/) lives in `site/`. With the project
+dependencies and LibreOffice installed, run the following from the repository root.
+
+```sh
+python -m tools.build_site
+python -m http.server --directory build/site
+```
+
+The builder converts a generated report and renders both files for the preview.
+GitHub Pages deploys on site changes merged into main. Run the Documentation
+workflow on main to refresh the example after converter changes.
+
 ## Releases
 
 1. Open **Actions → Version bump and release** on `main`. Choose a patch,
