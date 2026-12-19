@@ -1,5 +1,6 @@
 """Shared validation for conversion, table extraction and the individual layout steps."""
 
+from collections.abc import Mapping
 from math import isfinite
 
 from .image.ImageSettings import ImageSettings
@@ -15,6 +16,24 @@ _POSITIVE = {"clip_image_res_ratio", "max_line_spacing_ratio"}
 _DEBUG_INTERNALS = {"debug_doc", "debug_filename"}
 
 
+def _font_substitutions(value):
+    """Normalize the lookup once and give workers a plain, independent dict."""
+    if not isinstance(value, Mapping):
+        raise TypeError("font_substitutions must map PDF fonts to Word font names")
+    result = {}
+    for original, target in value.items():
+        for name in (original, target):
+            if not isinstance(name, str):
+                raise TypeError("font_substitutions must contain only string names")
+            if not name.strip() or not name.isprintable():
+                raise ValueError("font_substitutions requires nonempty, printable names")
+        key = original.strip().casefold()
+        if key in result:
+            raise ValueError(f"Duplicate font_substitutions entry for {original!r}")
+        result[key] = target.strip()
+    return result
+
+
 def conversion_settings(defaults: dict, overrides: dict) -> dict:
     """Return a fresh settings mapping or fail before parsing a page."""
     unknown = overrides.keys() - defaults.keys() - _DEBUG_INTERNALS
@@ -26,6 +45,8 @@ def conversion_settings(defaults: dict, overrides: dict) -> dict:
         if isinstance(default, bool):
             if not isinstance(value, bool):
                 raise TypeError(f"{name} must be a boolean")
+        elif name == "font_substitutions":
+            settings[name] = _font_substitutions(value)
         elif name == "cpu_count":
             if type(value) is not int or value < 0:
                 raise ValueError("cpu_count must be a non-negative integer")
