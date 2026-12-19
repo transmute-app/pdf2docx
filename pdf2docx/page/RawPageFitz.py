@@ -6,6 +6,7 @@ A wrapper of PyMuPDF Page as page engine.
 
 import pymupdf as fitz
 from .RawPage import RawPage
+from .contents import bounds, contents_leaders
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
@@ -33,6 +34,8 @@ class RawPageFitz(RawPage):
         image_blocks = self._preprocess_images(**settings)
         drawings = self.page_engine.get_cdrawings()
         hyperlinks = self._preprocess_hyperlinks(drawings)
+        if hyperlinks and not self.page_engine.rotation:
+            text_blocks, drawings = contents_leaders(text_blocks, drawings, hyperlinks)
         drawings, text_blocks, charts = extract_charts(
             self.page_engine, drawings, text_blocks, image_blocks, hyperlinks, settings
         )
@@ -107,23 +110,14 @@ class RawPageFitz(RawPage):
                     continue
                 if len(spans) != len(line["spans"]):
                     line["spans"] = spans
-                    line["bbox"] = self._bounds(spans)
+                    line["bbox"] = bounds(spans)
                 self._repair_type3_bounds(line)
                 lines.append(line)
             if lines:
                 block["lines"] = lines
-                block["bbox"] = self._bounds(lines)
+                block["bbox"] = bounds(lines)
                 blocks.append(block)
         return blocks
-
-    @staticmethod
-    def _bounds(items):
-        """Keep filtered-out spans out of line and block geometry."""
-        if len(items) == 1:
-            return items[0]["bbox"]
-        boxes = [item["bbox"] for item in items]
-        return (min(box[0] for box in boxes), min(box[1] for box in boxes),
-                max(box[2] for box in boxes), max(box[3] for box in boxes))
 
     def _preprocess_images(self, **settings):
         '''Extract image blocks. Image block extracted by ``page.get_text('rawdict')`` doesn't 

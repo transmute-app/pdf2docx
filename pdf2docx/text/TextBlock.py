@@ -27,7 +27,7 @@ Data structure based on this `link <https://pymupdf.readthedocs.io/en/latest/tex
 
 from docx.shared import (Pt,Inches)
 from docx.table import _Cell
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from .Lines import Lines
 from .TextSpan import TextSpan
 from ..image.ImageSpan import ImageSpan
@@ -189,6 +189,12 @@ class TextBlock(Block):
         '''
         idx0, idx1, f = self.inline_axis
         
+        if self.lines and self.lines[0].tab_leader:
+            self.left_space = max(0, self.bbox.x0 - bbox.x0)
+            self.right_space = self.first_line_space = 0
+            self.alignment = TextAlignment.LEFT
+            return
+
         if self.drop_cap:
             # Word reserves the initial's width on the affected rows.
             # Tabs or hard line breaks here would indent the text twice.
@@ -362,6 +368,9 @@ class TextBlock(Block):
         # avoid unexpected line break
         if self.alignment==TextAlignment.LEFT:
             pf.alignment = WD_ALIGN_PARAGRAPH.LEFT            
+            if self.lines and self.lines[0].tab_leader:
+                pf.tab_stops.add_tab_stop(Pt(self.left_space + self.bbox.width),
+                                          WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
             # set tab stops to ensure line position
             for pos in self.tab_stops:
                 pf.tab_stops.add_tab_stop(Pt(self.left_space + pos))

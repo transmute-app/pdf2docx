@@ -592,7 +592,7 @@ class Blocks(ElementCollection):
                 ref_line = lines[-1] if lines else None
 
                 # first line or in same row with previous line: needn't to create new text block
-                if block in starts:
+                if block in starts or block.tab_leader or (ref_line and ref_line.tab_leader):
                     start_new_block = True
                 elif not ref_line or ref_line.in_same_row(block):
                     start_new_block = False
