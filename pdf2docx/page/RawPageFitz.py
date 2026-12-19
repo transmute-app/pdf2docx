@@ -9,9 +9,9 @@ import logging
 from .RawPage import RawPage
 from ..image.ImagesExtractor import ImagesExtractor
 from ..shape.Paths import Paths
-from ..common.constants import FACTOR_A_HALF
+from ..common.constants import FACTOR_A_HALF, xml_text
 from ..common.Element import Element
-from ..common.share import (RectType, debug_plot)
+from ..common.share import (RectType, debug_plot, rgb_value)
 from ..common.algorithm import get_area
 
 
@@ -30,18 +30,16 @@ class RawPageFitz(RawPage):
 
         # pre-processing layout elements. e.g. text, images and shapes
         text_blocks = self._preprocess_text(**settings)
-        raw_dict['blocks'] = text_blocks
-
         image_blocks = self._preprocess_images(**settings)
-        raw_dict['blocks'].extend(image_blocks)
-        
-        shapes, images =  self._preprocess_shapes(**settings)
-        raw_dict['shapes'] = shapes
-        raw_dict['blocks'].extend(images)
+        drawings = self.page_engine.get_cdrawings()
+        shapes, images = self._preprocess_shapes(drawings, **settings)
+        hyperlinks = self._preprocess_hyperlinks(drawings)
+        pictures = image_blocks + images
+        if hyperlinks and pictures and not self.page_engine.rotation:
+            pictures = self._remove_link_strips(pictures, hyperlinks, text_blocks)
+        raw_dict['blocks'] = text_blocks + pictures
+        raw_dict['shapes'] = shapes + hyperlinks
 
-        hyperlinks = self._preprocess_hyperlinks()
-        raw_dict['shapes'].extend(hyperlinks)        
-       
         # Element is a base class processing coordinates, so set rotation matrix globally
         Element.set_rotation_matrix(self.page_engine.rotation_matrix)
 
@@ -128,9 +126,9 @@ class RawPageFitz(RawPage):
         return ImagesExtractor(self.page_engine).extract_images(settings['clip_image_res_ratio'])
 
 
-    def _preprocess_shapes(self, **settings):
+    def _preprocess_shapes(self, drawings, **settings):
         '''Identify iso-oriented paths and convert vector graphic paths to pixmap.'''
-        paths = self._init_paths(**settings)
+        paths = self._init_paths(drawings, **settings)
         return paths.to_shapes_and_images(
             settings['min_svg_gap_dx'], 
             settings['min_svg_gap_dy'], 
@@ -140,25 +138,68 @@ class RawPageFitz(RawPage):
     
 
     @debug_plot('Source Paths')
-    def _init_paths(self, **settings):
+    def _init_paths(self, drawings, **settings):
         '''Initialize Paths based on drawings extracted with PyMuPDF.'''
-        raw_paths = self.page_engine.get_cdrawings()
-        return Paths(parent=self).restore(raw_paths)
+        return Paths(parent=self).restore(drawings)
     
 
-    def _preprocess_hyperlinks(self):
-        """Get source hyperlink dicts.
-
-        Returns:
-            list: A list of source hyperlink dict.
-        """
+    def _preprocess_hyperlinks(self, drawings):
+        """Use the color of a matching underline when the PDF reports black text."""
         hyperlinks = []
         for link in self.page_engine.get_links():
-            if link['kind']!=2: continue # consider internet address only
+            if link["kind"] != fitz.LINK_URI or not link.get("uri"):
+                continue
+            uri = link["uri"]
+            if xml_text(uri) != uri:
+                # Never rewrite a malformed destination. Keep its visible text.
+                continue
+            rect = link["from"]
+            color = 0
+            for drawing in drawings:
+                fill = drawing.get("fill")
+                if not fill:
+                    continue
+                strip = fitz.Rect(drawing["rect"])
+                if self._underline_overlap(strip, rect) >= rect.width * 0.7:
+                    value = rgb_value(fill)
+                    if value not in (0, 0xFFFFFF):
+                        color = value
+                        break
             hyperlinks.append({
-                'type': RectType.HYPERLINK.value,
-                'bbox': tuple(link['from']),
-                'uri' : link['uri']
+                "type": RectType.HYPERLINK.value,
+                "bbox": tuple(rect),
+                "uri": uri,
+                "color": color,
             })
-
         return hyperlinks
+
+    @staticmethod
+    def _underline_overlap(strip, rect):
+        """Horizontal overlap in points for a narrow strip near the baseline."""
+        if (strip.is_empty or rect.is_empty or strip.height > 3.5 or
+                strip.width < max(8, 4 * strip.height) or
+                abs(strip.y0 - rect.y1) > max(1.5, 0.4 * rect.height)):
+            return 0
+        return max(0, min(strip.x1, rect.x1) - max(strip.x0, rect.x0))
+
+    @classmethod
+    def _remove_link_strips(cls, pictures, hyperlinks, blocks):
+        """Avoid drawing the same underline as both a Word style and an image."""
+        lines = [fitz.Rect(line["bbox"]) for block in blocks for line in block.get("lines", [])]
+        links = [fitz.Rect(link["bbox"]) for link in hyperlinks]
+        links = [rect for rect in links if any(rect.intersects(line) for line in lines)]
+        links.sort(key=lambda rect: rect.x0)
+        result = []
+        for picture in pictures:
+            strip = fitz.Rect(picture["bbox"])
+            # One decorative path can run underneath several adjacent links.
+            covered = 0
+            left = strip.x0
+            for rect in links:
+                if cls._underline_overlap(strip, rect):
+                    right = min(rect.x1, strip.x1)
+                    covered += max(0, right - max(left, rect.x0))
+                    left = max(left, right)
+            if not covered or covered < strip.width * 0.7:
+                result.append(picture)
+        return result
