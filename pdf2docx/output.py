@@ -1,0 +1,65 @@
+"""Protect input files and stage completed conversion outputs beside their targets."""
+
+from contextlib import contextmanager, ExitStack
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .errors import checkpoint
+
+
+def _identity(value):
+    """Compare both path aliases and open descriptors, including hard links."""
+    path = None
+    if isinstance(value, (str, bytes, os.PathLike)):
+        path = Path(os.fsdecode(value)).resolve()
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            return path, None
+    else:
+        # A file-like output may be the input opened again for writing.
+        # Avoid forcing in-memory spooled streams to roll over to disk.
+        if getattr(value, "name", None) is None:
+            return None, None
+        try:
+            info = os.fstat(value.fileno())
+        except (AttributeError, OSError, TypeError, ValueError):
+            return None, None
+    return path, info
+
+
+def check_destinations(source, *destinations):
+    """Reject a collision before starting any writes."""
+    seen = [_identity(source)]
+    for destination in destinations:
+        path, info = _identity(destination)
+        for index, (previous, status) in enumerate(seen):
+            if ((path is not None and path == previous) or
+                    (info is not None and status is not None and os.path.samestat(info, status))):
+                if not index:
+                    raise ValueError("The output must differ from the source PDF")
+                raise ValueError("Each output must use a different file")
+        seen.append((path, info))
+
+
+@contextmanager
+def staged_files(*destinations: Path):
+    """Finish writing all files before replacing each destination atomically."""
+    destinations = [path.absolute() for path in destinations]
+    with ExitStack() as stack:
+        paths = []
+        for output in destinations:
+            if output.is_dir():
+                raise IsADirectoryError(str(output))
+            scratch = stack.enter_context(TemporaryDirectory(dir=output.parent))
+            paths.append(Path(scratch) / output.name)
+        yield paths
+        for staged, output in zip(paths, destinations):
+            if not staged.is_file():
+                raise FileNotFoundError(f"Missing staged output for {output}")
+            if output.is_file():
+                staged.chmod(output.stat().st_mode & 0o777)
+        checkpoint()
+        for staged, output in zip(paths, destinations):
+            staged.replace(output)
