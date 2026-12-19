@@ -93,6 +93,8 @@ with Converter("report.pdf") as pdf:
       </dl>
       <div class="snippet"><code>pdf2docx convert catalog.pdf excerpt.docx --pages=0,3</code></div>
       <p>Selected pages appear once each in document order. Use integers for page numbers. With <code>--zero_based_index=False</code> on the CLI, the first page is 1 and zero is invalid. Negative offsets still count from the end and <code>end</code> stays exclusive.</p>
+      <h3>Links between pages</h3>
+      <p>Text links with a known destination page jump to the start of that page’s content in Word. This includes links in tables and links across batches. A link to an omitted page keeps its text without a broken jump. Exact positions within a page and PDF zoom levels are not carried over.</p>
       <p>Word can reflow content across page boundaries, especially when a font is unavailable.</p>
     </section>
     <section id="tables">

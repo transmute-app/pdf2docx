@@ -43,7 +43,7 @@ from docx.shared import Pt
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
-from ..common.docx import reset_paragraph_format, set_columns
+from ..common.docx import record_page_start, reset_paragraph_format, set_columns
 from ..common.constants import MIN_LINE_SPACING
 from .BasePage import BasePage
 from ..layout.Sections import Sections
@@ -205,6 +205,7 @@ class Page(BasePage):
         section.bottom_margin = Pt(bottom)
 
         # create flow layout: sections
+        record_page_start(doc, self.id)
         self.sections.make_docx(doc)
         # Keep a leading blank page when the next page starts a new section.
         if not self.sections and not doc.paragraphs:

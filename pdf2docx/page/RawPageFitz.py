@@ -196,11 +196,18 @@ class RawPageFitz(RawPage):
         """Use the color of a matching underline when the PDF reports black text."""
         hyperlinks = []
         for link in self.page_engine.get_links():
-            if link["kind"] != fitz.LINK_URI or not link.get("uri"):
-                continue
-            uri = link["uri"]
-            if xml_text(uri) != uri:
-                # Never rewrite a malformed destination. Keep its visible text.
+            if link["kind"] in (fitz.LINK_GOTO, fitz.LINK_NAMED):
+                target = link.get("page")
+                if type(target) is not int or target < 0:
+                    continue
+                destination = {"target_page": target}
+            elif link["kind"] == fitz.LINK_URI:
+                uri = link.get("uri")
+                if not uri or xml_text(uri) != uri:
+                    # Never rewrite a malformed destination. Keep its visible text.
+                    continue
+                destination = {"uri": uri}
+            else:
                 continue
             rect = link["from"]
             color = 0
@@ -217,7 +224,7 @@ class RawPageFitz(RawPage):
             hyperlinks.append({
                 "type": RectType.HYPERLINK.value,
                 "bbox": tuple(rect),
-                "uri": uri,
+                **destination,
                 "color": color,
             })
         return hyperlinks

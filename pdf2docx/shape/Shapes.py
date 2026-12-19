@@ -19,7 +19,7 @@ class Shapes(ElementCollection):
         for raw in raws:
             if 'start' in raw:
                 shape = Stroke(raw)
-            elif 'uri' in raw:
+            elif 'uri' in raw or 'target_page' in raw:
                 shape = Hyperlink(raw)
             else:
                 shape = Fill(raw)

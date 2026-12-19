@@ -262,6 +262,55 @@ def set_char_underline(p_run, srgb:int):
     p_run._r.get_or_add_rPr().insert(0, parse_xml(xml))
 
 
+def record_page_start(document, page_id):
+    """Remember the boundary after the section break, before adding any content."""
+    part = document.part
+    if not hasattr(part, "_pdf2docx_page_starts"):
+        part._pdf2docx_page_starts = {}
+    part._pdf2docx_page_starts[page_id] = document.element.body.sectPr.getprevious()
+
+
+def add_page_link(paragraph, page, text):
+    """Keep the text as an ordinary run until the destination has been rendered."""
+    run = paragraph.add_run(text)
+    if type(page) is int and page >= 0:
+        part = paragraph.part
+        if not hasattr(part, "_pdf2docx_page_links"):
+            part._pdf2docx_page_links = {}
+        part._pdf2docx_page_links.setdefault(page, []).append(run._r)
+    return run
+
+
+def resolve_page_links(document):
+    """Create one bookmark per referenced page that survived selection and recovery."""
+    starts = getattr(document.part, "_pdf2docx_page_starts", {})
+    links = getattr(document.part, "_pdf2docx_page_links", {})
+    for page, runs in links.items():
+        if page not in starts:
+            continue
+        previous = starts[page]
+        first = previous.getnext() if previous is not None else document.element.body[0]
+        paragraph = next(first.iter(qn("w:p")), None)
+        if paragraph is None:
+            # A blank final page has no paragraph after its section break.
+            paragraph = document.add_paragraph()._p
+        name = f"PdfPage{page + 1}"
+        start = OxmlElement("w:bookmarkStart")
+        start.set(qn("w:name"), name)
+        start.set(qn("w:id"), str(page))
+        end = OxmlElement("w:bookmarkEnd")
+        end.set(qn("w:id"), str(page))
+        offset = 1 if paragraph.pPr is not None else 0
+        paragraph.insert(offset, start)
+        paragraph.insert(offset + 1, end)
+        for run in runs:
+            link = OxmlElement("w:hyperlink")
+            link.set(qn("w:anchor"), name)
+            link.set(qn("w:history"), "1")
+            run.getparent().replace(run, link)
+            link.append(run)
+
+
 def add_hyperlink(paragraph, url, text):
     """Create a paragraph-level hyperlink and return its run for formatting."""
     relationship = paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)

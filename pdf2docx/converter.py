@@ -11,7 +11,7 @@ from typing import AnyStr, IO, Union
 import pymupdf as fitz
 from docx import Document
 
-from .common.docx import save_staged_docx
+from .common.docx import resolve_page_links, save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
 from .output import check_destinations, staged_files
@@ -269,6 +269,7 @@ class Converter:
             raise ConversionException("No pages were rendered successfully.")
 
         checkpoint()
+        resolve_page_links(docx_file)
         if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
             docx_file.save(filename_or_stream)
             return
