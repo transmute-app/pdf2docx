@@ -120,9 +120,8 @@ class Cell(Layout):
             # skip if width=0 -> will not show in docx
             if not w: continue
 
-            hex_c = f'#{hex(c)[2:].zfill(6)}'
             kwargs[k] = {
-                'sz': 8*w, 'val': 'single', 'color': hex_c.upper()
+                'sz': 8*w, 'val': 'single', 'color': f"{c:06X}"
             }
 
         # merged cells are assumed to have same borders with the main cell
