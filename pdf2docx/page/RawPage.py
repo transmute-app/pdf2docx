@@ -18,6 +18,7 @@ from ..text.TextSpan import TextSpan
 from ..common.share import debug_plot
 from ..common import constants
 from ..common.Collection import Collection
+from ..common.Element import Element
 
 
 class RawPage(BasePage, ABC):
@@ -65,7 +66,8 @@ class RawPage(BasePage, ABC):
     def restore(self, **settings):
         '''Initialize layout extracted with ``PyMuPDF``.'''
         raw_dict = self.extract_raw_dict(**settings)
-        self.blocks.restore(raw_dict.get('blocks', []))
+        with Element.page_rotation(self.page_engine.rotation_matrix):
+            self.blocks.restore(raw_dict.get('blocks', []))
         self.shapes.restore(raw_dict.get('shapes', []))
         return self.blocks
 

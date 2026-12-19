@@ -10,7 +10,6 @@ from .RawPage import RawPage
 from ..image.ImagesExtractor import ImagesExtractor
 from ..shape.Paths import Paths
 from ..common.constants import FACTOR_A_HALF, xml_text
-from ..common.Element import Element
 from ..common.share import (RectType, debug_plot, rgb_value)
 from ..common.algorithm import get_area
 
@@ -39,9 +38,6 @@ class RawPageFitz(RawPage):
             pictures = self._remove_link_strips(pictures, hyperlinks, text_blocks)
         raw_dict['blocks'] = text_blocks + pictures
         raw_dict['shapes'] = shapes + hyperlinks
-
-        # Element is a base class processing coordinates, so set rotation matrix globally
-        Element.set_rotation_matrix(self.page_engine.rotation_matrix)
 
         return raw_dict
     
