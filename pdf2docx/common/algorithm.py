@@ -79,6 +79,32 @@ def _graph_bfs_from_node(graph, start):
 # - Output
 # The output is an Adjacent List of each rect, which could be used to initialize a GRAPH.
 # -------------------------------------------------------------------------------------------
+def rectangle_connections(boxes, dx, dy):
+    """Return the adjacency sets of padded rectangles sharing positive area."""
+    index_groups = []
+    edges = []
+    padding = (-dx, -dy, dx, dy)
+    for i, rect in enumerate(boxes):
+        index_groups.append(set())
+        points = [a + b for a, b in zip(rect, padding)]
+        # Negative tolerances can shrink a tiny picture past its center.
+        # An empty rectangle never connects two unrelated elements.
+        if points[0] >= points[2] or points[1] >= points[3]:
+            continue
+        edges.append((2 * i, points, points[0]))
+        edges.append((2 * i + 1, points, points[2]))
+
+    # A split through tied x coordinates can lose real intersections.
+    # Give each edge a distinct rank. At a tie, close before opening
+    # so mere contact has zero area, just as for y intervals.
+    edges.sort(key=lambda edge: (edge[2], -(edge[0] % 2)))
+    for rank, (index, rect, _) in enumerate(edges):
+        rect[2 * (index % 2)] = rank
+        edges[rank] = (index, rect, rank)
+    solve_rects_intersection(edges, len(edges), index_groups)
+    return index_groups
+
+
 # procedure report(S, n)
 # 1 Let V be the list of x-coordinates of the 2n vertical edges in S sorted in non-decreasing order.
 # 2 Let H be the list of n y-intervals corresponding to the bottom and top y-coordinates of each rectangle.
@@ -93,7 +119,7 @@ def solve_rects_intersection(V:list, num:int, index_groups:list):
         O(nlog n + k) time and O(n) space, where k is the count of intersection pairs.
 
     Args:
-        V (list): Rectangle-related x-edges data, [(index, Rect, x), (...), ...].
+        V (list): Sorted x-edge ranks, [(index, ranked_rect, rank), ...].
         num (int): Count of V instances, equal to len(V).
         index_groups (list): Target adjacent list for connectivity between rects.
     
@@ -179,6 +205,8 @@ def _stab(S1:list, S2:list, index_groups:list):
 
 def _report_pair(i:int, j:int, index_groups:list):
     '''add pair (i,j) to adjacent list.'''
+    if i == j:
+        return
     index_groups[i].add(j)
     index_groups[j].add(i)
 
