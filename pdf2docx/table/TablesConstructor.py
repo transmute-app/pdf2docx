@@ -26,6 +26,7 @@ from ..layout.Blocks import Blocks
 from ..shape.Shapes import Shapes
 from ..text.Lines import Lines
 from .TableStructure import TableStructure
+from .inset import split_inset
 from .Border import Border, Borders
 from .Cell import Cell
 
@@ -91,7 +92,9 @@ class TablesConstructor:
         for strokes in grouped_strokes:
             structure = TableStructure(strokes, **settings)
             group_fills = self._lattice_fills(structure, strokes.bbox, fills)
-            table = structure.parse(group_fills).to_table_block()
+            table = split_inset(strokes, group_fills, settings)
+            if table is None:
+                table = structure.parse(group_fills).to_table_block()
             if table:
                 table.set_lattice_table_block()
                 tables.append(table)            
