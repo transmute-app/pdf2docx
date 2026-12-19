@@ -87,13 +87,16 @@ def extract_charts(page, drawings, blocks, images, links, settings):
         labels = _labels(blocks, bounds)
         if len(labels) < 12:
             continue
+        drawings = [d for d in drawings if not bounds.contains(fitz.Rect(d["rect"]))]
+        if settings["ignore_images"]:
+            # Remove the bars and background while keeping the original labels.
+            continue
         extractor = ImagesExtractor(page, ImageSettings.from_settings(settings))
         chart = extractor.clip_page_to_dict(
             bounds, clip_image_res_ratio=settings["clip_image_res_ratio"], keep_text=True
         )
         chart["description"] = "Bar chart. " + " | ".join(labels)
         pictures.append(chart)
-        drawings = [d for d in drawings if not bounds.contains(fitz.Rect(d["rect"]))]
         remaining = []
         for block in blocks:
             lines = [line for line in block["lines"] if not bounds.contains(fitz.Rect(line["bbox"]))]
