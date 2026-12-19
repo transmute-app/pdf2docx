@@ -8,6 +8,8 @@ Both raster images and vector graphics are considered:
   ``re``, ``m``, ``l`` and ``c``. They're detected by finding the contours with ``opencv``.
 """
 
+from collections import Counter
+from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager
 import logging
 import math
@@ -19,6 +21,19 @@ from .MrcLayers import extract_mrc_layers
 from ..common.Collection import Collection
 from ..common.share import BlockType
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
+
+
+@dataclass(frozen=True)
+class _Placement:
+    """One image paint, from either a resource or a text-page image block."""
+
+    bbox: fitz.Rect
+    width: int
+    height: int
+    rotation: int
+    flip_v: bool
+    resource: tuple | None = None
+    block: dict | None = None
 
 
 class ImagesExtractor:
@@ -121,10 +136,11 @@ class ImagesExtractor:
         very different densities. Vector-only regions still use the clip setting.
         """
         ratios, pixel_budget = [], 0
-        for rect, item, angle, _ in group:
-            width, height = item[2], item[3]
+        for paint in group:
+            rect = paint.bbox
+            width, height = paint.width, paint.height
             pixel_budget += width * height
-            if angle % 180:
+            if paint.rotation % 180:
                 width, height = height, width
             if rect.width > 0 and rect.height > 0:
                 ratios.append(max(width / rect.width, height / rect.height))
@@ -145,7 +161,7 @@ class ImagesExtractor:
         Repeated images, inline images and complex forms use the complete
         lookup, once per resource instead of twice.
         """
-        if single_resource and item[-1] == 0 and self._unambiguous_resource_page():
+        if single_resource and item[-1] == 0:
             try:
                 infos = self._page.get_image_info(hashes=False, xrefs=False)
                 if (
@@ -234,131 +250,154 @@ class ImagesExtractor:
         samples = mask.samples
         return samples.count(255) == len(samples)
 
-    def extract_images(self, clip_image_res_ratio: float = 3.0):
-        """Extract normal images with ``Page.get_images()``.
+    def _unlisted_blocks(self, placements):
+        """Recover inline images and widget appearances missing from get_images.
 
-        Args:
-            clip_image_res_ratio (float, optional): Resolution ratio of clipped bitmap.
-                Defaults to 3.0.
-
-        Returns:
-            list: A list of extracted and recovered image raw dict.
-
-        .. note::
-            ``Page.get_images()`` contains each image only once, which may less than the
-            real count of images in a page.
+        Compare lightweight placement metadata first. Materialize the image
+        blocks only if a paint is missing. Include repeated paints at identical
+        bounds, which must be composited in page order.
         """
+
+        def key(box, width, height):
+            return tuple(box), width, height
+
+        known = Counter(key(p.bbox, p.width, p.height) for p in placements)
+        missing = (
+            Counter(
+                key(info["bbox"], info["width"], info["height"])
+                for info in self._page.get_image_info(hashes=False, xrefs=False)
+            )
+            - known
+        )
+        if not missing:
+            return
+        blocks = self._page.get_text("dict", flags=fitz.TEXT_PRESERVE_IMAGES)["blocks"]
+        for block in blocks:
+            if block["type"] != BlockType.IMAGE.value:
+                continue
+            position = key(block["bbox"], block["width"], block["height"])
+            if missing[position]:
+                missing[position] -= 1
+                yield block
+
+    def _placements(self, items):
+        placements = Collection()
+        bounds = self._page.rect * self._page.derotation_matrix
+
+        def add(bbox, matrix, width, height, *, resource=None, block=None):
+            if (
+                bbox.is_empty
+                or bbox.is_infinite
+                or bbox.get_area() <= 4
+                or not bounds.intersects(bbox)
+            ):
+                return
+            # A negative determinant reflects the y axis before rotation.
+            flip_v = matrix is not None and matrix.a * matrix.d < matrix.b * matrix.c
+            placements.append(
+                _Placement(
+                    bbox,
+                    width,
+                    height,
+                    self._get_image_rotation(matrix),
+                    flip_v,
+                    resource=resource,
+                    block=block,
+                )
+            )
+
+        # One occurrence lookup covers all names for the same resource.
+        resources = {item[0]: item for item in items}
+        simple = len(resources) <= 1 and self._unambiguous_resource_page()
+        for item in resources.values():
+            for bbox, matrix in self._image_occurrences(item, simple):
+                add(bbox, matrix, item[2], item[3], resource=item)
+        if not simple:
+            for block in self._unlisted_blocks(placements):
+                add(
+                    fitz.Rect(block["bbox"]),
+                    fitz.Matrix(block["transform"]),
+                    block["width"],
+                    block["height"],
+                    block=block,
+                )
+        return placements
+
+    def _block_image(self, block, bbox):
+        """Recover opacity from a text-page image, including widget appearances."""
+        pix = fitz.Pixmap(block["image"])
+        if block.get("mask"):
+            mask = fitz.Pixmap(block["mask"])
+            if mask.n != 1 or (pix.width, pix.height) != (mask.width, mask.height):
+                return None
+            pix = fitz.Pixmap(fitz.Pixmap(pix, 0) if pix.alpha else pix, mask)
+        return self._to_raw_dict(pix, bbox)
+
+    def _resource_image(self, item, bbox):
+        doc = self._page.parent
+        # Masks and CMYK still require composition or color conversion.
+        extracted = doc.extract_image(item[0])
+        if (
+            extracted
+            and extracted["ext"] in ("jpeg", "jpg", "png")
+            and doc.xref_get_key(item[0], "Mask")[0] == "null"
+            and doc.xref_get_key(item[0], "Decode")[0] == "null"
+            and extracted["colorspace"] in (1, 3)
+            # python-docx only recognizes JPEGs with JFIF or Exif headers.
+            and (
+                extracted["ext"] == "png"
+                or extracted["image"][6:10] in (b"JFIF", b"Exif")
+            )
+            and (not item[1] or self._soft_mask_is_opaque(item))
+        ):
+            return {
+                "type": BlockType.IMAGE.value,
+                "bbox": tuple(bbox),
+                "width": extracted["width"],
+                "height": extracted["height"],
+                "image": extracted["image"],
+            }
+        return self._to_raw_dict(self._recover_pixmap(doc, item), bbox)
+
+    def extract_images(self, clip_image_res_ratio: float = 3.0):
+        """Extract placed resources, inline images and widget appearances."""
         items = self._page.get_images(full=True)
         layers = extract_mrc_layers(self._page, self._image_settings, items)
         if layers is not None:
             return layers
 
-        doc = self._page.parent
-        rotation = self._page.rotation
-
-        # The final view might be formed by several images with alpha channel only,
-        # as shown in issue-123.
-        # It's still inconvenient to extract the original alpha/mask image, as a compromise,
-        # extract the equivalent image by clipping the union page region for now.
-        # https://github.com/dothinking/pdf2docx/issues/123
-
-        # Collect the orientation of each placement, even for repeated images.
-        ic = Collection()
-        # Multiple resource names may refer to one xref. The occurrence lookup
-        # already returns every placement, so process that image only once.
-        image_items = list({item[0]: item for item in items}.values())
-        unrotated_page_bbox = self._page.rect * self._page.derotation_matrix
-        for item in image_items:
-            occurrences = self._image_occurrences(item, len(image_items) == 1)
-            item = list(item)
-            item[-1] = 0
-            for bbox, matrix_t in occurrences:
-                # Ignore tiny, empty and non-finite placements.
-                if bbox.is_empty or bbox.is_infinite or bbox.get_area() <= 4:
-                    continue
-
-                # ignore images outside page
-                if not unrotated_page_bbox.intersects(bbox):
-                    continue
-
-                image_rotation = self._get_image_rotation(matrix_t)
-                # The angle follows the transformed x axis. A negative
-                # determinant reverses the local y axis before that rotation.
-                flip_v = matrix_t is not None and (
-                    matrix_t.a * matrix_t.d < matrix_t.b * matrix_t.c
-                )
-                ic.append((bbox, item, image_rotation, flip_v))
-
-        # step 2: group by intersection
-        fun = lambda a, b: a[0].intersects(b[0])
-        groups = ic.group(fun)
-
-        # step 3: check each group
+        placements = self._placements(items)
+        groups = placements.group(lambda a, b: a.bbox.intersects(b.bbox))
         images = []
         for group in groups:
-            # clip page with the union bbox of all intersected images
-            if len(group) > 1:
-                clip_bbox = fitz.Rect()
-                for bbox, item, _, _ in group:
-                    clip_bbox |= bbox
-                native_ratio = self._bitmap_clip_ratio(
-                    group, clip_bbox, clip_image_res_ratio
-                )
-                raw_dict = self.clip_page_to_dict(clip_bbox, False, native_ratio)
+            first = group[0]
+            bbox = first.bbox
+            raw = None
+            if len(group) == 1:
+                if first.block is not None:
+                    if first.block.get("colorspace"):
+                        raw = self._block_image(first.block, bbox)
+                        depth = first.block["bpc"]
+                elif first.resource[5]:
+                    raw = self._resource_image(first.resource, bbox)
+                    depth = first.resource[4]
 
+            if raw is None:
+                # Stencils need their paint color. Overlapping images need the
+                # page composite, including any inline pictures in the group.
+                clip = fitz.Rect()
+                for paint in group:
+                    clip |= paint.bbox
+                ratio = self._bitmap_clip_ratio(group, clip, clip_image_res_ratio)
+                raw = self.clip_page_to_dict(clip, False, ratio)
             else:
-                bbox, item, image_rotation, flip_v = group[0]
-
-                # Stencils need their PDF paint color and background.
-                if item[5] == "":
-                    native_ratio = self._bitmap_clip_ratio(
-                        group, bbox, clip_image_res_ratio
-                    )
-                    raw_dict = self.clip_page_to_dict(bbox, False, native_ratio)
-
-                # normal images
-                else:
-                    # Reuse encoded streams instead of expanding JPEGs into PNG.
-                    # Masks and CMYK still require composition/color conversion.
-                    extracted = doc.extract_image(item[0])
-                    mask_type, _ = doc.xref_get_key(item[0], "Mask")
-                    decode_type, _ = doc.xref_get_key(item[0], "Decode")
-                    if (
-                        extracted
-                        and extracted["ext"] in ("jpeg", "jpg", "png")
-                        and mask_type == "null"
-                        and decode_type == "null"
-                        and extracted["colorspace"] in (1, 3)
-                        # python-docx only recognizes JPEGs with JFIF or Exif headers.
-                        and (
-                            extracted["ext"] == "png"
-                            or extracted["image"][6:10] in (b"JFIF", b"Exif")
-                        )
-                        and (not item[1] or self._soft_mask_is_opaque(item))
-                    ):
-                        raw_dict = {
-                            "type": BlockType.IMAGE.value,
-                            "bbox": tuple(bbox),
-                            "width": extracted["width"],
-                            "height": extracted["height"],
-                            "image": extracted["image"],
-                        }
-                    else:
-                        raw_dict = self._to_raw_dict(
-                            self._recover_pixmap(doc, item), bbox
-                        )
-                    raw_dict = self._restore_bilevel_png_depth(raw_dict, item[4])
-                    # PDF page and image transforms are clockwise in screen coordinates.
-                    # Pillow uses counterclockwise degrees; DrawingML uses clockwise degrees.
-                    total_rotation = -((rotation or 0) + image_rotation)
-                    display_bbox = tuple(bbox * self._page.rotation_matrix)
-                    raw_dict["flip_v"] = flip_v
-                    raw_dict = self._image_settings.apply(
-                        raw_dict, total_rotation, display_bbox
-                    )
-
-            images.append(raw_dict)
-
+                raw = self._restore_bilevel_png_depth(raw, depth)
+                raw["flip_v"] = first.flip_v
+                display_bbox = tuple(bbox * self._page.rotation_matrix)
+                raw = self._image_settings.apply(
+                    raw, -(self._page.rotation + first.rotation), display_bbox
+                )
+            images.append(raw)
         return images
 
     def detect_svg_contours(
