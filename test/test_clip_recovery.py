@@ -78,3 +78,37 @@ def test_repeat_clip_preserves_original_drawing(illustrated_pdf, hide_photo):
         assert clipped.pixel(40, 110)[0] == (255 if hide_photo else 60)
         assert clipped.samples != before
         assert page.get_pixmap().samples == before
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("keep_text", [True, False])
+def test_clip_placement_matches_visible_pixels(illustrated_pdf, rotation, keep_text):
+    page = illustrated_pdf
+    page.set_rotation(rotation)
+    clip = fitz.Rect(-20, 40, 130, 300)
+    raw = ImagesExtractor(page).clip_page_to_dict(clip, clip_image_res_ratio=1, keep_text=keep_text)
+    assert raw["bbox"] == (0, 40, 130, 280)
+    assert (raw["width"], raw["height"]) == ((240, 130) if rotation % 180 else (130, 240))
+    assert tuple(clip) == (-20, 40, 130, 300)
+
+
+def test_composite_extending_past_both_edges():
+    with fitz.open() as doc:
+        page = doc.new_page(width=300, height=200)
+        for left, shade in [(-12, 30), (140, 200)]:
+            pixmap = fitz.Pixmap(fitz.csRGB, (0, 0, 180, 100), False)
+            pixmap.clear_with(shade)
+            page.insert_image((left, 20, left + 180, 120), stream=pixmap.tobytes())
+        picture, = ImagesExtractor(page).extract_images()
+        assert picture["bbox"] == (0, 20, 300, 120)
+        pixmap = fitz.Pixmap(picture["image"])
+        assert pixmap.pixel(139, 50)[0] == 30
+        assert pixmap.pixel(140, 50)[0] == 200
+
+
+def test_off_page_clip_is_rejected_without_modifying_input(illustrated_pdf):
+    page = illustrated_pdf
+    before = state(page)
+    with pytest.raises(ValueError, match="intersect the page"):
+        ImagesExtractor(page).clip_page_to_dict(fitz.Rect(300, 300, 400, 400))
+    assert state(page) == before
