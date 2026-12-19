@@ -1,0 +1,136 @@
+"""Run the repository's built guide examples with disposable inputs and outputs."""
+
+import ast
+import csv
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from docx import Document
+from lxml import html
+import pymupdf as fitz
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / "build" / "site"
+
+
+def samples():
+    """Use the guide's real downloads plus fixtures for page ranges and OCR."""
+    data = {name: (SITE / name).read_bytes() for name in ("report.pdf", "arrays.pdf")}
+    with fitz.open() as pdf:
+        for i in range(22):
+            pdf.new_page().insert_text((55, 55), f"Page {i + 1}")
+        data["catalog.pdf"] = pdf.tobytes()
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((55, 55), "Existing OCR layer", render_mode=3)
+        page.insert_text((55, 85), "Visible caption")
+        data["scan.pdf"] = pdf.tobytes()
+    return data
+
+
+def command(code, folder):
+    """Use the active interpreter for both Python and shell examples."""
+    if code.startswith(("pip install ", "python -m pip install ")):
+        return None  # Never install from the guide.
+    if code.startswith(("pdf2docx ", "python -m pdf2docx ")):
+        args = shlex.split(code.removeprefix("python -m "))
+        return [sys.executable, "-m", "pdf2docx", *args[1:]]
+    # A script file exercises the real multiprocessing import guard.
+    script = folder / "example.py"
+    script.write_text(code, encoding="utf-8")
+    return [sys.executable, str(script)]
+
+
+def promised_outputs(code):
+    """Collect literal output filenames without executing the snippet again."""
+    if code.startswith(("pdf2docx ", "python -m pdf2docx ")):
+        args = shlex.split(code.removeprefix("python -m "))
+        if args[:3] == ["pdf2docx", "debug", "report.pdf"]:
+            return {"report.docx", "debug_report.pdf", "layout.json"}
+        names = (arg.split("=", 1)[-1] for arg in args)
+    else:
+        names = (node.value for node in ast.walk(ast.parse(code)) if isinstance(node, ast.Constant))
+    return {name for name in names if isinstance(name, str) and name.endswith((".docx", ".csv", ".json"))}
+
+
+def verify(folder, sources, code):
+    """Open every generated document and check the examples' promised selections."""
+    for name in promised_outputs(code):
+        if not (folder / name).is_file():
+            raise ValueError(f"Example did not create {name}")
+    for name, source in sources.items():
+        if (folder / name).read_bytes() != source:
+            raise ValueError(f"Example changed {name}")
+    for path in folder.glob("*.docx"):
+        doc = Document(path)
+        if not doc.sections:
+            raise ValueError(f"No sections in {path.name}")
+        if path.name == "text.docx":
+            if [p.text for p in doc.paragraphs if p.text] != ["Existing OCR layer"]:
+                raise ValueError("The OCR example lost text or included the visible caption")
+        selection = {
+            "chapter.docx": range(2, 22),
+            "catalog.docx": range(1, 23),
+            "excerpt.docx": [1, 4] if "--pages" in code else [2, 3],
+            "sections.docx": [1, 3, 5],
+        }.get(path.name)
+        if selection:
+            pages = [p.text for p in doc.paragraphs if p.text]
+            if len(doc.sections) != len(selection) or pages != [f"Page {i}" for i in selection]:
+                raise ValueError(f"Unexpected page selection for {path.name}: {pages}")
+    for path in folder.glob("*.json"):
+        if not json.loads(path.read_text(encoding="utf-8"))["pages"]:
+            raise ValueError(f"No saved pages in {path.name}")
+    for path in folder.glob("*.csv"):
+        with path.open(encoding="utf-8", newline="") as stream:
+            if ["June", "371 kWh", "106 kWh"] not in csv.reader(stream):
+                raise ValueError(f"Missing sample data in {path.name}")
+    for path in folder.glob("*.pdf"):
+        if path.name not in sources:
+            with fitz.open(path) as pdf:
+                if not len(pdf):
+                    raise ValueError(f"No plots in {path.name}")
+
+
+def run(code, sources):
+    with TemporaryDirectory() as directory:
+        folder = Path(directory)
+        args = command(code, folder)
+        if args is None:
+            return False
+        for name, data in sources.items():
+            (folder / name).write_bytes(data)
+        result = subprocess.run(
+            args, cwd=folder, env={**os.environ, "PYTHONPATH": str(ROOT)},
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+        )
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+        verify(folder, sources, code)
+        return True
+
+
+def main():
+    sources = samples()
+    count = 0
+    for path in sorted(SITE.rglob("*.html")):
+        tree = html.parse(str(path))
+        for example in tree.xpath('//pre/code | //div[@class="snippet"]/code'):
+            code = example.text_content().strip()
+            try:
+                count += run(code, sources)
+            except Exception as exc:
+                raise RuntimeError(f"{path.relative_to(SITE)} line {example.sourceline}\n{code}") from exc
+    if not count:
+        raise RuntimeError("No runnable examples found in the built guide")
+    print(f"Verified {count} guide examples")
+
+
+if __name__ == "__main__":
+    main()

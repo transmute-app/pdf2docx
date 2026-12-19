@@ -3,10 +3,10 @@ name: Documentation
 on:
   pull_request:
     branches: [main]
-    paths: ['site/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+    paths: ['pdf2docx/**', 'requirements.txt', 'site/**', 'tools/build_site.py', 'tools/check_guide.py', '.github/workflows/pages.yml']
   push:
     branches: [main]
-    paths: ['site/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+    paths: ['site/**', 'tools/build_site.py', 'tools/check_guide.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,8 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Convert and render the sample
         run: python -m tools.build_site
+      - name: Run guide examples on temporary documents
+        run: python -m tools.check_guide
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: build/site

@@ -61,12 +61,17 @@ dependencies and LibreOffice installed, run the following from the repository ro
 
 ```sh
 python -m tools.build_site
+python -m tools.check_guide
 python -m http.server --directory build/site
 ```
 
 The builder converts a generated report and renders both files for the preview.
 It checks relative links, section IDs and Python syntax, then versions linked
 assets using a content digest so cached copies refresh after a change.
+The example checker runs each Python and CLI example in its own temporary
+directory, skips installation commands and checks the generated files.
+It executes the code in your checkout. Review changes before running it locally.
+The Documentation workflow also checks examples on converter pull requests.
 GitHub Pages deploys on site changes merged into main. Run the Documentation
 workflow on main to refresh the example after converter changes.
 
