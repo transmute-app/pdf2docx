@@ -244,7 +244,7 @@ class Converter:
     def store(self):
         '''Store parsed pages in dict format.'''
         return {
-            'filename': os.path.basename(self.filename_pdf),
+            'filename': os.path.basename(self.filename_pdf or ""),
             'page_cnt': len(self._pages), # count of all pages
             'pages'   : [page.store() for page in self._pages if page.finalized], # parsed pages only
         }
