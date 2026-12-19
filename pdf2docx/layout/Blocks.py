@@ -722,5 +722,32 @@ class Blocks(ElementCollection):
             if is_exact_line_spacing(block):
                 block.line_space_type = 0
                 block.parse_exact_line_spacing()
+                self._fit_cell_label(block)
             else:
                 block.parse_relative_line_spacing()
+
+    def _fit_cell_label(self, block):
+        """Keep a single label within its row or above a nested grid.
+
+        PDF glyph bounds can be taller than the space between two rules.
+        Using that full height as Word's exact line spacing shifts a nested
+        table down and can clip its last row.
+        """
+        if not isinstance(self.parent, Cell) or block is not self[0]:
+            return
+        if not block.is_horizontal_text or block.row_count != 1:
+            return
+        bounds = self.parent.working_bbox
+        if len(self) == 1:
+            bottom = bounds.y1
+        elif self[1].is_table_block:
+            bottom = self[1].bbox.y0 - self[1][0][0].border_width[0] / 2
+        else:
+            return
+        available = bottom - bounds.y0 - block.before_space - block.after_space
+        if available >= block.line_space:
+            return
+        size = max((span.size for line in block.lines for span in line.spans
+                    if isinstance(span, TextSpan)), default=0)
+        if size and available >= size:
+            block.line_space = available
