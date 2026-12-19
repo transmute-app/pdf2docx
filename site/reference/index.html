@@ -262,6 +262,7 @@ with Converter("report.pdf") as pdf:
       <div class="snippet"><code>python -m pdf2docx --version</code></div>
       <div class="snippet"><code>python -m pdf2docx convert --help</code></div>
       <div class="snippet"><code>python -m pdf2docx convert report.pdf report.docx</code></div>
+      <p>To select files in a desktop window, run <code>pdf2docx gui</code>. This command needs Tk and a graphical display. On a server, use <code>pdf2docx convert</code> or the Python API.</p>
       <p>On failure the command exits with a nonzero status and writes the error to standard error. Add <code>--raw_exceptions</code> to see a traceback for a conversion error.</p>
       <h3>Missing text or shifted columns</h3>
       <p>Try selecting text in a PDF viewer. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
