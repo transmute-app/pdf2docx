@@ -140,6 +140,7 @@ header nav a[aria-current] { color: #ff9991; }
 .chapters dt { padding-right: 12px; }
 .chapters dt, .chapters dd { font-size: 16px; padding-block: 16px; }
 .chapters code { overflow-wrap: anywhere; }
+.chapters p code { display: inline-block; max-width: 100%; }
 @media (max-width: 960px) {
   .manual { display: flex; flex-direction: column; gap: 34px; padding: 38px 0 52px; }
   .contents { flex-flow: row wrap; gap: 6px 18px; max-height: none; }

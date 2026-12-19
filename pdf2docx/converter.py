@@ -1,4 +1,5 @@
 '''PDF to Docx Converter.'''
+from io import BytesIO
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ import pymupdf as fitz
 from docx import Document
 
 from .common.docx import save_staged_docx
+from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
 from .output import check_destinations, staged_files
 from .page.Page import Page
@@ -326,32 +328,56 @@ class Converter:
     # high level methods, e.g. convert, extract table
     # -----------------------------------------------------------------------
 
-    def debug_page(self, i:int, docx_filename:str=None, debug_pdf:str=None, layout_file:str=None, **kwargs):
-        '''Parse, create and plot single page for debug purpose.
-        
-        Args:
-            i (int): Page index to convert.
-            docx_filename (str): docx filename to write to.
-            debug_pdf (str): New pdf file storing layout information. Default to add prefix ``debug_``.
-            layout_file (str): New json file storing parsed layout data. Default to ``layout.json``.
-        '''
-        # include debug information
-        # fitz object in debug mode: plot page layout
-        # file path for this debug pdf: demo.pdf -> debug_demo.pdf
-        path, filename = os.path.split(self.filename_pdf)
-        if not debug_pdf: debug_pdf = os.path.join(path, f'debug_{filename}')
-        if not layout_file: layout_file  = os.path.join(path, 'layout.json')
-        kwargs.update({
-            'debug'         : True,
-            'debug_doc'     : fitz.Document(),
-            'debug_filename': debug_pdf
-        })
+    def debug_page(self, i: int, docx_filename=None, debug_pdf=None, layout_file=None,
+                   *, on_progress=None, timeout=None, should_cancel=None, **kwargs):
+        """Convert one page and save a PDF of the parsing stages and a JSON layout.
 
-        # parse and create docx
-        self.convert(docx_filename, pages=[i], **kwargs)
-        
-        # layout information for debugging
-        self.serialize(layout_file)
+        Default paths are beside the input PDF. For in-memory input pass
+        a Word output path, or specify both diagnostic paths explicitly
+        when writing the Word document to a stream.
+        """
+        if docx_filename is None:
+            if self._source_path is None:
+                raise ValueError("In-memory input requires a Word output path or stream")
+            docx_filename = self._source_path.with_suffix(".docx")
+        file_output = isinstance(docx_filename, (str, bytes, os.PathLike))
+        if not file_output and not callable(getattr(docx_filename, "write", None)):
+            raise TypeError("Provide a Word output path or a writable binary stream")
+        word = Path(os.fsdecode(docx_filename)) if file_output else None
+        source = self._source_path or word
+        if source is None and (debug_pdf is None or layout_file is None):
+            raise ValueError("Provide debug_pdf and layout_file when using two streams")
+        plots = (Path(debug_pdf) if debug_pdf is not None else
+                 source.with_name(f"debug_{source.stem}.pdf"))
+        layout = Path(layout_file) if layout_file is not None else source.with_name("layout.json")
+        check_destinations(self._source_path, docx_filename, plots, layout)
+        targets = [plots, layout]
+        if file_output:
+            targets.append(word)
+
+        with conversion_limits(timeout, should_cancel), staged_files(*targets) as files:
+            with fitz.Document() as debug_doc:
+                kwargs.update(debug=True, debug_doc=debug_doc)
+                settings = conversion_settings(self.default_settings, kwargs)
+                if settings["multi_processing"]:
+                    raise ValueError("Debug mode cannot run with multiprocessing")
+                self.parse(pages=[i], **settings)
+                output = files[2] if file_output else BytesIO()
+                self.make_docx(output, on_progress=on_progress, **settings)
+                checkpoint()
+                if not len(debug_doc):
+                    # A blank page has no blocks, shapes or sections to plot.
+                    page = next(p for p in self._pages if p.finalized)
+                    new_page(debug_doc, page.width, page.height, "Empty page")
+                debug_doc.save(str(files[0]))
+
+            checkpoint()
+            self._write_layout(files[1])
+
+        # Do not report a late cancellation after writing a caller's stream.
+        if not file_output:
+            docx_filename.write(output.getvalue())
+
 
     def convert(self, docx_filename: Union[str, IO[AnyStr]] = None, start: int = 0, end: int = None, pages: list = None,
                 *, on_progress=None, timeout=None, should_cancel=None, **kwargs):

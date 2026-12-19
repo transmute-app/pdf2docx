@@ -259,14 +259,12 @@ def debug_plot(title:str, show=True):
             page = args[0] # BasePage object
             debug = kwargs.get('debug', False)
             doc = kwargs.get('debug_doc', None)
-            filename = kwargs.get('debug_filename', None)
 
             if show and objects and debug and doc is not None:                
                 # create a new page
                 debug_page = new_page(doc, page.width, page.height, title)
                 # plot objects, e.g. text blocks, shapes, tables...
                 objects.plot(debug_page)
-                doc.save(filename)
 
             return objects
         return inner

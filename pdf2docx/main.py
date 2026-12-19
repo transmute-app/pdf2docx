@@ -47,7 +47,7 @@ class PDF2DOCX:
               page:int=None,
               docx_file:str=None,
               debug_pdf:str=None,
-              layout_file:str='layout.json',
+              layout_file:str=None,
               **kwargs):
         '''Convert one PDF page and plot layout information for debugging.
 
@@ -57,19 +57,15 @@ class PDF2DOCX:
             page (int, optional): Page index to convert.
             docx_file (str, optional): docx filename to write to.
             debug_pdf (str, optional): Filename for new pdf storing layout information.
-                Defaults to same name with pdf file.
+                Defaults to the source name prefixed with debug_.
             layout_file (str, optional): Filename for new json file storing parsed layout data.
-                Defaults to ``layout.json``.
+                Defaults to layout.json beside the source PDF.
             kwargs (dict)  : Configuration parameters.
         '''
         page, _, _ = selection(page, None, None, kwargs.pop("zero_based_index", True))
 
-        # explode exception directly if debug mode
-        cv = Converter(pdf_file, password)
-        try:
+        with Converter(pdf_file, password) as cv:
             cv.debug_page(page, docx_file, debug_pdf, layout_file, **kwargs)
-        finally:
-            cv.close()
 
 
     @staticmethod
