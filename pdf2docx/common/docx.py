@@ -227,13 +227,25 @@ def add_hyperlink(paragraph, url, text):
     return run
 
 
-def add_image(p, image_path_or_stream, x_pos, y_pos, width, height, rotation=0):
-    """Keep inline images in flow unless a rotated picture needs a page anchor."""
-    if rotation % 360:
+def _orient_picture(drawing, rotation, flip_v):
+    """DrawingML applies a local vertical reflection before its clockwise rotation."""
+    if rotation % 360 or flip_v:
+        transform = drawing.xpath('.//pic:spPr/a:xfrm')[0]
+        if rotation % 360:
+            transform.set('rot', str(int((rotation % 360) * 60000)))
+        if flip_v:
+            transform.set('flipV', '1')
+
+
+def add_image(p, image_path_or_stream, x_pos, y_pos, width, height, rotation=0, flip_v=False):
+    """Keep images within table cells inline so their positions remain cell-relative."""
+    in_cell = isinstance(p._parent, _Cell)
+    if (rotation % 360 or flip_v) and not in_cell:
         add_float_image(p, image_path_or_stream, width, pos_x=x_pos, pos_y=y_pos,
-                        height=height, rotation=rotation)
+                        height=height, rotation=rotation, flip_v=flip_v)
     else:
-        p.add_run().add_picture(image_path_or_stream, width=Pt(width), height=Pt(height))
+        picture = p.add_run().add_picture(image_path_or_stream, width=Pt(width), height=Pt(height))
+        _orient_picture(picture._inline, rotation, flip_v)
     p.paragraph_format.line_spacing = 1.0
 
 
@@ -300,7 +312,7 @@ class _CT_Anchor(BaseOxmlElement):
 register_element_cls('wp:anchor', _CT_Anchor)
 
 
-def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *, height=None, rotation=0):
+def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *, height=None, rotation=0, flip_v=False):
     """Position a picture in points, retaining its encoded pixels at quarter turns."""
     run = p.add_run()
     rId, image = run.part.get_or_add_image(image_path_or_stream)
@@ -312,9 +324,7 @@ def add_float_image(p, image_path_or_stream, width, pos_x=0, pos_y=0, *, height=
         y += (cy - cx) // 2
         cx, cy = cy, cx
     anchor = _CT_Anchor.new_pic_anchor(run.part.next_id, rId, image.filename, cx, cy, x, y)
-    if rotation % 360:
-        transform = anchor.xpath('.//pic:spPr/a:xfrm')[0]
-        transform.set('rot', str(int((rotation % 360) * 60000)))
+    _orient_picture(anchor, rotation, flip_v)
     run._r.add_drawing(anchor)
 
 
