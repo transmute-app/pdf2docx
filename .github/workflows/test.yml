@@ -72,7 +72,7 @@ jobs:
           retention-days: 14
 
   test:
-    name: Python ${{ matrix.python }}
+    name: Python ${{ matrix.python }}${{ matrix.suffix }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -80,6 +80,11 @@ jobs:
       fail-fast: false
       matrix:
         python: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+        minimum: [false]
+        include:
+          - python: '3.10'
+            suffix: ' (minimum dependencies)'
+            minimum: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +100,10 @@ jobs:
       - name: Install and test the packaged wheel
         run: |
           (cd dist && sha256sum -c SHA256SUMS)
+          if [[ "${{ matrix.minimum }}" == "true" ]]; then
+            sed 's/>=/==/' requirements.txt > "$RUNNER_TEMP/minimum.txt"
+            export PIP_CONSTRAINT="$RUNNER_TEMP/minimum.txt"
+          fi
           python -m pip install dist/*.whl -r requirements-dev.txt
           python -m pip check
           # Measure the installed wheel, even when a directory named pdf2docx exists in the checkout.
