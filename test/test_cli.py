@@ -64,3 +64,15 @@ def test_invalid_batch_size_fails(tmp_path):
     assert result.returncode != 0
     assert "positive integer" in result.stderr
     assert not output.exists()
+
+
+def test_parse_propagates_source_errors(tmp_path):
+    with pytest.raises(pymupdf.FileNotFoundError):
+        parse(tmp_path / "missing.pdf")
+    assert not list(tmp_path.iterdir())
+
+
+def test_parse_positional_selection(tmp_path):
+    output = tmp_path / "sample.docx"
+    parse(SAMPLE, output, None, 0, 1, raw_exceptions=True)
+    assert Document(output).paragraphs
