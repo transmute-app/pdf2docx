@@ -43,7 +43,8 @@ class TextBlock(Block):
         raw = raw or {}
         
         # remove key 'bbox' since it is calculated from contained lines
-        if 'bbox' in raw: raw.pop('bbox') 
+        if 'bbox' in raw:
+            raw = {key: value for key, value in raw.items() if key != 'bbox'}
         super().__init__(raw)
 
         # collect lines

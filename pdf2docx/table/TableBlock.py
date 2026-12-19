@@ -34,6 +34,7 @@ Data Structure::
 from .Row import Row
 from .Rows import Rows
 from ..common.Block import Block
+from ..common.share import BlockType
 from ..common import docx
 
 
@@ -46,8 +47,12 @@ class TableBlock(Block):
         # collect rows
         self._rows = Rows(parent=self).restore(raw.get('rows', []))
 
-        # lattice table by default
-        self.set_lattice_table_block()
+        # New tables default to lattice. Restored stream tables must still
+        # honor the opt-in filter during extraction, including in nested cells.
+        if raw.get("type") == BlockType.STREAM_TABLE.value:
+            self.set_stream_table_block()
+        else:
+            self.set_lattice_table_block()
 
     def __getitem__(self, idx):
         try:

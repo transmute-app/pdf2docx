@@ -154,8 +154,10 @@ class Stroke(Shape):
         super().__init__(raw) # type, color
         self.width = raw.get('width', 0.0) # Note this "width" is actually the height of stroke
 
-        # update bbox
-        super().update_bbox(self._to_rect())
+        # A stored stroke can be clipped or converted from a rectangular
+        # fill. Expanding its endpoints again changes both insets on restore.
+        if "bbox" not in raw:
+            super().update_bbox(self._to_rect())
 
 
     @property

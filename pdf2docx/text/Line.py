@@ -46,9 +46,8 @@ class Line(Element):
         self.line_break = raw.get('line_break', 0) # don't break line by default
         self.tab_stop = raw.get('tab_stop', 0) # no TAB stop before the line by default
         
-        # remove key 'bbox' since it is calculated from contained spans
-        if 'bbox' in raw: raw.pop('bbox') 
-        super().__init__(raw)
+        # Recalculate bounds from spans without mutating the input layout.
+        super().__init__()
 
         # collect spans
         self.spans = Spans(parent=self).restore(raw.get('spans', []))        
