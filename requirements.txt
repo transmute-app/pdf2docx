@@ -4,3 +4,4 @@ fonttools>=4.24.0
 numpy>=1.21.3
 opencv-python-headless>=4.5.5.64
 fire>=0.7.0
+Pillow>=12.2.0

@@ -66,6 +66,27 @@ calling process after each page render attempt. The final callback comes
 before saving. Wait for the method to return before opening the DOCX.
 Raising from the callback stops conversion.
 
+### Image quality on the development branch
+
+Compatible JPEG and PNG images retain their native resolution by default.
+Quarter-turns use Word's rotation controls. Unsupported formats and transparent
+images use PNG when needed. For a smaller document, set an image size limit
+and optionally choose JPEG compression.
+
+```python
+from pdf2docx import Converter
+
+with Converter("report.pdf") as converter:
+    converter.convert("smaller.docx", image_max_dpi=150,
+                      image_format="jpeg", image_jpeg_quality=80)
+```
+
+The CLI accepts the same options with `--`. Choose `image_format="preserve"`
+(the default), `"jpeg"`, or `"png"`. JPEG quality ranges from 1 to 100
+(default 95). PNG compression ranges from 0 to 9 (`image_png_compress_level=6`).
+`image_max_dpi=0` keeps native dimensions. A positive value only downsamples.
+The default `clip_image_res_ratio=4` renders vector graphics at 288 DPI.
+
 PDF layout reconstruction is approximate. Fonts, rotation and complex tables
 can affect the result. Scans need a text layer for editable text.
 

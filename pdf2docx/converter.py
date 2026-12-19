@@ -15,6 +15,7 @@ from .common.docx import save_staged_docx
 from .page.Page import Page
 from .page.Pages import Pages
 from .settings import conversion_settings
+from .image.ImageSettings import ImageSettings
 
 # logging
 logging.basicConfig(
@@ -107,6 +108,7 @@ class Converter:
             'lines_left_aligned_threshold'   : 1.0,    # left aligned if d_x0 of two lines is lower than this value (Pt)
             'lines_right_aligned_threshold'  : 1.0,    # right aligned if d_x1 of two lines is lower than this value (Pt)
             'lines_center_aligned_threshold' : 2.0,    # center aligned if delta center of two lines is lower than this value
+            **vars(ImageSettings()),
             'clip_image_res_ratio'           : 4.0,    # resolution ratio (to 72dpi) when clipping page image
             'min_svg_gap_dx'                 : 15.0,   # merge adjacent vector graphics if the horizontal gap is less than this value
             'min_svg_gap_dy'                 : 2.0,    # merge adjacent vector graphics if the vertical gap is less than this value

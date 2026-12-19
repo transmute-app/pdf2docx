@@ -2,6 +2,8 @@
 
 from math import isfinite
 
+from .image.ImageSettings import ImageSettings
+
 _UNIT_INTERVAL = {
     "line_overlap_threshold",
     "line_break_width_ratio",
@@ -42,4 +44,5 @@ def conversion_settings(defaults: dict, overrides: dict) -> dict:
                 raise ValueError(f"{name} must be between 0 and 1")
             if name in _POSITIVE and not value:
                 raise ValueError(f"{name} must be positive")
+    ImageSettings.from_settings(settings)
     return settings
