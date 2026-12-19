@@ -16,6 +16,8 @@ def assert_grid(document):
     tables = list(document.element.body.iter(qn("w:tbl")))
     assert tables
     for table in tables:
+        assert table.tblPr.xpath("w:tblCellMar/w:start/@w:w") == ["0"]
+        assert table.tblPr.xpath("w:tblCellMar/w:end/@w:w") == ["0"]
         grid = [col.w.twips for col in table.tblGrid.gridCol_lst]
         assert all(width > 0 for width in grid)
         for row in table.tr_lst:

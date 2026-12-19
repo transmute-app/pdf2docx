@@ -411,6 +411,15 @@ def indent_table(table, indent:float):
                      "w:tblCellMar", "w:tblLook", "w:tblCaption", "w:tblDescription")
     node.set(qn("w:w"), str(round(20 * indent)))
     node.set(qn("w:type"), "dxa")
+    # Word's compatibility layout and LibreOffice can position a table
+    # relative to the first cell's text using a default 108-twip inset.
+    # Individual cell overrides alone do not move the table border.
+    margins = _property(table._tbl.tblPr, "w:tblCellMar", "w:tblLook",
+                        "w:tblCaption", "w:tblDescription")
+    for edge in ("start", "end"):
+        node = _cell_edge(margins, edge)
+        node.set(qn("w:w"), "0")
+        node.set(qn("w:type"), "dxa")
 
 
 def set_column_widths(table, widths: list[float]) -> None:

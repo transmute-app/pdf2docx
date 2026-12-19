@@ -33,8 +33,11 @@ def test_repeated_updates_leave_one_set_of_properties_in_order():
     doc.save(output)
     table = Document(output).tables[0]
     props = table._tbl.tblPr
-    assert tags(props) == ["tblW", "tblInd", "tblLayout", "tblLook"]
+    assert tags(props) == ["tblW", "tblInd", "tblLayout", "tblCellMar", "tblLook"]
     assert props.xpath("./w:tblInd/@w:w") == ["49"]
+    assert tags(props.find(qn("w:tblCellMar"))) == ["start", "end"]
+    assert props.xpath("./w:tblCellMar/*/@w:w") == ["0", "0"]
+    assert props.xpath("./w:tblCellMar/*/@w:type") == ["dxa", "dxa"]
     cell_props = table.cell(0, 0)._tc.tcPr
     assert tags(cell_props) == ["tcW", "tcBorders", "shd", "tcMar", "textDirection", "vAlign"]
     assert tags(cell_props.find(qn("w:tcMar"))) == ["start", "end"]
