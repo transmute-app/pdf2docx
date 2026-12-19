@@ -6,7 +6,7 @@ In most cases, one section per page. But in case multi-columns page, sections ar
 to distinguish these different layouts.
 
 .. note::
-    Currently, support at most two columns.
+    Sections can contain one, two or three columns.
 
 ::
 
@@ -38,6 +38,7 @@ class Section(BaseCollection):
             columns (list, optional): A list of Column instances. Defaults to None.
             parent (Sections, optional): Parent element. Defaults to None.
         """
+        self.separator = False
         self.space = space
         self.before_space = 0.0
         super().__init__(columns, parent)
@@ -52,6 +53,7 @@ class Section(BaseCollection):
         return {
             'bbox'   : tuple([x for x in self.bbox]),
             'num_cols'   : self.num_cols,
+            'separator'  : self.separator,
             'space'  : self.space,
             'before_space'  : self.before_space,
             'columns': super().store()
@@ -61,6 +63,7 @@ class Section(BaseCollection):
     def restore(self, raw:dict):
         '''Restore section from source dict.'''
         # bbox is maintained automatically based on columns
+        self.separator = raw.get('separator', False)
         self.space = raw.get('space', 0)   # space between adjacent columns
         self.before_space = raw.get('before_space', 0)   # space between adjacent columns
 
@@ -87,7 +90,7 @@ class Section(BaseCollection):
         # set section column
         section = doc.sections[-1]
         width_list = [c.bbox[2]-c.bbox[0] for c in self]
-        set_columns(section, width_list, self.space)
+        set_columns(section, width_list, self.space, separator=self.separator)
 
         # A section with start type nextColumn becomes a new page in
         # LibreOffice. A column break stays inside the same Word section.

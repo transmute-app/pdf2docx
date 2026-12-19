@@ -58,13 +58,14 @@ def set_equal_columns(section, num=2, space=0):
     col.set(qn('w:space'), str(int(20*space))) # basic unit 1/20 Pt
 
 
-def set_columns(section, width_list:list, space=0):
+def set_columns(section, width_list:list, space=0, *, separator=False):
     """Set section column count and space.
 
     Args:
         section : ``python-docx`` Section instance.
         width_list (list|tuple): Width of each column.
-        space (int, optional): Space between adjacent columns. Unit: Pt. Defaults to 0.
+        space (int, optional): Space between adjacent columns. Unit: Pt.
+        separator (bool): Draw a vertical rule between columns.
     
     Scheme::
 
@@ -86,6 +87,8 @@ def set_columns(section, width_list:list, space=0):
     cols.clear()
     cols.set(qn('w:num'), str(len(width_list)))
     cols.set(qn('w:equalWidth'), '0')
+    if separator:
+        cols.set(qn('w:sep'), '1')
 
     # insert column with width
     for w in width_list:
