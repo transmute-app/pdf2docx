@@ -43,8 +43,7 @@ from docx.shared import Pt
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
-from ..common.docx import record_page_start, reset_paragraph_format, set_columns
-from ..common.constants import MIN_LINE_SPACING
+from ..common.docx import add_section, current_section, record_page_start, set_columns
 from .BasePage import BasePage
 from ..layout.Sections import Sections
 from ..image.ImageBlock import ImageBlock
@@ -183,11 +182,9 @@ class Page(BasePage):
             doc (Document): ``python-docx`` document object
         '''
         # new page
-        if doc.paragraphs:
-            section = doc.add_section(WD_SECTION.NEW_PAGE)
-            reset_paragraph_format(doc.paragraphs[-1], Pt(MIN_LINE_SPACING))
-        else:
-            section = doc.sections[0] # a default section is there when opening docx
+        section = current_section(doc)
+        if section._sectPr.getprevious() is not None:
+            section = add_section(doc, WD_SECTION.NEW_PAGE)
 
         # New Word sections inherit the previous page's columns. Reset the
         # initial page section even when it is blank or starts with a spacer.
@@ -208,7 +205,7 @@ class Page(BasePage):
         record_page_start(doc, self.id)
         self.sections.make_docx(doc)
         # Keep a leading blank page when the next page starts a new section.
-        if not self.sections and not doc.paragraphs:
+        if not self.sections and section._sectPr.getprevious() is None:
             doc.add_paragraph()
 
  

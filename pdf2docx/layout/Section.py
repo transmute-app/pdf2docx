@@ -23,7 +23,7 @@ to distinguish these different layouts.
 from docx.enum.text import WD_BREAK
 from docx.shared import Pt
 from ..common.constants import MIN_LINE_SPACING
-from ..common.docx import reset_paragraph_format, set_columns
+from ..common.docx import current_section, reset_paragraph_format, set_columns
 from ..common.Collection import BaseCollection
 from .Column import Column
 
@@ -88,7 +88,7 @@ class Section(BaseCollection):
             doc (Document): ``python-docx`` document object
         '''
         # set section column
-        section = doc.sections[-1]
+        section = current_section(doc)
         width_list = [c.bbox[2]-c.bbox[0] for c in self]
         set_columns(section, width_list, self.space, separator=self.separator)
 
