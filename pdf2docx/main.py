@@ -3,6 +3,7 @@ import logging
 from functools import wraps
 from pathlib import Path
 from .converter import Converter
+from .selection import selection
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +15,7 @@ class PDF2DOCX:
     def convert(pdf_file:str,
                 docx_file:str=None,
                 password:str=None,
-                start:int=0,
+                start:int=None,
                 end:int=None,
                 pages:list=None,
                 batch_size:int=None,
@@ -25,8 +26,8 @@ class PDF2DOCX:
             pdf_file (str) : PDF filename to read from.
             docx_file (str, optional): docx filename to write to. Defaults to None.
             password (str): Password for encrypted pdf. Default to None if not encrypted.
-            start (int, optional): First page to process. Defaults to 0.
-            end (int, optional): Last page to process. Defaults to None.
+            start (int, optional): First page to process. Defaults to the first page.
+            end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
             kwargs (dict) : Configuration parameters.
@@ -42,7 +43,7 @@ class PDF2DOCX:
     @staticmethod
     def debug(pdf_file:str,
               password:str=None,
-              page:int=0,
+              page:int=None,
               docx_file:str=None,
               debug_pdf:str=None,
               layout_file:str='layout.json',
@@ -60,9 +61,7 @@ class PDF2DOCX:
                 Defaults to ``layout.json``.
             kwargs (dict)  : Configuration parameters.
         '''
-        # index starts from zero or one
-        if not kwargs.pop('zero_based_index', True):
-            page = max(page-1, 0)
+        page, _, _ = selection(page, None, None, kwargs.pop("zero_based_index", True))
 
         # explode exception directly if debug mode
         cv = Converter(pdf_file, password)
@@ -73,24 +72,19 @@ class PDF2DOCX:
 
 
     @staticmethod
-    def table(pdf_file, password: str = None, start: int = 0, end: int = None,
+    def table(pdf_file, password: str = None, start: int = None, end: int = None,
               pages: list = None, csv: str = None, **kwargs):
         '''Extract table content from pdf pages.
 
         Args:
             pdf_file (str) : PDF filename to read from.
             password (str): Password for encrypted pdf. Default to None if not encrypted.
-            start (int, optional): First page to process. Defaults to 0.
-            end (int, optional): Last page to process. Defaults to None.
+            start (int, optional): First page to process. Defaults to the first page.
+            end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             csv (str, optional): Write all tables to this UTF-8 CSV file.
         '''
-        # index starts from zero or one
-        if isinstance(pages, int): pages = [pages] # in case --pages=1
-        if not kwargs.pop('zero_based_index', True):
-            start = max(start-1, 0)
-            if end: end -= 1
-            if pages: pages = [i-1 for i in pages]
+        start, end, pages = selection(start, end, pages, kwargs.pop("zero_based_index", True))
 
         with Converter(pdf_file, password) as cv:
             if csv is None:
@@ -115,15 +109,8 @@ class PDF2DOCX:
             app.mainloop()
 
 
-def _convert(cv, output, start=0, end=None, pages=None, batch_size=None, **kwargs):
-    if isinstance(pages, int):
-        pages = [pages]
-    if not kwargs.pop("zero_based_index", True):
-        start = max(start - 1, 0)
-        if end:
-            end -= 1
-        if pages:
-            pages = [i - 1 for i in pages]
+def _convert(cv, output, start=None, end=None, pages=None, batch_size=None, **kwargs):
+    start, end, pages = selection(start, end, pages, kwargs.pop("zero_based_index", True))
 
     if batch_size is None:
         cv.convert(output, start, end, pages, **kwargs)

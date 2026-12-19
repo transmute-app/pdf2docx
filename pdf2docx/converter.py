@@ -15,6 +15,7 @@ from .common.docx import save_staged_docx
 from .errors import ConversionException, MakedocxException, page_operation
 from .page.Page import Page
 from .page.Pages import Pages
+from .selection import page_indexes
 from .settings import conversion_settings
 from .table.csv_export import write_tables_csv
 from .image.ImageSettings import ImageSettings
@@ -142,7 +143,7 @@ class Converter:
 
         Args:
             start (int, optional): First page to process. Defaults to 0, the first page.
-            end (int, optional): Last page to process. Defaults to None, the last page.
+            end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes to parse. Defaults to None.
             kwargs (dict, optional): Configuration parameters. 
         '''
@@ -167,20 +168,17 @@ class Converter:
         
         Args:
             start (int, optional): First page to process. Defaults to 0, the first page.
-            end (int, optional): Last page to process. Defaults to None, the last page.
+            end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes to parse. Defaults to None.
         '''
         logger.info('[1/4] Opening document...')
 
         self._authenticate()
 
-        # initialize empty pages
         num = len(self._fitz_doc)
+        selected = page_indexes(start, end, pages, num)
         self._pages.reset([Page(id=i, skip_parsing=True) for i in range(num)])
-
-        # set pages to parse
-        page_indexes = self._page_indexes(start, end, pages, num)
-        for i in page_indexes:
+        for i in selected:
             self._pages[i].skip_parsing = False
 
         return self
@@ -356,7 +354,7 @@ class Converter:
             on_progress (callable, optional): Called with (completed, total) after
                 each page render attempt in the parent process, before saving.
             start (int, optional): First page to process. Defaults to 0, the first page.
-            end (int, optional): Last page to process. Defaults to None, the last page.
+            end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.
@@ -423,11 +421,7 @@ class Converter:
             raise ValueError("Batched conversion does not support multiprocessing or debug mode")
 
         count = len(self.fitz_doc)
-        indexes = self._page_indexes(start, end, pages, count)
-        if pages is not None:
-            # As in load_pages(), normalize negative indexes and render each
-            # selected page once in document order. Keep continuous ranges lazy.
-            indexes = sorted({range(count)[index] for index in indexes})
+        indexes = page_indexes(start, end, pages, count)
         if not indexes:
             raise ConversionException("No pages selected.")
         self._pages.reset()
@@ -439,7 +433,7 @@ class Converter:
 
         Args:
             start (int, optional): First page to process. Defaults to 0, the first page.
-            end (int, optional): Last page to process. Defaults to None, the last page.
+            end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
             kwargs (dict, optional): Configuration parameters. Defaults to None.
         
@@ -526,7 +520,7 @@ class Converter:
         cv.load_pages()
 
         # the specified pages to process
-        all_indexes = cv._page_indexes(s, e, None, len(cv.fitz_doc))
+        all_indexes = page_indexes(s, e, None, len(cv.fitz_doc))
         num_pages = len(all_indexes)
 
         # page segment processed by this cpu
@@ -535,11 +529,11 @@ class Converter:
         seg_size = m + int(idx<n)
         seg_from = (m+1)*idx + min(n-idx, 0)
         seg_to = min(seg_from + seg_size, num_pages)
-        page_indexes = [all_indexes[i] for i in range(seg_from, seg_to)]
+        worker_pages = all_indexes[seg_from:seg_to]
 
         # now, mark the right pages
         for page in cv.pages: page.skip_parsing = True
-        for i in page_indexes: 
+        for i in worker_pages:
             cv.pages[i].skip_parsing = False
 
         # parse pages and serialize data for further processing
@@ -547,16 +541,3 @@ class Converter:
             .parse_pages(**kwargs) \
             .serialize(json_filename)
         cv.close()
-
-
-    @staticmethod
-    def _page_indexes(start, end, pages, pdf_len):
-        '''Parsing arguments.'''
-        if pages is not None:
-            indexes = [int(x) for x in pages]
-        else:
-            end = pdf_len if end is None else end
-            s = slice(int(start), int(end))
-            indexes = range(pdf_len)[s]
-        
-        return indexes
