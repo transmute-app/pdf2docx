@@ -19,6 +19,7 @@ from ..text.Line import Line, bullet_row
 from ..text.Lines import Lines
 from ..table.Cell import Cell
 from ..image.ImageBlock import ImageBlock
+from ..shape.Shape import Fill
 from ..table.TableBlock import TableBlock
 
 logger = logging.getLogger(__name__)
@@ -435,7 +436,17 @@ class Blocks(ElementCollection):
         # A slide split into several pictures has no paragraph flow. Avoid
         # adding the font baseline below each tile or moving a logo. Preserve
         # inline layout when ruling lines could still form cells.
-        if len(pictures) == len(self) > 1 and not self.parent.shapes:
+        # Presentation software commonly paints an opaque white page
+        # underneath the pictures. It carries no cell boundaries.
+        # A near-full-height composite can also be a single image after
+        # overlapping tiles were rendered together.
+        slide = len(pictures) > 1 or pictures[0].bbox.height >= self.parent.height * 0.9
+        if slide and len(pictures) == len(self) and all(
+            isinstance(shape, Fill) and shape.color == 0xFFFFFF
+            and shape.bbox.contains(self.parent.bbox)
+            for shape in self.parent.shapes
+        ):
+            self.parent.shapes.reset()
             floating = {id(line) for line in pictures}
         else:
             gap = float_image_ignorable_gap
