@@ -39,6 +39,13 @@ def test_import_without_legacy_module():
     )
 
 
+def test_leading_blank_page(report):
+    output = BytesIO()
+    with closing(Converter(stream=report)) as converter:
+        converter.convert(output, raw_exceptions=True)
+    assert [s.page_width.pt for s in Document(output).sections] == [400, 600, 400, 600, 400]
+
+
 def test_selected_pages_in_memory(report):
     output = BytesIO()
     with closing(Converter(stream=report)) as converter:

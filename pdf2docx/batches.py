@@ -57,9 +57,6 @@ def _append_batch(pdf, document, indexes: range, fonts: Fonts, options: dict) ->
     for page in pages:
         page.parse(**options)
         page.make_docx(document)
-        # A blank first page needs a paragraph so the next page starts a section.
-        if page.id == 0 and not document.paragraphs:
-            document.add_paragraph()
 
 
 def convert_batches(pdf, output: Path, batch_size: int, options: dict) -> None:
