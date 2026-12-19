@@ -8,6 +8,7 @@ Both raster images and vector graphics are considered:
   ``re``, ``m``, ``l`` and ``c``. They're detected by finding the contours with ``opencv``.
 """
 
+from contextlib import ExitStack, contextmanager
 import logging
 import math
 import pymupdf as fitz
@@ -42,11 +43,6 @@ class ImagesExtractor:
         Returns:
             fitz.Pixmap: The extracted pixmap.
         """
-        # hide text and images
-        stream_dict = self._hide_page_text_and_images(
-            self._page, rm_text=True, rm_image=rm_image
-        )
-
         if bbox is None:
             clip_bbox = self._page.rect
 
@@ -63,14 +59,8 @@ class ImagesExtractor:
         # - https://pymupdf.readthedocs.io/en/latest/faq.html#how-to-increase-image-resolution
         # - https://github.com/pymupdf/PyMuPDF/issues/181
         matrix = fitz.Matrix(zoom, zoom)
-        pix = self._page.get_pixmap(clip=clip_bbox, matrix=matrix)  # type: fitz.Pixmap
-
-        # recovery page if hide text
-        doc = self._page.parent
-        for xref, stream in stream_dict.items():
-            doc.update_stream(xref, stream)
-
-        return pix
+        with self._hide_page_text_and_images(self._page, rm_text=True, rm_image=rm_image):
+            return self._page.get_pixmap(clip=clip_bbox, matrix=matrix)
 
     def clip_page_to_dict(
         self,
@@ -376,8 +366,9 @@ class ImagesExtractor:
         return im_png.tobytes()
 
     @staticmethod
+    @contextmanager
     def _hide_page_text_and_images(page: fitz.Page, rm_text: bool, rm_image: bool):
-        """Hide page text and images."""
+        """Temporarily hide text and images, including objects shared by pages."""
         # NOTE: text might exist in both content stream and form object stream
         # - content stream, i.e. direct page content
         # - form object, i.e. contents referenced by this page
@@ -403,11 +394,12 @@ class ImagesExtractor:
 
         # (2) hide image
         # https://github.com/pymupdf/PyMuPDF/issues/338
+        img_names = [item[7] for item in page.get_images(full=True)] if rm_image else []
+
         def hide_images(stream):
             res = stream
             found = False
             # image names, e.g. [[270, 0, 261, 115, 8, 'DeviceRGB', '', 'Im1', 'DCTDecode']]
-            img_names = [item[7] for item in page.get_images(full=True)]
             for k in img_names:
                 bk = f"/{k} Do".encode()
                 if bk in stream:
@@ -415,22 +407,20 @@ class ImagesExtractor:
                     res = res.replace(bk, b"")
             return res, found
 
-        doc = page.parent  # type: fitz.Document
-        source = {}
-        for xref in xref_list:
-            src = doc.xref_stream(xref)
-
-            # try to hide text
-            stream, found_text = hide_text(src) if rm_text else (src, False)
-
-            # try to hide images
-            stream, found_images = hide_images(stream) if rm_image else (stream, False)
-
-            if found_text or found_images:
-                doc.update_stream(xref, stream)
-                source[xref] = src  # save original stream
-
-        return source
+        doc = page.parent
+        with ExitStack() as restore:
+            # A form can be referenced multiple times. Always retain its first
+            # stream and unwind even if a subsequent edit or rendering fails.
+            for xref in dict.fromkeys(xref_list):
+                src = doc.xref_stream(xref)
+                if not src:
+                    continue
+                stream, found_text = hide_text(src) if rm_text else (src, False)
+                stream, found_images = hide_images(stream) if rm_image else (stream, False)
+                if found_text or found_images:
+                    restore.callback(doc.update_stream, xref, src)
+                    doc.update_stream(xref, stream)
+            yield
 
     @staticmethod
     def _recover_pixmap(doc: fitz.Document, item: list):
