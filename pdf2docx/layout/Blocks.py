@@ -151,7 +151,7 @@ class Blocks(ElementCollection):
 
         # detect floating images
         self.reset(instances) \
-            ._identify_floating_images(float_image_ignorable_gap) \
+            ._identify_floating_images(float_image_ignorable_gap, line_overlap_threshold) \
             ._remove_overlapped_lines(line_overlap_threshold)
 
 
@@ -371,18 +371,28 @@ class Blocks(ElementCollection):
     # ----------------------------------------------------------------------------------
     # internal methods
     # ----------------------------------------------------------------------------------
-    def _identify_floating_images(self, float_image_ignorable_gap:float):
+    def _identify_floating_images(self, float_image_ignorable_gap:float, line_overlap_threshold:float):
         '''Identify floating image lines and convert to ImageBlock.'''
-        # group lines by connectivity
-        groups = self.group_by_connectivity(dx=-float_image_ignorable_gap, dy=-float_image_ignorable_gap)
-        
-        # Connectivity groups contain sets of indices. Walk the original lines
-        # to preserve the document paint order even across disjoint groups.
-        floating = {id(line) for group in groups if len(group) > 1
-                    for line in group if line.image_spans}
-        for line in self:
-            # Even a very small stencil must remain anchored to its scan.
-            if id(line) not in floating and not (line.spans and getattr(line.spans[0], 'mrc', None)):
+        pictures = [line for line in self if line.image_spans]
+        if not pictures:
+            return self
+
+        gap = float_image_ignorable_gap
+        groups = self.group_by_connectivity(dx=-gap, dy=-gap)
+        floating = {id(line) for group in groups if len(group) > 1 for line in group}
+
+        # Shrinking both boxes by the gap can erase a short caption or tiny
+        # icon. An image and its label must never compete as duplicate text.
+        # Decide all anchors before clearing any bounds to retain paint order.
+        for line in pictures:
+            if id(line) in floating or line.spans[0].mrc:
+                continue
+            if any(other is not line and line.get_main_bbox(other, line_overlap_threshold)
+                   for other in self):
+                floating.add(id(line))
+
+        for line in pictures:
+            if id(line) not in floating and not line.spans[0].mrc:
                 continue
             float_image = ImageBlock().from_image(line.spans[0])
             float_image.set_float_image_block()
