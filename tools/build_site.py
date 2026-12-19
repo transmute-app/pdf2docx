@@ -1,11 +1,16 @@
 """Build the static guide and its downloadable example from this checkout."""
 
+import ast
+from hashlib import sha256
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from docx import Document
+from lxml import html
 import pymupdf
 
 from pdf2docx import Converter
@@ -71,6 +76,42 @@ def preview(source, image):
         pdf[0].get_pixmap(matrix=pymupdf.Matrix(2, 2)).save(image)
 
 
+def prepare_pages(output):
+    """Check local links and give cached assets a new URL when bytes change."""
+    output = output.resolve()
+    pages = {path: html.parse(str(path)) for path in output.rglob("*.html")}
+    for page, tree in pages.items():
+        ids = tree.xpath("//@id")
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"Duplicate ID on {page}")
+        source = page.read_text(encoding="utf-8")
+        for code in tree.xpath("//pre/code"):
+            example = code.text_content()
+            if example.startswith(("from ", "import ")):
+                ast.parse(example, filename=page.name)
+        for link in tree.xpath("//@href | //@src"):
+            url = urlsplit(link)
+            if url.scheme or url.netloc:
+                continue
+            target = (page.parent / url.path).resolve() if url.path else page
+            if target.is_dir():
+                target /= "index.html"
+            if not target.is_relative_to(output) or not target.is_file():
+                raise ValueError(f"Missing local file on {page.name}: {link}")
+            if url.fragment and target in pages:
+                if url.fragment not in pages[target].xpath("//@id"):
+                    raise ValueError(f"Missing section on {page.name}: {link}")
+            if target in pages or url.query or url.fragment:
+                continue
+            version = sha256(target.read_bytes()).hexdigest()[:12]
+            source = re.sub(
+                rf'((?:src|href)="){re.escape(link)}"',
+                lambda match: f'{match[1]}{link}?v={version}"',
+                source,
+            )
+        page.write_text(source, encoding="utf-8")
+
+
 def build():
     output = Path("build/site")
     shutil.copytree("site", output, dirs_exist_ok=True)
@@ -107,6 +148,7 @@ def build():
             timeout=90,
         )
         preview(root / "report.pdf", output / "converted.png")
+    prepare_pages(output)
 
 
 if __name__ == "__main__":
