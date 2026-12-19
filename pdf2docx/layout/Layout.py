@@ -177,3 +177,13 @@ class Layout(Element, ABC):
             settings['lines_left_aligned_threshold'],
             settings['lines_right_aligned_threshold'],
             settings['lines_center_aligned_threshold'])
+
+        # All splitting, spacing and decoration now use the final glyphs.
+        # Compact text in tables too, as each cell parses its own layout.
+        if settings.get("_compact"):
+            for block in self.blocks.text_blocks:
+                for line in block.lines:
+                    for span in line.spans.text_spans:
+                        span.compact()
+                if block.drop_cap:
+                    block.drop_cap.compact()

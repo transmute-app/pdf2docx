@@ -88,6 +88,12 @@ class TextSpan(Element):
         '''Set span text directly in case no chars are stores, e.g. restored from json.'''
         self._text = constants.xml_text(value)
 
+    def compact(self):
+        """Retain the same text and geometry as a serialized span after layout."""
+        if self.chars:
+            self._text = self.text
+            self.chars = []
+
     def cal_bbox(self):
         '''Calculate bbox based on contained instances.'''
         bbox = fitz.Rect()

@@ -33,7 +33,7 @@ def _parse_segment(source, password, indexes, settings, destination):
     with Converter(source, password) as converter:
         converter._authenticate()
         converter.pages.reset([Page(id=i, skip_parsing=False) for i in indexes])
-        converter.parse_document(**settings).parse_pages(**settings)
+        converter.pages.parse(converter.fitz_doc, finalize=True, **settings)
         data = converter.store()
         data["page_cnt"] = len(converter.fitz_doc)
         with destination.open("w", encoding="utf-8") as stream:
