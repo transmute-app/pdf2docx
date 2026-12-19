@@ -533,6 +533,12 @@ class Blocks(ElementCollection):
             h = span.bbox.height if line.is_horizontal_text else span.bbox.width
             return round(h, 2)
 
+        def display_size_change(first, second):
+            # A single line spacing cannot fit both a large display title
+            # and its byline. Keep inline changes within the same row.
+            small, large = sorted((line_height(first), line_height(second)))
+            return large >= 14 and large >= 1.8 * small
+
         def common_vertical_spacing():
             """A frequent overlap is not a negative paragraph gap."""
             if len(self) < 2:
@@ -573,6 +579,9 @@ class Blocks(ElementCollection):
                 elif block.image_spans or ref_line.image_spans:
                     start_new_block = True
                 
+                elif display_size_change(ref_line, block):
+                    start_new_block = True
+
                 # lower than common line spacing: needn't to create new text block
                 elif vertical_distance(ref_line, block)<=ref_dis+1.0 and \
                     ref_dis<=max_line_spacing_ratio*line_height(ref_line):
