@@ -345,16 +345,20 @@ class Hyperlink(Shape):
         '''Initialize from raw dict. Note the type must be determined in advance.'''
         super().__init__(raw)
 
-        # set uri
         self.uri = raw.get('uri', '')
+        self.target_page = raw.get('target_page')
         
 
     def store(self):
         res = super().store()
-        res.update({
-            'uri': self.uri
-        })
+        res.update(self.destination)
         return res
+
+    @property
+    def destination(self):
+        if self.target_page is not None:
+            return {'target_page': self.target_page}
+        return {'uri': self.uri}
 
 
     @property

@@ -291,7 +291,7 @@ class TextSpan(Element):
             self.style.append({
                 'type': rect.type,
                 'color': rect.color,
-                'uri': rect.uri
+                **rect.destination
             })
             return True
 
@@ -372,7 +372,10 @@ class TextSpan(Element):
         # Create hyperlink in particular, otherwise add a run directly
         for style in self.style:
             if style['type']==RectType.HYPERLINK.value and self.text.strip():
-                docx_run = docx.add_hyperlink(paragraph, style['uri'], self.text)
+                if 'target_page' in style:
+                    docx_run = docx.add_page_link(paragraph, style['target_page'], self.text)
+                else:
+                    docx_run = docx.add_hyperlink(paragraph, style['uri'], self.text)
                 break
         else:
             docx_run = paragraph.add_run(self.text)
@@ -409,7 +412,10 @@ class TextSpan(Element):
         for style in self.style:
             if style['type'] == RectType.HYPERLINK.value:
                 color = color or style.get('color', 0)
-                if not any(item['type'] == RectType.UNDERLINE.value for item in self.style):
+                # Internal references, such as a printed table of contents,
+                # retain their original typography even in a partial export.
+                if 'target_page' not in style and not any(
+                        item['type'] == RectType.UNDERLINE.value for item in self.style):
                     docx_run.font.underline = True
                 break
         docx_run.font.color.rgb = RGBColor(*rgb_component(color))
