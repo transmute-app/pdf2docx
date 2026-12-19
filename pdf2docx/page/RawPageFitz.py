@@ -9,6 +9,7 @@ from .RawPage import RawPage
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
+from ..image.Gradients import extract_gradients
 from ..shape.Paths import Paths
 from ..common.constants import xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
@@ -35,9 +36,10 @@ class RawPageFitz(RawPage):
         drawings, text_blocks, charts = extract_charts(
             self.page_engine, drawings, text_blocks, image_blocks, hyperlinks, settings
         )
+        drawings, gradients = extract_gradients(self.page_engine, drawings, settings)
         shapes, images = self._preprocess_shapes(drawings, **settings)
         images.extend(charts)
-        pictures = self._order_pictures(image_blocks, images)
+        pictures = self._order_pictures(image_blocks, gradients + images)
         if hyperlinks and pictures and not self.page_engine.rotation:
             pictures = self._remove_link_strips(pictures, hyperlinks, text_blocks)
         raw_dict['blocks'] = text_blocks + pictures
