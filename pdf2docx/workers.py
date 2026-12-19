@@ -10,6 +10,7 @@ from traceback import format_exc
 
 from .errors import ConversionException, checkpoint, wait_timeout
 from .page.Page import Page
+from .page.layout import restore_layout
 
 
 def _chunks(indexes, requested):
@@ -124,6 +125,12 @@ def parse_in_workers(converter, indexes, settings):
             paths.append(path)
             jobs.append((_parse_segment, (source, converter.password, segment, settings, path)))
         _run_workers(jobs)
-        for path in paths:
-            checkpoint()
-            converter.deserialize(path)
+
+        def results():
+            for path in paths:
+                checkpoint()
+                with path.open(encoding="utf-8") as stream:
+                    yield json.load(stream)
+
+        pages = restore_layout(results(), len(converter.fitz_doc), selected=indexes)
+        converter.pages.reset(pages)
