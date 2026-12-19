@@ -41,7 +41,7 @@ def test_every_pair_agrees_with_brute_force(dx, dy):
             x, y = rng.randrange(16), rng.randrange(16)
             boxes.append([x, y, x + rng.randint(1, 9), y + rng.randint(1, 9)])
         original = [box[:] for box in boxes]
-        graph = rectangle_connections(boxes, dx, dy)
+        graph = rectangle_connections(iter(boxes), dx, dy)
         assert boxes == original
         for i, a in enumerate(boxes):
             assert graph[i] == {

@@ -145,7 +145,7 @@ class Collection(BaseCollection, IText):
             * Checking intersections between paths is actually a Rectangle-Intersection 
               problem, studied already in many literatures.
         """
-        index_groups = rectangle_connections([item.bbox for item in self], dx, dy)
+        index_groups = rectangle_connections((item.bbox for item in self), dx, dy)
         # search graph -> grouped index of instance
         groups = graph_bfs(index_groups)
         groups = [self.__class__([self._instances[i] for i in group]) for group in groups]

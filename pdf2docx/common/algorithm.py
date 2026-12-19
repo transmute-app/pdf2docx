@@ -81,10 +81,11 @@ def _graph_bfs_from_node(graph, start):
 # -------------------------------------------------------------------------------------------
 def rectangle_connections(boxes, dx, dy):
     """Return the adjacency sets of padded rectangles sharing positive area."""
-    index_groups = [set() for _ in boxes]
+    index_groups = []
     edges = []
     padding = (-dx, -dy, dx, dy)
     for i, rect in enumerate(boxes):
+        index_groups.append(set())
         points = [a + b for a, b in zip(rect, padding)]
         # Negative tolerances can shrink a tiny picture past its center.
         # An empty rectangle never connects two unrelated elements.
