@@ -34,7 +34,7 @@ class RawPageFitz(RawPage):
         drawings = self.page_engine.get_cdrawings()
         shapes, images = self._preprocess_shapes(drawings, **settings)
         hyperlinks = self._preprocess_hyperlinks(drawings)
-        pictures = image_blocks + images
+        pictures = self._order_pictures(image_blocks, images)
         if hyperlinks and pictures and not self.page_engine.rotation:
             pictures = self._remove_link_strips(pictures, hyperlinks, text_blocks)
         raw_dict['blocks'] = text_blocks + pictures
@@ -125,6 +125,38 @@ class RawPageFitz(RawPage):
         
         return ImagesExtractor(self.page_engine).extract_images(settings['clip_image_res_ratio'])
 
+
+    def _order_pictures(self, bitmaps, vectors):
+        """Emit rasterized backgrounds before the images painted over them.
+
+        Word also uses document order for overlapping anchors. Only move a
+        containing vector layer if the PDF painted the bitmap after the paths
+        in that area. A later overlay may deliberately obscure part of it.
+        """
+        if not bitmaps or not vectors:
+            return bitmaps + vectors
+
+        paint = self.page_engine.get_bboxlog()
+        images = {tuple(round(v, 1) for v in box): i
+                  for i, (kind, box) in enumerate(paint) if kind == "fill-image"}
+        paths = [(i, fitz.Rect(box)) for i, (kind, box) in enumerate(paint)
+                 if kind in ("fill-path", "stroke-path", "fill-shade")]
+        backgrounds, overlays = [], []
+        for vector in vectors:
+            bounds = fitz.Rect(vector["bbox"])
+            covered = [fitz.Rect(item["bbox"]) for item in bitmaps
+                       if bounds.intersects(item["bbox"])]
+
+            def painted_last(box):
+                index = images.get(tuple(round(v, 1) for v in box))
+                return (index is not None and bounds.contains(box) and bounds != box
+                        and not any(i > index and path.intersects(box) for i, path in paths))
+
+            if covered and all(painted_last(box) for box in covered):
+                backgrounds.append(vector)
+            else:
+                overlays.append(vector)
+        return backgrounds + bitmaps + overlays
 
     def _preprocess_shapes(self, drawings, **settings):
         '''Identify iso-oriented paths and convert vector graphic paths to pixmap.'''
