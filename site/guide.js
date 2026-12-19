@@ -9,7 +9,7 @@ const formats = document.querySelectorAll("[data-format]")
 for (const button of formats) {
   button.addEventListener("click", () => {
     choose(formats, button, (item, active) => {
-      document.querySelector(`.paper img[src="${item.dataset.format}.png"]`).hidden = !active
+      document.querySelector(`.paper img[data-preview="${item.dataset.format}"]`).hidden = !active
     })
   })
 }

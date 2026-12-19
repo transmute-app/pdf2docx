@@ -38,6 +38,8 @@ python -m http.server --directory build/site
 ```
 
 The builder converts a generated report and renders both files for the preview.
+It checks relative links, section IDs and Python syntax, then versions linked
+assets using a content digest so cached copies refresh after a change.
 GitHub Pages deploys on site changes merged into main. Run the Documentation
 workflow on main to refresh the example after converter changes.
 
