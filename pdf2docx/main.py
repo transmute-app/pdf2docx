@@ -133,15 +133,8 @@ def _convert(cv, output, start=0, end=None, pages=None, batch_size=None, **kwarg
 
 @wraps(PDF2DOCX.convert)
 def parse(pdf_file, docx_file=None, password=None, *args, **kwargs):
-    # Opening the source has always raised. Only handle conversion errors
-    # for callers of the Python shortcut, never for the command line.
     with Converter(pdf_file, password) as cv:
-        try:
-            _convert(cv, docx_file, *args, **kwargs)
-        except Exception as exc:
-            if kwargs.get("raw_exceptions", False):
-                raise
-            logger.error("%s", exc)
+        _convert(cv, docx_file, *args, **kwargs)
 
 
 def main():

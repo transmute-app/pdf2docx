@@ -12,10 +12,13 @@ import pymupdf as fitz
 from docx import Document
 
 from .common.docx import save_staged_docx
+from .errors import ConversionException, MakedocxException, page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 from .settings import conversion_settings
 from .image.ImageSettings import ImageSettings
+
+__all__ = ["Converter", "ConversionException", "MakedocxException"]
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +68,11 @@ class Converter:
     def pages(self): return self._pages
 
 
+    @property
+    def skipped_pages(self) -> tuple[int, ...]:
+        """Zero-based indexes skipped by the last best-effort conversion."""
+        return tuple(page.id for page in self._pages if page.failed)
+
     def __enter__(self):
         return self
 
@@ -85,7 +93,7 @@ class Converter:
             'debug'                          : False,  # plot layout if True
             'ocr'                            : 0,      # 0 for visible text, 2 for an existing hidden text layer
             'sort'                           : False,  # sort text by reading position during extraction
-            'ignore_page_error'              : True,   # not break the conversion process due to failure of a certain page if True
+            'ignore_page_error'              : False,  # opt into partial results on page errors
             'multi_processing'               : False,  # convert pages with multi-processing if True
             'cpu_count'                      : 0,      # working cpu count when convert pages with multi-processing
             'min_section_height'             : 20.0,   # The minimum height of a valid section.
@@ -190,20 +198,13 @@ class Converter:
         logger.info('[3/4] Parsing pages...')
 
         kwargs = conversion_settings(self.default_settings, kwargs)
-        pages = [page for page in self._pages if not page.skip_parsing]
+        pages = [page for page in self._pages if not page.skip_parsing and not page.failed]
         num_pages = len(pages)
         for i, page in enumerate(pages, start=1):
             pid = page.id + 1
             logger.info('(%d/%d) Page %d', i, num_pages, pid)
-            try:
+            with page_operation(page, "parsing", kwargs):
                 page.parse(**kwargs)
-            except Exception as e:
-                if kwargs['raw_exceptions']:
-                    raise
-                if not kwargs['debug'] and kwargs['ignore_page_error']:
-                    logger.error('Ignore page %d due to parsing page error: %s', pid, e)
-                else:
-                    raise ConversionException(f'Error when parsing page {pid}: {e}')
 
         return self
 
@@ -226,7 +227,7 @@ class Converter:
         kwargs = conversion_settings(self.default_settings, kwargs)
         # check parsed pages
         parsed_pages = list(filter(
-            lambda page: page.finalized, self._pages
+            lambda page: page.finalized and not page.failed, self._pages
         ))
         if not parsed_pages:
             raise ConversionException('No parsed pages. Please parse page first.')
@@ -239,24 +240,26 @@ class Converter:
 
         self._check_destination(filename_or_stream)
 
-        # create page by page        
-        docx_file = Document() 
+        docx_file = Document()
+        completed = []
         num_pages = len(parsed_pages)
         for i, page in enumerate(parsed_pages, start=1):
-            if not page.finalized: continue # ignore unparsed pages
-            pid = page.id + 1
-            logger.info('(%d/%d) Page %d', i, num_pages, pid)
-            try:
+            logger.info("(%d/%d) Page %d", i, num_pages, page.id + 1)
+            with page_operation(page, "rendering", kwargs):
                 page.make_docx(docx_file)
-            except Exception as e:
-                if kwargs['raw_exceptions']:
-                    raise
-                if not kwargs['debug'] and kwargs['ignore_page_error']:
-                    logger.error('Ignore page %d due to making page error: %s', pid, e)
-                else:
-                    raise MakedocxException(f'Error when make page {pid}: {e}')
+            if page.failed:
+                # A failed page may already have appended paragraphs, media
+                # and relationships. Rebuild only on explicit recovery, without
+                # replaying progress events or retaining the failed content.
+                docx_file = Document()
+                for previous in completed:
+                    previous.make_docx(docx_file)
+            else:
+                completed.append(page)
             if on_progress is not None:
                 on_progress(i, num_pages)
+        if not completed:
+            raise ConversionException("No pages were rendered successfully.")
 
         if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
             docx_file.save(filename_or_stream)
@@ -276,7 +279,8 @@ class Converter:
         return {
             'filename': os.path.basename(self.filename_pdf or ""),
             'page_cnt': len(self._pages), # count of all pages
-            'pages'   : [page.store() for page in self._pages if page.finalized], # parsed pages only
+            'pages'   : [page.store() for page in self._pages if page.finalized and not page.failed],
+            'skipped' : list(self.skipped_pages),
         }
 
 
@@ -287,6 +291,9 @@ class Converter:
             num = data.get('page_cnt', 100)
             self._pages.reset([Page(id=i, skip_parsing=True) for i in range(num)])
         
+        for index in data.get('skipped', []):
+            self._pages[index].failed = True
+
         # restore pages
         for raw_page in data.get('pages', []):
             idx = raw_page.get('id', -1)
@@ -348,8 +355,10 @@ class Converter:
             start (int, optional): First page to process. Defaults to 0, the first page.
             end (int, optional): Last page to process. Defaults to None, the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
+            ignore_page_error (bool): Skip failed pages and report them in skipped_pages.
+            raw_exceptions (bool): Raise original page errors without wrapping or skipping.
             kwargs (dict, optional): Configuration parameters. Defaults to None.
-        
+
         Refer to :py:meth:`~pdf2docx.converter.Converter.default_settings` for detail of 
         configuration parameters.
         
@@ -417,6 +426,7 @@ class Converter:
             indexes = sorted({range(count)[index] for index in indexes})
         if not indexes:
             raise ConversionException("No pages selected.")
+        self._pages.reset()
         convert_batches(self.fitz_doc, destination, batch_size, options, indexes, on_progress)
 
 
@@ -439,7 +449,9 @@ class Converter:
         # get parsed tables
         tables = []
         for page in self._pages:
-            if page.finalized: tables.extend(page.extract_tables(**settings))
+            if page.finalized and not page.failed:
+                with page_operation(page, "extracting tables from", settings):
+                    tables.extend(page.extract_tables(**settings))
 
         return tables
 
@@ -528,10 +540,3 @@ class Converter:
             indexes = range(pdf_len)[s]
         
         return indexes
-
-
-class ConversionException(Exception): 
-    pass
-
-class MakedocxException(ConversionException): 
-    pass

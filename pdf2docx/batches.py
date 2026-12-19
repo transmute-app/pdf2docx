@@ -15,6 +15,7 @@ from docx.opc.part import Part
 
 from .common.docx import save_staged_docx
 from .font.Fonts import Fonts
+from .errors import page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 
@@ -62,15 +63,17 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, to
     pages = Pages([Page(id=i, skip_parsing=False) for i in indexes])
     pages.parse(pdf, fonts=fonts, **options)
     for completed, page in enumerate(pages, start + 1):
-        page.parse(**options)
-        page.make_docx(document)
+        with page_operation(page, "parsing", options):
+            page.parse(**options)
+        with page_operation(page, "rendering", options):
+            page.make_docx(document)
         if on_progress is not None:
             on_progress(completed, total)
 
 
 def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
     fonts = Fonts.extract(pdf)
-    options.update(raw_exceptions=True, ignore_page_error=False)
+    options["ignore_page_error"] = False
     with TemporaryDirectory(dir=output.parent) as scratch:
         directory = Path(scratch)
         document = Document()

@@ -54,7 +54,7 @@
       <pre><code>from pdf2docx import Converter
 
 with Converter("report.pdf") as pdf:
-    pdf.convert("report.docx", raw_exceptions=True)</code></pre>
+    pdf.convert("report.docx")</code></pre>
       <div class="snippet"><code>pdf2docx convert report.pdf report.docx</code></div>
       <h3>In-memory conversion</h3>
       <p>For a PDF received as bytes, supply <code>stream=</code> and an explicit destination. The caller owns the output stream. Rewind it before reading, or call <code>getvalue()</code> on a <code>BytesIO</code> buffer.</p>
@@ -65,7 +65,7 @@ from pdf2docx import Converter
 source = Path("report.pdf").read_bytes()
 output = BytesIO()
 with Converter(stream=source) as pdf:
-    pdf.convert(output, raw_exceptions=True)
+    pdf.convert(output)
 docx_bytes = output.getvalue()</code></pre>
       <h3>Password-protected documents</h3>
       <p>Pass <code>password=</code> when opening the PDF. In an interactive program, use <code>getpass.getpass()</code> to read it without displaying it on screen.</p>
@@ -145,9 +145,17 @@ def report(done, total):
     print(f"{done} of {total} pages rendered")
 
 with Converter("report.pdf") as pdf:
-    pdf.convert("report.docx", on_progress=report,
-                raw_exceptions=True)</code></pre>
-      <p>Use <code>raw_exceptions=True</code> to stop on the original page error. Raising from the callback also stops the job. Filesystem outputs replace the previous document only after saving succeeds. A failed write to a caller-owned stream may leave partial data.</p>
+    pdf.convert("report.docx", on_progress=report)</code></pre>
+      <h3>Upgrading from 0.6.0</h3>
+      <p>Conversion on <code>main</code> stops on the first page error by default. The Python shortcut <code>parse()</code> also raises on failure. Catch <code>pdf2docx.ConversionException</code> for page errors. The message gives a one-based page number. To receive the original exception directly, pass <code>raw_exceptions=True</code>.</p>
+      <p>If partial results are useful, opt in with <code>ignore_page_error=True</code> during regular conversion or table extraction. Check <code>skipped_pages</code> for zero-based indexes. Debug mode, raw exceptions and batch mode always stop on a page error.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.convert("partial.docx", ignore_page_error=True)
+    for index in pdf.skipped_pages:
+        print(f"Skipped page {index + 1}")</code></pre>
+      <p>Raising from the callback also stops the job. Filesystem outputs replace the previous document only after saving succeeds. A failed write to a caller-owned stream may leave partial data.</p>
       <h3>Application logs</h3>
       <p>The Python API uses the <code>pdf2docx</code> logger. Configure logging in your application to see progress and warnings. The command-line tool writes its own diagnostics to standard error.</p>
     </section>
