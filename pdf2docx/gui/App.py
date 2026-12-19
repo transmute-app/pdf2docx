@@ -1,37 +1,43 @@
-'''Main window for ``pdf2docx`` graphic user interface.'''
+"""Window, keyboard shortcuts and lifecycle for the optional Tk app."""
 
-import sys
-from tkinter import Tk, messagebox
+import tkinter as tk
+from tkinter import messagebox, ttk
+
 from .MainFrame import MainFrame
 
 
-class App(Tk):
-    '''Simple graphic user interface.'''
-    def __init__(self, title:str='App', width:int=300, height:int=200):
-        '''Top app window.'''
+class App(tk.Tk):
+    def __init__(self, title="PDF to Word", width=720, height=510):
         super().__init__()
         self.title(title)
-        self.geometry(f'{width}x{height}')
-        self.resizable(0, 0) # not allowed to change size
-
-        # layout on the root window
-        self.__create_widgets()
-
-        # Quit window
-        self.protocol("WM_DELETE_WINDOW", self._on_closing)
-
-
-    def __create_widgets(self):
+        style = ttk.Style(self)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
         self.widget = MainFrame(self)
-        self.widget.grid(column=0, row=0)
-
+        self.widget.pack(fill="both", expand=True)
+        self.update_idletasks()
+        minimum = (max(520, self.widget.winfo_reqwidth()), self.widget.winfo_reqheight())
+        self.minsize(*minimum)
+        self.geometry(f"{max(minimum[0], width)}x{max(minimum[1], height)}")
+        self.protocol("WM_DELETE_WINDOW", self._on_closing)
+        modifier = "Command" if self.tk.call("tk", "windowingsystem") == "aqua" else "Control"
+        self.bind(f"<{modifier}-o>", lambda _: self.widget.add_button.invoke())
+        self.bind("<Escape>", lambda _: self.widget.cancel())
 
     def _on_closing(self):
-        if messagebox.askokcancel("Quit", "Do you want to quit?"):
+        if not self.widget.running:
             self.destroy()
-            sys.exit(0)
+        elif messagebox.askokcancel(
+            "Stop converting and quit?",
+            "Completed documents will be kept. The current conversion will stop at the next checkpoint.",
+            parent=self,
+        ):
+            if self.widget.running:
+                self.widget.close_when_done = True
+                self.widget.cancel()
+            else:
+                self.destroy()
 
 
 if __name__ == "__main__":
-    app = App(title='PDF_2_Docx Converter', width=500, height=600)
-    app.mainloop()
+    App().mainloop()

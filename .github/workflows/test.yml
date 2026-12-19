@@ -108,4 +108,5 @@ jobs:
       - name: Install and test the packaged wheel
         env:
           MINIMUM: ${{ matrix.minimum }}
+          PDF2DOCX_TEST_TK: ${{ runner.os == 'Linux' && matrix.python == '3.13' && '1' || '0' }}
         run: python -I tools/test_wheel.py

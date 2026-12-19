@@ -111,7 +111,7 @@ class PDF2DOCX:
 
         from .gui.App import App
         try:
-            app = App(title="PDF to Word", width=500, height=600)
+            app = App()
         except TclError as exc:
             raise ConversionException(
                 "Tk could not open a window. Check your display or use pdf2docx convert."
