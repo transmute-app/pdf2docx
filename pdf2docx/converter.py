@@ -1,9 +1,9 @@
 '''PDF to Docx Converter.'''
 import json
 import logging
-import tempfile
 import os
 from multiprocessing import Pool, cpu_count
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import AnyStr, IO, Union
@@ -11,6 +11,7 @@ from typing import AnyStr, IO, Union
 import pymupdf as fitz
 from docx import Document
 
+from .common.docx import save_staged_docx
 from .page.Page import Page
 from .page.Pages import Pages
 
@@ -229,12 +230,10 @@ class Converter:
         if not filename_or_stream:
             if self.filename_pdf:
                 filename_or_stream = os.path.splitext(self.filename_pdf)[0] + ".docx"
-                self._check_destination(filename_or_stream)
             else:
                 raise ConversionException("Please specify a docx file name or a file-like object to write.")
 
-        else:
-            self._check_destination(filename_or_stream)
+        self._check_destination(filename_or_stream)
 
         # create page by page        
         docx_file = Document() 
@@ -259,14 +258,9 @@ class Converter:
             docx_file.save(filename_or_stream)
             return
 
-        destination = os.fsdecode(filename_or_stream)
-        # Keep the previous document intact until the ZIP writer has closed.
-        with tempfile.TemporaryDirectory(dir=os.path.dirname(destination) or ".") as scratch:
-            staged = os.path.join(scratch, "result.docx")
-            docx_file.save(staged)
-            if os.path.isfile(destination):
-                os.chmod(staged, os.stat(destination).st_mode & 0o777)
-            os.replace(staged, destination)
+        destination = Path(os.fsdecode(filename_or_stream))
+        with TemporaryDirectory(dir=destination.parent) as scratch:
+            save_staged_docx(docx_file, destination, Path(scratch))
 
 
     # -----------------------------------------------------------------------
@@ -401,7 +395,6 @@ class Converter:
         untouched. This method does not populate the parsed pages collection.
         on_progress(completed, total) runs after each page, before saving.
         """
-        from pathlib import Path
         from .batches import convert_batches
 
         if type(batch_size) is not int or batch_size < 1:

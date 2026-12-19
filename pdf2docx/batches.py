@@ -13,6 +13,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
 
+from .common.docx import save_staged_docx
 from .font.Fonts import Fonts
 from .page.Page import Page
 from .page.Pages import Pages
@@ -75,6 +76,4 @@ def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, 
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 
-        staged = directory / "result.docx"
-        document.save(str(staged))
-        staged.replace(output)
+        save_staged_docx(document, output, directory)
