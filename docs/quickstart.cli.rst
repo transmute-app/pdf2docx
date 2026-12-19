@@ -84,12 +84,12 @@ Batched conversion cannot run with multiprocessing.
 Multi-Processing
 --------------------------
 
-Turn on multi-processing with default count of CPU::
+Use up to eight workers, limited by available CPUs and selected pages::
 
   $ pdf2docx convert test.pdf test.docx --multi_processing=True
 
-Specify the count of CPUs::
+Limit the number of workers for a selection of pages::
 
-  $ pdf2docx convert test.pdf test.docx --multi_processing=True --cpu_count=4
+  $ pdf2docx convert test.pdf test.docx --multi_processing=True --cpu_count=2 --pages=0,2,4
 
 .. include:: footer.rst

@@ -2,7 +2,6 @@
 import json
 import logging
 import os
-from multiprocessing import Pool, cpu_count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -309,7 +308,7 @@ class Converter:
 
     def deserialize(self, filename:str):
         '''Load parsed pages from specified JSON file.'''
-        with open(filename, 'r') as f:
+        with open(filename, 'r', encoding='utf-8') as f:
             data = json.load(f)
         self.restore(data)
 
@@ -377,22 +376,25 @@ class Converter:
             if ``pages`` is omitted.
 
         .. note::
-            Multi-processing works only for continuous pages specified by ``start`` and ``end`` only.
+            Workers parse selected pages in independent processes. Python scripts
+            using multiprocessing must guard their entry point with __main__.
         """
         t0 = perf_counter()
         logger.info('Start to convert %s', self.filename_pdf)
         settings = conversion_settings(self.default_settings, kwargs)
 
-        # input check
-        if pages is not None and settings['multi_processing']:
-            raise ConversionException('Multi-processing works for continuous pages '
-                                    'specified by "start" and "end" only.')
-        
-        # convert page by page
         if settings['multi_processing']:
-            self._convert_with_multi_processing(docx_filename, start, end, on_progress=on_progress, **settings)
+            from .workers import parse_in_workers
+
+            self._check_destination(docx_filename)
+            self._authenticate()
+            indexes = page_indexes(start, end, pages, len(self.fitz_doc))
+            self._pages.reset()
+            if indexes:
+                parse_in_workers(self, indexes, settings)
         else:
-            self.parse(start, end, pages, **settings).make_docx(docx_filename, on_progress=on_progress, **settings)
+            self.parse(start, end, pages, **settings)
+        self.make_docx(docx_filename, on_progress=on_progress, **settings)
 
         logger.info('Terminated in %.2fs.', perf_counter()-t0)
 
@@ -468,76 +470,3 @@ class Converter:
         tables = self.extract_tables(start, end, pages, **kwargs)
         write_tables_csv(tables, destination)
         return len(tables)
-
-
-    def _convert_with_multi_processing(self, docx_filename, start, end, *, on_progress, **kwargs):
-        '''Parse and create pages based on page indexes with multi-processing.
-
-        Reference:
-
-            https://pymupdf.readthedocs.io/en/latest/faq.html#multiprocessing
-        '''
-        # make vectors of arguments for the processes
-        cpu = min(kwargs['cpu_count'], cpu_count()) if kwargs['cpu_count'] else cpu_count()        
-        with TemporaryDirectory(prefix="pdf2docx-") as scratch:
-            filenames = [os.path.join(scratch, f"pages-{i}.json") for i in range(cpu)]
-            vectors = [
-                (i, cpu, start, end, self.filename_pdf, self.password, kwargs, filename)
-                for i, filename in enumerate(filenames)
-            ]
-            with Pool(processes=cpu) as pool:
-                pool.map(self._parse_pages_per_cpu, vectors, 1)
-
-            # Preserve document order regardless of when each worker finishes.
-            self._pages.reset()
-            for filename in filenames:
-                self.deserialize(filename)
-
-        # create docx file
-        self.make_docx(docx_filename, on_progress=on_progress, **kwargs)
-
-
-    @staticmethod
-    def _parse_pages_per_cpu(vector):
-        '''Render a page range of a document.
-        
-        Args:
-            vector (list): A list containing required parameters.
-                * 0  : segment number for current process                
-                * 1  : count of CPUs
-                * 2,3: whole pages range to process
-                * 4  : pdf filename
-                * 5  : password for encrypted pdf
-                * 6  : configuration parameters
-                * 7  : json filename storing parsed results
-        '''        
-        # recreate the arguments
-        idx, cpu, s, e, pdf_filename, password, kwargs, json_filename = vector
-
-        # open pdf to get page count: all pages are marked to parse temporarily 
-        # since don't know which pages to parse for this moment
-        cv = Converter(pdf_filename, password)
-        cv.load_pages()
-
-        # the specified pages to process
-        all_indexes = page_indexes(s, e, None, len(cv.fitz_doc))
-        num_pages = len(all_indexes)
-
-        # page segment processed by this cpu
-        m = int(num_pages/cpu)
-        n = num_pages % cpu
-        seg_size = m + int(idx<n)
-        seg_from = (m+1)*idx + min(n-idx, 0)
-        seg_to = min(seg_from + seg_size, num_pages)
-        worker_pages = all_indexes[seg_from:seg_to]
-
-        # now, mark the right pages
-        for page in cv.pages: page.skip_parsing = True
-        for i in worker_pages:
-            cv.pages[i].skip_parsing = False
-
-        # parse pages and serialize data for further processing
-        cv.parse_document(**kwargs) \
-            .parse_pages(**kwargs) \
-            .serialize(json_filename)
-        cv.close()

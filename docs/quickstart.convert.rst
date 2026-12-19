@@ -64,21 +64,21 @@ Example 2: convert specified pages
 
 
 
-Example 3: multi-Processing
+Example 3: parallel parsing
 --------------------------------
 
-Turn on multi-processing with default count of CPU::
+Run conversion from an importable script and guard its entry point::
 
-  cv.convert(docx_file, multi_processing=True)
+  from pdf2docx import Converter
 
-Specify the count of CPUs::
+  if __name__ == "__main__":
+      with Converter("test.pdf") as cv:
+          cv.convert("test.docx", pages=[0, 2, 4], multi_processing=True, cpu_count=2)
 
-  cv.convert(docx_file, multi_processing=True, cpu_count=4)
-
-
-.. note::
-  Multi-processing works for continuous pages specified by ``start`` and ``end`` only.
-
+Workers parse the selected pages in separate processes. The parent writes
+the Word document in source order. With the default ``cpu_count=0``, the
+converter uses at most eight available CPUs and never more workers than
+selected pages. Use a smaller count to limit memory consumption.
 
 
 Example 4: convert encrypted pdf
