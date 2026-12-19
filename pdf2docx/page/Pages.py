@@ -26,7 +26,7 @@ class Pages(BaseCollection):
         # 0. extract fonts properties, especially line height ratio
         # ---------------------------------------------
         if fonts is None:
-            fonts = Fonts.extract(fitz_doc)
+            fonts = Fonts.extract(fitz_doc, (p.id for p in self if not p.skip_parsing))
 
         # ---------------------------------------------
         # 1. extract and then clean up raw page

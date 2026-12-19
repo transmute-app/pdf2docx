@@ -69,7 +69,7 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, to
 
 
 def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
-    fonts = Fonts.extract(pdf)
+    fonts = Fonts.extract(pdf, indexes)
     options.update(raw_exceptions=True, ignore_page_error=False)
     with TemporaryDirectory(dir=output.parent) as scratch:
         directory = Path(scratch)
