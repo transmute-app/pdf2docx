@@ -342,7 +342,7 @@ class Converter:
         settings.update(kwargs)
 
         # input check
-        if pages and settings['multi_processing']:
+        if pages is not None and settings['multi_processing']:
             raise ConversionException('Multi-processing works for continuous pages '
                                     'specified by "start" and "end" only.')
         
@@ -450,8 +450,7 @@ class Converter:
         cv.load_pages()
 
         # the specified pages to process
-        e = e or len(cv.fitz_doc)
-        all_indexes = range(s, e)
+        all_indexes = cv._page_indexes(s, e, None, len(cv.fitz_doc))
         num_pages = len(all_indexes)
 
         # page segment processed by this cpu
@@ -477,10 +476,10 @@ class Converter:
     @staticmethod
     def _page_indexes(start, end, pages, pdf_len):
         '''Parsing arguments.'''
-        if pages: 
+        if pages is not None:
             indexes = [int(x) for x in pages]
         else:
-            end = end or pdf_len
+            end = pdf_len if end is None else end
             s = slice(int(start), int(end))
             indexes = range(pdf_len)[s]
         

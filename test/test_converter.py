@@ -28,6 +28,28 @@ def report():
         return pdf.tobytes()
 
 
+@pytest.mark.parametrize("selection", [{"pages": []}, {"end": 0}, {"start": 3, "end": 3}])
+def test_empty_selection(report, tmp_path, selection):
+    output = tmp_path / "existing.docx"
+    output.write_bytes(b"unchanged")
+    with closing(Converter(stream=report)) as converter:
+        with pytest.raises(ConversionException, match="No parsed pages"):
+            converter.convert(output, **selection)
+        assert converter.extract_tables(**selection) == []
+        assert not any(page.finalized for page in converter.pages)
+    assert output.read_bytes() == b"unchanged"
+
+
+def test_empty_worker_range(report, tmp_path):
+    source = tmp_path / "input.pdf"
+    source.write_bytes(report)
+    output = tmp_path / "empty.docx"
+    with closing(Converter(str(source))) as converter:
+        with pytest.raises(ConversionException, match="No parsed pages"):
+            converter.convert(output, end=0, multi_processing=True, cpu_count=1)
+    assert not output.exists()
+
+
 def test_import_without_legacy_module():
     subprocess.run(
         [
