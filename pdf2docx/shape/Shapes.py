@@ -1,5 +1,7 @@
 '''A group of ``Shape`` instances.'''
 
+import pymupdf as fitz
+
 from .Shape import Shape, Stroke, Fill, Hyperlink
 from ..common.share import RectType
 from ..common.Collection import Collection, ElementCollection
@@ -102,13 +104,20 @@ class Shapes(ElementCollection):
 
         # remove small shapes or shapes out of page; and
         # update bbox in case part of the shape is out of page
-        page_bbox = self.parent.bbox
-        cleaned_shapes = [] # type: list[Shape]
+        page_bbox = fitz.Rect(self.parent.bbox)
+        cleaned_shapes = []
+        fragments = []
         for s in self:
-            if max(s.bbox.width, s.bbox.height)<shape_min_dimension: continue # small shapes
+            if max(s.bbox.width, s.bbox.height) < shape_min_dimension:
+                if isinstance(s, Fill) and page_bbox.contains(s.bbox):
+                    fragments.append(s)
+                continue
             bbox_in_page = s.bbox.intersect(page_bbox)
             if bbox_in_page.is_empty: continue # shapes out of page
             cleaned_shapes.append(s.update_bbox(bbox_in_page)) # ignore out of page part
+
+        if fragments:
+            self._extend_borders(cleaned_shapes, fragments, max_border_width)
 
         # merge normal shapes if same filling color
         merged_shapes = self._merge_shapes(cleaned_shapes)
@@ -192,6 +201,48 @@ class Shapes(ElementCollection):
         # - hyperlink
         color = (1, 1, 0)
         for shape in self.text_style_shapes: shape.plot(page, color)
+
+
+    @staticmethod
+    def _extend_borders(shapes, fragments, max_width):
+        """Rejoin filled rules whose corners are painted as tiny rectangles.
+
+        Producers can paint every intersection separately. Dropping those
+        pieces leaves a gap larger than the table connection tolerance.
+        Require exact edge contact, width and color in the rounded page
+        coordinates. Isolated dots never become table borders.
+        """
+        for axis in (0, 1):
+            other = 1 - axis
+
+            def key(fill):
+                return fill.color, fill.bbox[other], fill.bbox[other + 2]
+
+            before, after = {}, {}
+            for piece in fragments:
+                if piece.bbox.is_empty:
+                    continue
+                start, end = piece.bbox[axis], piece.bbox[axis + 2]
+                line = key(piece)
+                before[line, end] = min(start, before.get((line, end), start))
+                after[line, start] = max(end, after.get((line, start), end))
+
+            for shape in shapes:
+                if not isinstance(shape, Fill):
+                    continue
+                box = list(shape.bbox)
+                width = box[other + 2] - box[other]
+                if width > max_width or width >= box[axis + 2] - box[axis]:
+                    continue
+                line = key(shape)
+                start, end = box[axis], box[axis + 2]
+                while (line, start) in before:
+                    start = before[line, start]
+                while (line, end) in after:
+                    end = after[line, end]
+                if (start, end) != (box[axis], box[axis + 2]):
+                    box[axis], box[axis + 2] = start, end
+                    shape.update_bbox(box)
 
 
     @staticmethod
