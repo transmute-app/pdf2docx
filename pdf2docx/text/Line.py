@@ -43,6 +43,7 @@ class Line(Element):
             self.dir = [1.0, 0.0] # left -> right by default
 
         # line break
+        self.tab_leader = raw.get("tab_leader", False)
         self.line_break = raw.get('line_break', 0) # don't break line by default
         self.tab_stop = raw.get('tab_stop', 0) # no TAB stop before the line by default
         
@@ -109,6 +110,8 @@ class Line(Element):
 
     def store(self):
         res = super().store()
+        if self.tab_leader:
+            res["tab_leader"] = True
         res.update({
             'wmode'     : self.wmode,
             'dir'       : self.dir,
