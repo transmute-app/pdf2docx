@@ -32,6 +32,7 @@ class Image(Element):
         self.width = raw.get('width', 0.0)
         self.height = raw.get('height', 0.0)
         self.mrc = raw.get('mrc')
+        self.description = raw.get('description', '')
         self.rotation = raw.get('rotation', 0)
         self.flip_v = raw.get('flip_v', False)
 
@@ -59,6 +60,7 @@ class Image(Element):
         self.width = image.width
         self.height = image.height
         self.mrc = image.mrc
+        self.description = image.description
         self.rotation = image.rotation
         self.flip_v = image.flip_v
         self.image = image.image
@@ -77,6 +79,7 @@ class Image(Element):
             'width': self.width,
             'height': self.height,
             'mrc': self.mrc,
+            'description': self.description,
             'rotation': self.rotation,
             'flip_v': self.flip_v,
             'image': base64.b64encode(self.image).decode() # serialize image with base64
@@ -101,7 +104,7 @@ class Image(Element):
         '''Add image span to a docx paragraph.'''
         docx.add_image(paragraph, BytesIO(self.image), self.bbox.x0, self.bbox.y0,
                        self.bbox.width, self.bbox.height, rotation=self.rotation,
-                       flip_v=self.flip_v)
+                       flip_v=self.flip_v, description=self.description)
 
 
     def make_anchor(self, paragraph):
@@ -109,4 +112,5 @@ class Image(Element):
         docx.add_float_image(
             paragraph, BytesIO(self.image), self.bbox.width, self.bbox.x0, self.bbox.y0,
             height=self.bbox.height, rotation=self.rotation, flip_v=self.flip_v, mrc=self.mrc,
+            description=self.description,
         )
