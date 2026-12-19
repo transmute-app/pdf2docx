@@ -200,6 +200,9 @@ class Page(BasePage):
 
         # create flow layout: sections
         self.sections.make_docx(doc)
+        # Keep a leading blank page when the next page starts a new section.
+        if not self.sections and not doc.paragraphs:
+            doc.add_paragraph()
 
  
     def _restore_float_images(self, raws:list):
