@@ -1,6 +1,7 @@
 '''PDF to Docx Converter.'''
 import json
 import logging
+import tempfile
 import os
 from multiprocessing import Pool, cpu_count
 from tempfile import TemporaryDirectory
@@ -229,12 +230,11 @@ class Converter:
             if self.filename_pdf:
                 filename_or_stream = os.path.splitext(self.filename_pdf)[0] + ".docx"
                 self._check_destination(filename_or_stream)
-                # remove existing file
-                if os.path.exists(filename_or_stream): os.remove(filename_or_stream)
             else:
                 raise ConversionException("Please specify a docx file name or a file-like object to write.")
 
-        self._check_destination(filename_or_stream)
+        else:
+            self._check_destination(filename_or_stream)
 
         # create page by page        
         docx_file = Document() 
@@ -253,8 +253,18 @@ class Converter:
                 else:
                     raise MakedocxException(f'Error when make page {pid}: {e}')
 
-        # save docx
-        docx_file.save(filename_or_stream)
+        if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
+            docx_file.save(filename_or_stream)
+            return
+
+        destination = os.fsdecode(filename_or_stream)
+        # Keep the previous document intact until the ZIP writer has closed.
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(destination) or ".") as scratch:
+            staged = os.path.join(scratch, "result.docx")
+            docx_file.save(staged)
+            if os.path.isfile(destination):
+                os.chmod(staged, os.stat(destination).st_mode & 0o777)
+            os.replace(staged, destination)
 
 
     # -----------------------------------------------------------------------
