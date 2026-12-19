@@ -14,6 +14,7 @@ from docx import Document
 from .common.docx import save_staged_docx
 from .page.Page import Page
 from .page.Pages import Pages
+from .settings import conversion_settings
 
 # logging
 logging.basicConfig(
@@ -84,7 +85,8 @@ class Converter:
         '''Default parsing parameters.'''
         return {
             'debug'                          : False,  # plot layout if True
-            'ocr'                            : 0,      # ocr status: 0 - no ocr; 1 - to do ocr; 2 - ocr-ed pdf
+            'ocr'                            : 0,      # 0 for visible text, 2 for an existing hidden text layer
+            'sort'                           : False,  # sort text by reading position during extraction
             'ignore_page_error'              : True,   # not break the conversion process due to failure of a certain page if True
             'multi_processing'               : False,  # convert pages with multi-processing if True
             'cpu_count'                      : 0,      # working cpu count when convert pages with multi-processing
@@ -179,7 +181,8 @@ class Converter:
         header/footer and margin.'''
         logging.info(self._color_output('[2/4] Analyzing document...'))
         
-        self._pages.parse(self.fitz_doc, **kwargs)
+        settings = conversion_settings(self.default_settings, kwargs)
+        self._pages.parse(self.fitz_doc, **settings)
         return self
 
     
@@ -187,6 +190,7 @@ class Converter:
         '''Step 3 of converting process: parse pages, e.g. paragraph, image and table.'''
         logging.info(self._color_output('[3/4] Parsing pages...'))
 
+        kwargs = conversion_settings(self.default_settings, kwargs)
         pages = [page for page in self._pages if not page.skip_parsing]
         num_pages = len(pages)
         for i, page in enumerate(pages, start=1):
@@ -220,6 +224,7 @@ class Converter:
         '''
         logging.info(self._color_output('[4/4] Creating pages...'))
 
+        kwargs = conversion_settings(self.default_settings, kwargs)
         # check parsed pages
         parsed_pages = list(filter(
             lambda page: page.finalized, self._pages
@@ -366,8 +371,7 @@ class Converter:
         """
         t0 = perf_counter()
         logging.info('Start to convert %s', self.filename_pdf)
-        settings = self.default_settings
-        settings.update(kwargs)
+        settings = conversion_settings(self.default_settings, kwargs)
 
         # input check
         if pages is not None and settings['multi_processing']:
@@ -402,13 +406,9 @@ class Converter:
         destination = Path(output)
         self._check_destination(destination)
         self._authenticate()
-        options = self.default_settings
-        unknown = kwargs.keys() - options.keys()
-        if unknown:
-            raise TypeError(f"Unknown conversion settings: {', '.join(sorted(unknown))}")
+        options = conversion_settings(self.default_settings, kwargs)
         if kwargs.get("multi_processing") or kwargs.get("debug") or kwargs.get("cpu_count"):
             raise ValueError("Batched conversion does not support multiprocessing or debug mode")
-        options.update(kwargs)
 
         count = len(self.fitz_doc)
         indexes = self._page_indexes(start, end, pages, count)
@@ -434,8 +434,7 @@ class Converter:
             list: A list of parsed table content.
         '''
         # parsing pages first
-        settings = self.default_settings
-        settings.update(kwargs)
+        settings = conversion_settings(self.default_settings, kwargs)
         self.parse(start, end, pages, **settings)
 
         # get parsed tables

@@ -59,7 +59,7 @@ class PDF2DOCX:
             kwargs (dict)  : Configuration parameters.
         '''
         # index starts from zero or one
-        if not kwargs.get('zero_based_index', True):
+        if not kwargs.pop('zero_based_index', True):
             page = max(page-1, 0)
 
         # explode exception directly if debug mode
@@ -83,7 +83,7 @@ class PDF2DOCX:
         '''
         # index starts from zero or one
         if isinstance(pages, int): pages = [pages] # in case --pages=1
-        if not kwargs.get('zero_based_index', True):
+        if not kwargs.pop('zero_based_index', True):
             start = max(start-1, 0)
             if end: end -= 1
             if pages: pages = [i-1 for i in pages]
