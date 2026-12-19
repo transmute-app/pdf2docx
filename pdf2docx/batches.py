@@ -51,26 +51,27 @@ def _spool_images(document, directory: Path) -> None:
     part.get_or_add_image = get_or_add_image
 
 
-def _append_batch(pdf, document, indexes: range, fonts: Fonts, options: dict, on_progress) -> None:
+def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, total, on_progress):
     pages = Pages([Page(id=i, skip_parsing=False) for i in indexes])
     pages.parse(pdf, fonts=fonts, **options)
-    for page in pages:
+    for completed, page in enumerate(pages, start + 1):
         page.parse(**options)
         page.make_docx(document)
         if on_progress is not None:
-            on_progress(page.id + 1, len(pdf))
+            on_progress(completed, total)
 
 
-def convert_batches(pdf, output: Path, batch_size: int, options: dict, on_progress=None) -> None:
+def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
     fonts = Fonts.extract(pdf)
     options.update(raw_exceptions=True, ignore_page_error=False)
     with TemporaryDirectory(dir=output.parent) as scratch:
         directory = Path(scratch)
         document = Document()
         _spool_images(document, directory)
-        for start in range(0, len(pdf), batch_size):
-            indexes = range(start, min(start + batch_size, len(pdf)))
-            _append_batch(pdf, document, indexes, fonts, options, on_progress)
+        total = len(indexes)
+        for start in range(0, total, batch_size):
+            batch = indexes[start:start + batch_size]
+            _append_batch(pdf, document, batch, fonts, options, start, total, on_progress)
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 

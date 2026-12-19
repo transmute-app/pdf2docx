@@ -389,8 +389,12 @@ class Converter:
         logging.info('Terminated in %.2fs.', perf_counter()-t0)        
 
 
-    def convert_batched(self, output, *, batch_size: int = 10, on_progress=None):
-        """Write all pages to a path, releasing layouts between batches.
+    def convert_batched(self, output, *, batch_size: int = 10, start=0, end=None,
+                        pages=None, on_progress=None, **kwargs):
+        """Write selected pages to a path, releasing layouts between batches.
+
+        Page selection follows convert(): pages takes priority over the
+        half-open start/end range. Layout settings override default_settings.
 
         Image data is staged next to the destination. The DOCX structure remains
         in memory. Any page error aborts conversion and leaves the destination
@@ -405,7 +409,23 @@ class Converter:
         destination = Path(output)
         self._check_destination(destination)
         self._authenticate()
-        convert_batches(self.fitz_doc, destination, batch_size, self.default_settings, on_progress)
+        options = self.default_settings
+        unknown = kwargs.keys() - options.keys()
+        if unknown:
+            raise TypeError(f"Unknown conversion settings: {', '.join(sorted(unknown))}")
+        if kwargs.get("multi_processing") or kwargs.get("debug") or kwargs.get("cpu_count"):
+            raise ValueError("Batched conversion does not support multiprocessing or debug mode")
+        options.update(kwargs)
+
+        count = len(self.fitz_doc)
+        indexes = self._page_indexes(start, end, pages, count)
+        if pages is not None:
+            # As in load_pages(), normalize negative indexes and render each
+            # selected page once in document order. Keep continuous ranges lazy.
+            indexes = sorted({range(count)[index] for index in indexes})
+        if not indexes:
+            raise ConversionException("No pages selected.")
+        convert_batches(self.fitz_doc, destination, batch_size, options, indexes, on_progress)
 
 
     def extract_tables(self, start:int=0, end:int=None, pages:list=None, **kwargs):
