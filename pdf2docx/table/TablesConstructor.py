@@ -89,11 +89,9 @@ class TablesConstructor:
             'max_border_width': max_border_width
         }
         for strokes in grouped_strokes:
-            # potential shadings in this table region
-            group_fills = fills.contained_in_bbox(strokes.bbox)
-
-            # parse table structure
-            table = TableStructure(strokes, **settings).parse(group_fills).to_table_block()
+            structure = TableStructure(strokes, **settings)
+            group_fills = self._lattice_fills(structure, strokes.bbox, fills)
+            table = structure.parse(group_fills).to_table_block()
             if table:
                 table.set_lattice_table_block()
                 tables.append(table)            
@@ -101,6 +99,32 @@ class TablesConstructor:
         # assign blocks/shapes to each table
         self._blocks.assign_to_tables(tables)
         self._shapes.assign_to_tables(tables)
+
+
+    @staticmethod
+    def _lattice_fills(structure, bounds, fills):
+        """Prefer local cell colors over full-width row highlights.
+
+        A marker painted across the sheet can extend beyond either end of
+        the grid. Match its vertical edges to actual row boundaries before
+        letting it shade cells. Exclude unrelated page backgrounds.
+        """
+        local = fills.contained_in_bbox(bounds)
+        if not fills or not structure.num_rows:
+            return local
+        grid = structure.bbox
+        edges = structure.y_rows
+        tolerance = constants.MINOR_DIST
+        for fill in fills:
+            rect = fill.bbox
+            if bounds.contains(rect) or fill.color == 0xFFFFFF:
+                continue
+            if rect.x0 > grid.x0 + tolerance or rect.x1 < grid.x1 - tolerance:
+                continue
+            if (any(abs(rect.y0 - edge) <= tolerance for edge in edges)
+                    and any(abs(rect.y1 - edge) <= tolerance for edge in edges)):
+                local.append(fill)
+        return local
 
 
     def stream_tables(self, 
