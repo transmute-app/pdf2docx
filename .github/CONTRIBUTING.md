@@ -16,7 +16,9 @@ make check
 Run `make lint`, `make test` or `make build` to check one step. CI builds
 a wheel from the source archive and installs that wheel on Python 3.10–3.15.
 Each installation must pass the conversion tests, an 80% coverage floor,
-dependency checks and a command-line conversion.
+dependency checks and a command-line conversion. A second Python 3.10 job
+pins each runtime dependency to its declared minimum. Keep one simple
+``package>=version`` requirement per line in `requirements.txt`.
 
 Run `make visual` from a full clone with LibreOffice installed on Linux or macOS. The weekly
 workflow renders single-page examples back to PDF and compares them with
