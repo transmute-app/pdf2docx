@@ -25,10 +25,9 @@ This installs the development branch. For reproducible builds, replace
 ## Convert in Python
 
 ```python
-from contextlib import closing
 from pdf2docx import Converter
 
-with closing(Converter("report.pdf")) as converter:
+with Converter("report.pdf") as converter:
     converter.convert("report.docx", raw_exceptions=True)
 ```
 
@@ -38,7 +37,7 @@ To extract tables as nested lists, call `converter.extract_tables()`.
 ### Large documents
 
 ```python
-with closing(Converter("catalog.pdf")) as converter:
+with Converter("catalog.pdf") as converter:
     converter.convert_batched("catalog.docx", batch_size=10)
 ```
 

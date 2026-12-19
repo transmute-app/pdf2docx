@@ -76,6 +76,18 @@ def test_batches_preserve_pages_and_share_images(report, tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [output]
 
 
+def test_converter_context(report):
+    with Converter(stream=report) as converter:
+        assert not converter.fitz_doc.is_closed
+    assert converter.fitz_doc.is_closed
+    converter.close()
+
+    with pytest.raises(RuntimeError, match="conversion interrupted"):
+        with Converter(stream=report) as interrupted:
+            raise RuntimeError("conversion interrupted")
+    assert interrupted.fitz_doc.is_closed
+
+
 def test_failed_batch_preserves_existing_document(report, tmp_path, monkeypatch):
     output = tmp_path / "existing.docx"
     output.write_bytes(b"previous conversion")
