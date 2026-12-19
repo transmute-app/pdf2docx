@@ -262,8 +262,11 @@ with Converter("report.pdf") as pdf:
       <div class="snippet"><code>python -m pdf2docx --version</code></div>
       <div class="snippet"><code>python -m pdf2docx convert --help</code></div>
       <div class="snippet"><code>python -m pdf2docx convert report.pdf report.docx</code></div>
-      <p>To select files in a desktop window, run <code>pdf2docx gui</code>. This command needs Tk and a graphical display. On a server, use <code>pdf2docx convert</code> or the Python API.</p>
       <p>On failure the command exits with a nonzero status and writes the error to standard error. Add <code>--raw_exceptions</code> to see a traceback for a conversion error.</p>
+      <h3>Convert files on the desktop</h3>
+      <p>Run <code>pdf2docx gui</code> on a computer with Tk and a graphical display. On a server, use <code>pdf2docx convert</code> or the Python API.</p>
+      <p>On <code>main</code>, choose <strong>Add PDFs</strong> and use <strong>Browse</strong> to change the output folder. The app saves one document per PDF. If <code>report.docx</code> exists, the next copy becomes <code>report (2).docx</code>. This naming rule applies only to the desktop app.</p>
+      <p>Select a row to see its path or error. Press Escape or choose <strong>Cancel</strong> to stop at the next checkpoint. Completed documents stay in the output folder.</p>
       <h3>Missing text or shifted columns</h3>
       <p>Try selecting text in a PDF viewer. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
       <p>The converter looks for consistent gaps between two or three text columns. It can also follow vertical rules between columns. With tightly packed articles, check the reading order in Word and compare the last few lines of each column with the PDF.</p>

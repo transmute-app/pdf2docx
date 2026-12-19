@@ -63,7 +63,9 @@ def main():
         if Path(package).resolve() == (ROOT / "pdf2docx").resolve():
             raise RuntimeError("Expected the installed wheel, found the checkout")
 
+        display = ["xvfb-run", "-a"] if os.environ.get("PDF2DOCX_TEST_TK") == "1" else []
         run(
+            *display,
             *python,
             "-m",
             "pytest",

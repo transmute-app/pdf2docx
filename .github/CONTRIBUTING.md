@@ -20,6 +20,11 @@ dependency checks and a command-line conversion. A second Python 3.10 job
 pins each runtime dependency to its declared minimum. Keep one simple
 ``package>=version`` requirement per line in `requirements.txt`.
 
+The Linux Python 3.13 job also drives the desktop converter on a virtual display.
+With Tk and Xvfb installed, run
+`PDF2DOCX_TEST_TK=1 xvfb-run -a python -m pytest test/test_gui_window.py`.
+The batch and startup tests run on every platform without a display.
+
 Run `make visual` with LibreOffice on Linux or macOS. The Ubuntu CI runner
 uses `fonts-liberation`, `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
 Carlito and Caladea provide compatible metrics for Calibri and Cambria.
