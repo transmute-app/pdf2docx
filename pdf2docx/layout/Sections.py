@@ -30,7 +30,14 @@ class Sections(BaseCollection):
 
     def make_docx(self, doc):
         '''Create sections in docx.'''        
-        if not self: return
+        if not self:
+            # Pages containing only floating pictures still need an anchor.
+            if self.parent.float_images:
+                paragraph = doc.add_paragraph()
+                reset_paragraph_format(paragraph, line_spacing=Pt(constants.MIN_LINE_SPACING))
+                for image in self.parent.float_images:
+                    image.make_docx(paragraph)
+            return
 
         # mark paragraph index before creating current page
         n = len(doc.paragraphs)
@@ -79,8 +86,11 @@ class Sections(BaseCollection):
         # create floating images
         # ---------------------------------------------------
         # lazy: assign all float images to first paragraph of current page
-        for image in self.parent.float_images:
-            image.make_docx(doc.paragraphs[n])
+        if self.parent.float_images:
+            paragraphs = doc.paragraphs
+            anchor = paragraphs[n] if n < len(paragraphs) else doc.add_paragraph()
+            for image in self.parent.float_images:
+                image.make_docx(anchor)
 
 
     def plot(self, page):

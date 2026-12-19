@@ -372,15 +372,17 @@ class Blocks(ElementCollection):
         # group lines by connectivity
         groups = self.group_by_connectivity(dx=-float_image_ignorable_gap, dy=-float_image_ignorable_gap)
         
-        # identify floating images
-        for group in filter(lambda group: len(group)>1, groups):
-            for line in filter(lambda line: line.image_spans, group):
-                float_image = ImageBlock().from_image(line.spans[0])
-                float_image.set_float_image_block()
-                self._floating_image_blocks.append(float_image)
-
-                # remove the original image line from flow layout by setting empty bbox
-                line.update_bbox((0,0,0,0))
+        # Connectivity groups contain sets of indices. Walk the original lines
+        # to preserve the document paint order even across disjoint groups.
+        floating = {id(line) for group in groups if len(group) > 1
+                    for line in group if line.image_spans}
+        for line in self:
+            if id(line) not in floating:
+                continue
+            float_image = ImageBlock().from_image(line.spans[0])
+            float_image.set_float_image_block()
+            self._floating_image_blocks.append(float_image)
+            line.update_bbox((0, 0, 0, 0))
 
         return self
 
