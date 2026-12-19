@@ -436,21 +436,50 @@ class TableStructure:
                 n_row = TableStructure._count_merged_cells(merged_cells_cols[j][i:])                
                 cell.merged_cells = (n_row, n_col)        
 
-        # check whether merged region is valid
-        for i in range(self.num_rows):
-            for j in range(self.num_cols):
-                # validate region
-                self._validate_merging_region(i, j)
+        self._resolve_merges(x_cols, y_rows)
 
-                # update merged bbox
-                # A separate cell without merging can also be treated as a merged range 
-                # with 1 row and 1 colum, i.e. itself.
-                cell = self.cells[i][j]               
-                n_row, n_col = cell.merged_cells
-                bbox = (x_cols[j], y_rows[i], x_cols[j+n_col], y_rows[i+n_row])
-                cell.merged_bbox = fitz.Rect(bbox)
+    def _resolve_merges(self, x_cols, y_rows):
+        """Partition a possibly inconsistent border grid into Word rectangles.
 
-    
+        A missing intersection can suggest two rectangles that cross. Their
+        shared interior cells look like continuations of both. Reserve each
+        accepted rectangle and never let a later merge consume those cells.
+        """
+        claimed = set()
+        for i, row in enumerate(self.cells):
+            for j, cell in enumerate(row):
+                if (i, j) in claimed:
+                    cell.merged_cells = (0, 0)
+                    continue
+
+                # Keep an orphaned continuation as its own cell. Otherwise text
+                # inside it would never be assigned to any cell.
+                height, width = cell.merged_cells
+                if not height or not width:
+                    height = width = 1
+
+                # Find the largest available rectangle with this top-left cell.
+                # A different visible origin is also a hard boundary.
+                best_height = best_width = 1
+                width = min(width, len(row) - j)
+                for r in range(i, min(i + height, len(self.cells))):
+                    for c in range(j, j + width):
+                        if r == i and c == j:
+                            continue
+                        if (r, c) in claimed or not self.cells[r][c].is_merged:
+                            width = c - j
+                            break
+                    if not width:
+                        break
+                    if (r - i + 1) * width > best_height * best_width:
+                        best_height, best_width = r - i + 1, width
+
+                cell.merged_cells = (best_height, best_width)
+                end_row, end_col = i + best_height, j + best_width
+                cell.merged_bbox = fitz.Rect(x_cols[j], y_rows[i], x_cols[end_col], y_rows[end_row])
+                if best_height * best_width > 1:
+                    claimed.update((r, c) for r in range(i, end_row) for c in range(j, end_col))
+
     @staticmethod
     def _check_outer_strokes(table_bbox:Element, borders:dict, direction:str, max_border_width:float):
         '''Add missing outer borders based on table bbox and grouped horizontal/vertical borders.
@@ -590,45 +619,3 @@ class TableStructure:
             else: 
                 break            
         return num
-    
-
-    def _validate_merging_region(self, i:int, j:int):
-        '''Check whether the merging region of Cell (i,j) is valid. If not, unset merging status. 
-
-        Args:
-            i (int): Row index of the target cell.
-            j (int): Column index of the target cell.
-        '''
-        cell = self.cells[i][j]
-        if cell.is_merged: return
-
-        # merged cells count
-        n_row, n_col = cell.merged_cells 
-        if n_row==1 and n_col==1: return
-
-        # unset merging status if invalid merging region
-        if not self._is_valid_region(i, i+n_row, j, j+n_col):
-            for m in range(i, i+n_row):
-                for n in range(j, j+n_col):
-                    target = self.cells[m][n]
-                    if target.is_merged: target.merged_cells = (1, 1)
-            # reset current cell
-            cell.merged_cells = (1, 1)        
-
-
-    def _is_valid_region(self, row_start:int, row_end:int, col_start:int, col_end:int):
-        '''Check whether all cells in given region are marked to merge.
-
-        Args:
-            row_start (int): Start row index (included) of the target region.
-            row_end (int): End row index (excluded) of the target region.
-            col_start (int): Start column index (included) of the target region.
-            col_end (int): Start column index (excluded) of the target region.
-        '''
-        for i in range(row_start, row_end):
-            for j in range(col_start, col_end):
-                if i==row_start and j==col_start: continue # skip top-left cell
-                if not self.cells[i][j].is_merged:
-                    return False
-        return True
-
