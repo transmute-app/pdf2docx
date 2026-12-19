@@ -106,7 +106,13 @@ class ImagesExtractor:
         Returns:
             dict: An image block with its source coordinates.
         """
-        source_bbox = bbox or self._page.rect * self._page.derotation_matrix
+        # MuPDF clips rendered pixels to the page. Use the same visible
+        # area for placement or the bitmap is stretched back over the
+        # off-page part of the original drawing.
+        bounds = self._page.rect * self._page.derotation_matrix
+        source_bbox = bounds if bbox is None else bounds & bbox
+        if source_bbox.is_empty:
+            raise ValueError("The image clip must intersect the page")
         display_bbox = tuple(source_bbox * self._page.rotation_matrix)
         if keep_text:
             ratio = clip_image_res_ratio
@@ -114,7 +120,7 @@ class ImagesExtractor:
                 ratio = min(ratio, self._image_settings.image_max_dpi / 72)
             pix = self._page.get_pixmap(clip=fitz.Rect(display_bbox), matrix=fitz.Matrix(ratio, ratio))
         else:
-            pix = self.clip_page_to_pixmap(bbox=bbox, rm_image=rm_image, zoom=clip_image_res_ratio)
+            pix = self.clip_page_to_pixmap(bbox=source_bbox, rm_image=rm_image, zoom=clip_image_res_ratio)
         return self._image_settings.apply(
             self._to_raw_dict(pix, source_bbox), display_bbox=display_bbox
         )
