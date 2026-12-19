@@ -90,9 +90,16 @@ class Blocks(ElementCollection):
             Blocks: self
         '''
         self.reset()  # clean current instances
+        self._floating_image_blocks.clear()
         for raw_block in raws:
             block_type = raw_block.get('type', -1) # type: int
             
+            if block_type == BlockType.FLOAT_IMAGE.value:
+                image = ImageBlock(raw_block)
+                image.set_float_image_block()
+                self._floating_image_blocks.append(image)
+                continue
+
             # inline image block -> text block
             if block_type == BlockType.IMAGE.value:
                 block = ImageBlock(raw_block).to_text_block()
