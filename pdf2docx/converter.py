@@ -208,7 +208,7 @@ class Converter:
                 raise ValueError("The output must differ from the source PDF")
 
 
-    def make_docx(self, filename_or_stream=None, **kwargs):
+    def make_docx(self, filename_or_stream=None, *, on_progress=None, **kwargs):
         '''Step 4 of converting process: create docx file with converted pages.
         
         Args:
@@ -251,6 +251,8 @@ class Converter:
                     logging.error('Ignore page %d due to making page error: %s', pid, e)
                 else:
                     raise MakedocxException(f'Error when make page {pid}: {e}')
+            if on_progress is not None:
+                on_progress(i, num_pages)
 
         # save docx
         docx_file.save(filename_or_stream)
@@ -327,11 +329,13 @@ class Converter:
         self.serialize(layout_file)
 
     def convert(self, docx_filename: Union[str, IO[AnyStr]] = None, start: int = 0, end: int = None, pages: list = None,
-                **kwargs):
+                *, on_progress=None, **kwargs):
         """Convert specified PDF pages to docx file.
 
         Args:
             docx_filename (str, file-like, optional): docx file to write. Defaults to None.
+            on_progress (callable, optional): Called with (completed, total) after
+                each page render attempt in the parent process, before saving.
             start (int, optional): First page to process. Defaults to 0, the first page.
             end (int, optional): Last page to process. Defaults to None, the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
@@ -367,19 +371,20 @@ class Converter:
         
         # convert page by page
         if settings['multi_processing']:
-            self._convert_with_multi_processing(docx_filename, start, end, **settings)
+            self._convert_with_multi_processing(docx_filename, start, end, on_progress=on_progress, **settings)
         else:
-            self.parse(start, end, pages, **settings).make_docx(docx_filename, **settings)
+            self.parse(start, end, pages, **settings).make_docx(docx_filename, on_progress=on_progress, **settings)
 
         logging.info('Terminated in %.2fs.', perf_counter()-t0)        
 
 
-    def convert_batched(self, output, *, batch_size: int = 10):
+    def convert_batched(self, output, *, batch_size: int = 10, on_progress=None):
         """Write all pages to a path, releasing layouts between batches.
 
         Image data is staged next to the destination. The DOCX structure remains
         in memory. Any page error aborts conversion and leaves the destination
         untouched. This method does not populate the parsed pages collection.
+        on_progress(completed, total) runs after each page, before saving.
         """
         from pathlib import Path
         from .batches import convert_batches
@@ -389,7 +394,7 @@ class Converter:
         destination = Path(output)
         self._check_destination(destination)
         self._authenticate()
-        convert_batches(self.fitz_doc, destination, batch_size, self.default_settings)
+        convert_batches(self.fitz_doc, destination, batch_size, self.default_settings, on_progress)
 
 
     def extract_tables(self, start:int=0, end:int=None, pages:list=None, **kwargs):
@@ -417,7 +422,7 @@ class Converter:
         return tables
 
     
-    def _convert_with_multi_processing(self, docx_filename:str, start:int, end:int, **kwargs):
+    def _convert_with_multi_processing(self, docx_filename, start, end, *, on_progress, **kwargs):
         '''Parse and create pages based on page indexes with multi-processing.
 
         Reference:
@@ -442,7 +447,7 @@ class Converter:
             os.remove(filename)
         
         # create docx file
-        self.make_docx(docx_filename, **kwargs)
+        self.make_docx(docx_filename, on_progress=on_progress, **kwargs)
 
 
     @staticmethod
