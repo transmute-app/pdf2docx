@@ -5,13 +5,12 @@
 
 
 import string
-from .Line import Line
+from .Line import Line, bullet_row
 from .TextSpan import TextSpan
 from ..image.ImageSpan import ImageSpan
 from ..common.Collection import ElementCollection
 from ..common.share import TextAlignment
 from ..common import constants
-from ..common.share import is_list_item
 
 
 class Lines(ElementCollection):
@@ -48,7 +47,8 @@ class Lines(ElementCollection):
         return spans
 
     
-    def split_vertically_by_text(self, line_break_free_space_ratio:float, new_paragraph_free_space_ratio:float):
+    def split_vertically_by_text(self, line_break_free_space_ratio:float,
+                                 new_paragraph_free_space_ratio:float, list_not_table=True):
         '''Split lines into separate paragraph by checking text. The parent text block consists of 
         lines with similar line spacing, while lines in other paragraph might be counted when the
         paragraph spacing is relatively small. So, it's necessary to split those lines by checking
@@ -60,8 +60,19 @@ class Lines(ElementCollection):
         '''
         rows = self.group_by_physical_rows()
 
-        for row in rows:
-            row.sort_in_line_order() # sort lines in row
+        bullets = set()
+        for index, row in enumerate(rows):
+            row.sort_in_line_order()
+            if list_not_table and bullet_row(row):
+                bullets.add(index)
+                # Word may substitute a font without the private-use glyph.
+                # Use the ordinary Unicode bullet in the item's text font.
+                for span in row[0].spans:
+                    if span.text.strip() == "\uf0b7":
+                        span.font = row[1].spans[0].font
+                        span.text = span.text.replace("\uf0b7", "•")
+                        for char in span.chars:
+                            char.c = char.c.replace("\uf0b7", "•")
 
         # skip if only one row
         num = len(rows)
@@ -77,11 +88,11 @@ class Lines(ElementCollection):
         punc = tuple(constants.SENTENCE_END_PUNC)
         start_of_para = end_of_para = False # start/end of paragraph
         start_of_sen = end_of_sen = False   # start/end of sentence
-        for row in rows:
+        for index, row in enumerate(rows):
             end_of_sen = row[-1].text.strip().endswith(punc)
             w =  row[-1].bbox[2]-row[0].bbox[0]
 
-            if 0 and is_list_item(row[0].text[0]):
+            if index in bullets:
                 # Treat bullet list items as separate paragraphs.
                 start_of_para = True
             
@@ -99,7 +110,8 @@ class Lines(ElementCollection):
                 res.append(lines)
                 lines = Lines()
             elif start_of_para:
-                res.append(lines)
+                if lines:
+                    res.append(lines)
                 lines = Lines()
                 lines.extend(row)
             else:

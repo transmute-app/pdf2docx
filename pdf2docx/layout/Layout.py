@@ -150,7 +150,8 @@ class Layout(Element, ABC):
             self._table_parser.stream_tables(
                 settings['min_border_clearance'],
                 settings['max_border_width'],
-                settings['line_separate_threshold'])
+                settings['line_separate_threshold'],
+                list_not_table=settings['list_not_table'])
 
 
     def _parse_paragraph(self, **settings):
@@ -160,7 +161,8 @@ class Layout(Element, ABC):
         self.blocks.parse_block(
             settings['max_line_spacing_ratio'],
             settings['line_break_free_space_ratio'],
-            settings['new_paragraph_free_space_ratio'])
+            settings['new_paragraph_free_space_ratio'],
+            list_not_table=settings['list_not_table'])
 
         # parse text format, e.g. highlight, underline
         self.blocks.parse_text_format(

@@ -15,7 +15,7 @@ from ..common.Block import Block
 from ..common.docx import (reset_paragraph_format, delete_paragraph)
 from ..text.TextBlock import TextBlock
 from ..text.TextSpan import TextSpan
-from ..text.Line import Line
+from ..text.Line import Line, bullet_row
 from ..text.Lines import Lines
 from ..table.Cell import Cell
 from ..image.ImageBlock import ImageBlock
@@ -180,7 +180,7 @@ class Blocks(ElementCollection):
         self.reset(blocks)
 
 
-    def collect_stream_lines(self, potential_shadings:list, line_separate_threshold:float, **kwargs):
+    def collect_stream_lines(self, potential_shadings:list, line_separate_threshold:float, list_not_table=True):
         '''Collect elements in Line level (line or table bbox), which may contained in a stream table region.
         
         Table may exist on the following conditions:
@@ -203,6 +203,20 @@ class Blocks(ElementCollection):
         # NOTE: consider real text direction when all lines have same orientation, i.e. either horizontal or 
         # vertical; otherwise, consider the default direction, i.e. horizontal.
         rows = self.group_by_rows(text_direction=not self.is_mix_text)
+
+        # Tall bullet glyphs can overlap the next baseline. Separate only
+        # these candidate groups so adjacent table rows retain their layout.
+        if list_not_table:
+            refined = []
+            for row in rows:
+                if len(row) > 2 and any(
+                    isinstance(item, Line) and is_list_item(item.text.strip(), numbers=False)
+                    for item in row
+                ):
+                    refined.extend(row.group_by_physical_rows(sorted=True))
+                else:
+                    refined.append(row)
+            rows = refined
 
         # get sub-lines from block: line or table block
         def sub_line(block):
@@ -236,10 +250,8 @@ class Blocks(ElementCollection):
             # flow layout or not?
             if row.is_flow_layout(line_separate_threshold, cell_layout=cell_layout):
                 close_table()
-            elif kwargs.get('list_not_table') and is_list_item(row[0].text):
-                 # Don't interpret list-style bullet characters/numbers as
-                 # indicating a table.
-                 close_table()
+            elif list_not_table and bullet_row(row):
+                close_table()
             else:
                 table_lines.extend([sub_line(block) for block in row])
 
@@ -259,7 +271,8 @@ class Blocks(ElementCollection):
         return res
 
 
-    def parse_block(self, max_line_spacing_ratio:float, line_break_free_space_ratio:float, new_paragraph_free_space_ratio:float):
+    def parse_block(self, max_line_spacing_ratio:float, line_break_free_space_ratio:float,
+                    new_paragraph_free_space_ratio:float, list_not_table=True):
         '''Group lines into text block.'''
         # sort in normal reading order
         self.sort_in_reading_order_plus()
@@ -270,7 +283,7 @@ class Blocks(ElementCollection):
         # split text block by checking text
         blocks = self._split_text_block_vertically(blocks,
             line_break_free_space_ratio, 
-            new_paragraph_free_space_ratio)
+            new_paragraph_free_space_ratio, list_not_table)
         
         self.reset(blocks)
 
@@ -525,7 +538,8 @@ class Blocks(ElementCollection):
 
 
     @staticmethod
-    def _split_text_block_vertically(instances:list, line_break_free_space_ratio:float, new_paragraph_free_space_ratio:float):
+    def _split_text_block_vertically(instances:list, line_break_free_space_ratio:float,
+                                     new_paragraph_free_space_ratio:float, list_not_table=True):
         '''Split text block into separate paragraph based on punctuation of sentence.
 
         .. note::
@@ -542,7 +556,7 @@ class Blocks(ElementCollection):
             
             # add split blocks if necessary
             lines_list = block.lines.split_vertically_by_text(line_break_free_space_ratio, 
-                                                                new_paragraph_free_space_ratio)
+                                                                new_paragraph_free_space_ratio, list_not_table)
             if len(lines_list)==1:
                 blocks.append(block)
             else:
