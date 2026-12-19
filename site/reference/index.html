@@ -177,6 +177,18 @@ with Converter("report.pdf") as pdf:
       <p>Activate the environment where you installed the package. Use <code>python -m pip show transmute-pdf2docx</code> to confirm its location.</p>
       <h3>Missing text or shifted columns</h3>
       <p>Try selecting text in a PDF viewer. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
+      <h3>Extra pages after conversion</h3>
+      <p>If a substitute font wraps a few words onto an extra line, try a small reduction in text width. The example uses 98% of the normal width. Font height and image size stay the same.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.convert(
+        "compact.docx",
+        text_scale=0.98,
+        page_margin_factor_bottom=0.1,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert report.pdf compact.docx --text_scale=0.98 --page_margin_factor_bottom=0.1</code></div>
+      <p><code>text_scale</code> defaults to <code>1.0</code>. Word stores percentages in whole numbers. The bottom margin normally uses half of the detected gap. This example uses a tenth to give the last paragraph more room. Check the printed margins and page count in your target editor.</p>
       <h3>Reproduce one page</h3>
       <p>Run a single page through the debugger to inspect the layout PDF and JSON. These files can contain private text and images. Share only a minimal, non-sensitive example with your <a href="https://github.com/transmute-app/pdf2docx/issues">issue report</a>.</p>
       <div class="snippet"><code>pdf2docx debug report.pdf --page=0</code></div>

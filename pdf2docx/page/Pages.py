@@ -40,7 +40,7 @@ class Pages(BaseCollection):
                 if not words_found and raw.raw_text.strip():
                     words_found = True
                 raw.clean_up(**settings)
-                raw.process_font(fonts)
+                raw.process_font(fonts, text_scale=settings["text_scale"])
                 page.width = raw.width
                 page.height = raw.height
                 page.float_images.reset().extend(raw.blocks.floating_image_blocks)

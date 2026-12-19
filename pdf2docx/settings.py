@@ -40,6 +40,8 @@ def conversion_settings(defaults: dict, overrides: dict) -> dict:
                 raise TypeError(f"{name} must be a number")
             if not isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and non-negative")
+            if name == "text_scale" and not 0.01 <= value <= 6:
+                raise ValueError("text_scale must be between 0.01 and 6")
             if name in _UNIT_INTERVAL and value > 1:
                 raise ValueError(f"{name} must be between 0 and 1")
             if name in _POSITIVE and not value:

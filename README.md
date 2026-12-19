@@ -117,7 +117,11 @@ The CLI accepts the same options with `--`. Choose `image_format="preserve"`
 The default `clip_image_res_ratio=4` renders vector graphics at 288 DPI.
 
 PDF layout reconstruction is approximate. Fonts, rotation and complex tables
-can affect the result. Scans need a text layer for editable text.
+can affect the result. Scans need a text layer for editable text. On the
+development branch, try `text_scale=0.98` to reduce wrapping caused by
+font substitution. This narrows editable text by 2% at the same font size.
+See the [pagination example](https://pdf2docx.transmute.sh/reference/#troubleshooting)
+for adjusting the bottom margin as well.
 
 ## Contributing
 
