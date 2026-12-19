@@ -380,12 +380,10 @@ def indent_table(table, indent:float):
         table (Table): ``python-docx`` Table object.
         indent (float): Indent value, the basic unit is 1/20 pt.
     '''
-    tbl_pr = table._element.xpath('w:tblPr')
-    if tbl_pr:
-        e = OxmlElement('w:tblInd')
-        e.set(qn('w:w'), str(20*indent)) # basic unit 1/20 pt for openxml 
-        e.set(qn('w:type'), 'dxa')
-        tbl_pr[0].append(e)
+    node = _property(table._tbl.tblPr, "w:tblInd", "w:tblBorders", "w:shd", "w:tblLayout",
+                     "w:tblCellMar", "w:tblLook", "w:tblCaption", "w:tblDescription")
+    node.set(qn("w:w"), str(round(20 * indent)))
+    node.set(qn("w:type"), "dxa")
 
 
 def set_column_widths(table, widths: list[float]) -> None:
@@ -404,6 +402,25 @@ def set_column_widths(table, widths: list[float]) -> None:
             start = end
 
 
+_CELL_EDGES = ("top", "start", "bottom", "end", "insideH", "insideV")
+
+
+def _cell_edge(parent, edge):
+    """Reuse an edge and keep partial style updates in WordprocessingML order."""
+    tag = qn("w:" + edge)
+    node = parent.find(tag)
+    if node is None:
+        node = OxmlElement("w:" + edge)
+        for following in _CELL_EDGES[_CELL_EDGES.index(edge) + 1:]:
+            sibling = parent.find(qn("w:" + following))
+            if sibling is not None:
+                sibling.addprevious(node)
+                break
+        else:
+            parent.append(node)
+    return node
+
+
 def set_cell_margins(cell:_Cell, **kwargs):
     '''Set cell margins. Provided values are in twentieths of a point (1/1440 of an inch).
     
@@ -420,18 +437,13 @@ def set_cell_margins(cell:_Cell, **kwargs):
     
         set_cell_margins(cell, top=50, start=50, bottom=50, end=50)    
     '''
-    tc = cell._tc
-    tcPr = tc.get_or_add_tcPr()
-    tcMar = OxmlElement('w:tcMar')
- 
-    for m in ['top', 'start', 'bottom', 'end']:
-        if m in kwargs:
-            node = OxmlElement("w:{}".format(m))
-            node.set(qn('w:w'), str(kwargs.get(m)))
-            node.set(qn('w:type'), 'dxa')
-            tcMar.append(node)
- 
-    tcPr.append(tcMar)
+    margins = _property(cell._tc.get_or_add_tcPr(), "w:tcMar", "w:textDirection",
+                        "w:tcFitText", "w:vAlign", "w:hideMark")
+    for edge in _CELL_EDGES[:4]:
+        if edge in kwargs:
+            node = _cell_edge(margins, edge)
+            node.set(qn("w:w"), str(round(kwargs[edge])))
+            node.set(qn("w:type"), "dxa")
 
 
 def set_cell_shading(cell:_Cell, srgb:int):
@@ -444,8 +456,10 @@ def set_cell_shading(cell:_Cell, srgb:int):
         cell (_Cell): ``python-docx`` Cell instance you want to modify
         srgb (int): RGB color value.
     '''
-    c = hex(srgb)[2:].zfill(6)
-    cell._tc.get_or_add_tcPr().append(parse_xml(r'<w:shd {} w:fill="{}"/>'.format(nsdecls('w'), c)))
+    shading = _property(cell._tc.get_or_add_tcPr(), "w:shd", "w:noWrap", "w:tcMar",
+                        "w:textDirection", "w:tcFitText", "w:vAlign", "w:hideMark")
+    shading.set(qn("w:val"), "clear")
+    shading.set(qn("w:fill"), f"{srgb:06X}")
 
 
 def set_cell_border(cell:_Cell, **kwargs):
@@ -469,31 +483,25 @@ def set_cell_border(cell:_Cell, **kwargs):
             end={"sz": 12, "val": "dashed"},
         )
     '''
-    tc = cell._tc
-    tcPr = tc.get_or_add_tcPr()
-
-    # check for tag existence, if none found, then create one
-    tcBorders = tcPr.first_child_found_in("w:tcBorders")
-    if tcBorders is None:
-        tcBorders = OxmlElement('w:tcBorders')
-        tcPr.append(tcBorders)
-
-    # list over all available tags
-    for edge in ('start', 'top', 'end', 'bottom', 'insideH', 'insideV'):
-        edge_data = kwargs.get(edge)
-        if edge_data:
-            tag = 'w:{}'.format(edge)
-
-            # check for tag existence, if none found, then create one
-            element = tcBorders.find(qn(tag))
-            if element is None:
-                element = OxmlElement(tag)
-                tcBorders.append(element)
-
-            # looks like order of attributes is important
-            for key in ["sz", "val", "color", "space", "shadow"]:
-                if key in edge_data:
-                    element.set(qn('w:{}'.format(key)), str(edge_data[key]))
+    if not kwargs:
+        return
+    borders = _property(cell._tc.get_or_add_tcPr(), "w:tcBorders", "w:shd", "w:noWrap",
+                        "w:tcMar", "w:textDirection", "w:tcFitText", "w:vAlign", "w:hideMark")
+    for edge in _CELL_EDGES:
+        data = kwargs.get(edge)
+        if not data:
+            continue
+        element = _cell_edge(borders, edge)
+        for key in ("sz", "val", "color", "space", "shadow"):
+            if key not in data:
+                continue
+            value = data[key]
+            if key == "sz":
+                # Word accepts border widths in eighths of a point.
+                value = max(2, min(96, round(float(value))))
+            elif key == "color":
+                value = value.removeprefix("#")
+            element.set(qn("w:" + key), str(value))
 
 
 def set_vertical_cell_direction(cell:_Cell, direction:str='btLr'):
@@ -505,8 +513,6 @@ def set_vertical_cell_direction(cell:_Cell, direction:str='btLr'):
     Args:
         direction (str): Either "tbRl" (top to bottom) or "btLr" (bottom to top).
     '''
-    tc = cell._tc
-    tcPr = tc.get_or_add_tcPr()
-    textDirection = OxmlElement('w:textDirection')
-    textDirection.set(qn('w:val'), direction)  # btLr tbRl
-    tcPr.append(textDirection)
+    node = _property(cell._tc.get_or_add_tcPr(), "w:textDirection", "w:tcFitText",
+                     "w:vAlign", "w:hideMark")
+    node.set(qn("w:val"), direction)
