@@ -105,6 +105,7 @@ class Converter:
             'debug'                          : False,  # plot layout if True
             'ocr'                            : 0,      # 0 for visible text, 2 for an existing hidden text layer
             'sort'                           : False,  # sort text by reading position during extraction
+            'heading_styles'                 : 'off',  # use 'outline' for Word headings from PDF bookmarks
             'ignore_page_error'              : False,  # opt into partial results on page errors
             'multi_processing'               : False,  # convert pages with multi-processing if True
             'cpu_count'                      : 0,      # working cpu count when convert pages with multi-processing

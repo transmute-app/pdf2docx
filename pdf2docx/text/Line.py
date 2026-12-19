@@ -33,6 +33,9 @@ class Line(Element):
     def __init__(self, raw:dict=None):
         if raw is None: raw = {}
 
+        # Temporary outline match while grouping lines into paragraphs.
+        self.heading = None
+
         # writing mode
         self.wmode = raw.get('wmode', 0) 
 

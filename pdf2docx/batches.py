@@ -18,6 +18,7 @@ from .font.Fonts import Fonts
 from .errors import page_operation
 from .page.Page import Page
 from .page.Pages import Pages
+from .page.outline import outline_by_page
 
 
 class _DiskImage(Part):
@@ -59,9 +60,9 @@ def _spool_images(document, directory: Path) -> None:
     part.get_or_add_image = get_or_add_image
 
 
-def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, total, on_progress):
+def _append_batch(pdf, document, indexes, fonts: Fonts, outline, options: dict, start, total, on_progress):
     pages = Pages([Page(id=i, skip_parsing=False) for i in indexes])
-    pages.parse(pdf, fonts=fonts, finalize=True, **options)
+    pages.parse(pdf, fonts=fonts, outline=outline, finalize=True, **options)
     for completed, page in enumerate(pages, start + 1):
         with page_operation(page, "rendering", options):
             page.make_docx(document)
@@ -71,6 +72,7 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, to
 
 def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
     fonts = Fonts.extract(pdf, indexes)
+    outline = outline_by_page(pdf, options["heading_styles"])
     options["ignore_page_error"] = False
     with TemporaryDirectory(dir=output.parent) as scratch:
         directory = Path(scratch)
@@ -79,7 +81,7 @@ def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, 
         total = len(indexes)
         for start in range(0, total, batch_size):
             batch = indexes[start:start + batch_size]
-            _append_batch(pdf, document, batch, fonts, options, start, total, on_progress)
+            _append_batch(pdf, document, batch, fonts, outline, options, start, total, on_progress)
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 

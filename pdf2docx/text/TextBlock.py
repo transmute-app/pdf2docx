@@ -52,6 +52,9 @@ class TextBlock(Block):
         self.lines = Lines(parent=self).restore(raw.get('lines', []))
         self.drop_cap = TextSpan(raw["drop_cap"]) if "drop_cap" in raw else None
         self.drop_cap_lines = raw.get("drop_cap_lines", 0)
+        self.heading_level = raw.get("heading_level", 0)
+        if type(self.heading_level) is not int or not 0 <= self.heading_level <= 9:
+            raise ValueError("Invalid Word heading level")
 
         # set type
         self.set_text_block()
@@ -109,6 +112,8 @@ class TextBlock(Block):
         res.update({
             'lines': self.lines.store()
         })
+        if self.heading_level:
+            res["heading_level"] = self.heading_level
         if self.drop_cap:
             res["drop_cap"] = self.drop_cap.store()
             res["drop_cap_lines"] = self.drop_cap_lines
@@ -324,7 +329,13 @@ class TextBlock(Block):
             gap = self.lines[0].bbox.x0 - self.drop_cap.bbox.x1
             cap = docx.add_drop_cap(p, self.drop_cap_lines, gap, self.drop_cap.size)
             self.drop_cap.make_docx(cap)
+        if self.heading_level:
+            p.style = f"Heading {self.heading_level}"
         pf = docx.reset_paragraph_format(p)
+        if self.heading_level:
+            # Avoid inheriting the template's keep-with-next pagination.
+            pf.keep_with_next = False
+            pf.keep_together = False
 
         # ------------------------------------
         # vertical spacing

@@ -71,6 +71,10 @@ def verify(folder, sources, code):
         doc = Document(path)
         if not doc.sections:
             raise ValueError(f"No sections in {path.name}")
+        if path.name == "outlined.docx":
+            titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
+            if titles != ["Energy production"]:
+                raise ValueError(f"Unexpected sample headings: {titles}")
         if path.name == "text.docx":
             if [p.text for p in doc.paragraphs if p.text] != ["Existing OCR layer"]:
                 raise ValueError("The OCR example lost text or included the visible caption")

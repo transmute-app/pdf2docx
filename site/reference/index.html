@@ -93,6 +93,17 @@ with Converter("report.pdf") as pdf:
       </dl>
       <div class="snippet"><code>pdf2docx convert catalog.pdf excerpt.docx --pages=0,3</code></div>
       <p>Selected pages appear once each in document order. Use integers for page numbers. With <code>--zero_based_index=False</code> on the CLI, the first page is 1 and zero is invalid. Negative offsets still count from the end and <code>end</code> stays exclusive.</p>
+      <h3>Turn bookmarks into Word headings</h3>
+      <p>Set <code>heading_styles="outline"</code> to match the PDF’s bookmarks to headings printed on each destination page. The converter keeps the printed wording and applies Word’s Heading 1 through Heading 9 styles. Open the Navigation pane in Word to jump between headings.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.convert(
+        "outlined.docx",
+        heading_styles="outline",
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert report.pdf outlined.docx --heading_styles=outline</code></div>
+      <p>Try the sample report and look for <strong>Energy production</strong>. The default is <code>heading_styles="off"</code>. If a bookmark has no matching title, the text stays in its original paragraph style. The converter skips headings in table cells.</p>
       <h3>Links between pages</h3>
       <p>Text links with a known destination page jump to the start of that page’s content in Word. This includes links in tables and links across batches. A link to an omitted page keeps its text without a broken jump. Exact positions within a page and PDF zoom levels are not carried over.</p>
       <p>In a linked table of contents, a dotted line between a title and its page number can become a Word tab leader. The dots adjust when you edit the title. The printed page numbers remain text, so check them after editing or reordering pages.</p>
