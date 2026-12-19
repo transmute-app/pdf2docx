@@ -9,6 +9,7 @@ import logging
 from .RawPage import RawPage
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
+from ..image.Charts import extract_charts
 from ..shape.Paths import Paths
 from ..common.constants import FACTOR_A_HALF, xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
@@ -34,8 +35,12 @@ class RawPageFitz(RawPage):
         text_blocks = self._preprocess_text(**settings)
         image_blocks = self._preprocess_images(**settings)
         drawings = self.page_engine.get_cdrawings()
-        shapes, images = self._preprocess_shapes(drawings, **settings)
         hyperlinks = self._preprocess_hyperlinks(drawings)
+        drawings, text_blocks, charts = extract_charts(
+            self.page_engine, drawings, text_blocks, image_blocks, hyperlinks, settings
+        )
+        shapes, images = self._preprocess_shapes(drawings, **settings)
+        images.extend(charts)
         pictures = self._order_pictures(image_blocks, images)
         if hyperlinks and pictures and not self.page_engine.rotation:
             pictures = self._remove_link_strips(pictures, hyperlinks, text_blocks)

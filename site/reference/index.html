@@ -124,6 +124,7 @@ with Converter("report.pdf") as pdf:
         <dt><code>image_max_dpi</code></dt><dd>Defaults to <code>0</code> for native dimensions. A positive limit downsamples large images and never enlarges small ones.</dd>
         <dt><code>image_jpeg_quality</code></dt><dd>Choose 1 to 100 for JPEG encoding. The default is 95. Lower values favor smaller files.</dd>
         <dt><code>image_png_compress_level</code></dt><dd>Choose 0 to 9. Higher levels spend more time compressing the same pixels. Defaults to 6.</dd>
+        <dt><code>rasterize_bar_charts</code></dt><dd>Defaults to <code>True</code>. Dense bar charts with their own background become pictures. The chart labels also appear in the picture’s alt text. Set this to <code>False</code> to keep individual labels available to the layout and table parsers.</dd>
         <dt><code>clip_image_res_ratio</code></dt><dd>Scales rendered graphics relative to 72 DPI. The default of 4 renders at 288 DPI.</dd>
       </dl>
     </section>

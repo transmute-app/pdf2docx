@@ -92,23 +92,29 @@ class ImagesExtractor:
         bbox: fitz.Rect = None,
         rm_image: bool = False,
         clip_image_res_ratio: float = 3.0,
+        *, keep_text: bool = False,
     ):
-        """Clip page pixmap (without text) according to ``bbox`` and convert to source image.
+        """Clip page pixmap according to ``bbox`` and convert to source image.
 
         Args:
             bbox (fitz.Rect, optional): Target area to clip. Defaults to None, i.e. entire page.
             rm_image (bool): remove images or not.
             clip_image_res_ratio (float, optional): Resolution ratio of clipped bitmap.
                 Defaults to 3.0.
+            keep_text (bool): Render the complete region with its labels.
 
         Returns:
-            list: A list of image raw dict.
+            dict: An image block with its source coordinates.
         """
-        pix = self.clip_page_to_pixmap(
-            bbox=bbox, rm_image=rm_image, zoom=clip_image_res_ratio
-        )
         source_bbox = bbox or self._page.rect * self._page.derotation_matrix
         display_bbox = tuple(source_bbox * self._page.rotation_matrix)
+        if keep_text:
+            ratio = clip_image_res_ratio
+            if self._image_settings.image_max_dpi:
+                ratio = min(ratio, self._image_settings.image_max_dpi / 72)
+            pix = self._page.get_pixmap(clip=fitz.Rect(display_bbox), matrix=fitz.Matrix(ratio, ratio))
+        else:
+            pix = self.clip_page_to_pixmap(bbox=bbox, rm_image=rm_image, zoom=clip_image_res_ratio)
         return self._image_settings.apply(
             self._to_raw_dict(pix, source_bbox), display_bbox=display_bbox
         )
