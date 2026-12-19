@@ -117,6 +117,26 @@ def test_failed_batch_preserves_existing_document(report, tmp_path, monkeypatch)
     assert list(tmp_path.iterdir()) == [output]
 
 
+@pytest.mark.parametrize("implicit", [True, False])
+def test_save_failure_preserves_output(report, tmp_path, monkeypatch, implicit):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(report)
+    output = source.with_suffix(".docx")
+    output.write_bytes(b"original")
+
+    def fail_save(document, path):
+        with open(path, "wb") as partial:
+            partial.write(b"partial")
+        raise OSError("disk full")
+
+    monkeypatch.setattr("docx.document.Document.save", fail_save)
+    with closing(Converter(str(source))) as converter:
+        with pytest.raises(OSError, match="disk full"):
+            converter.convert(None if implicit else output)
+    assert output.read_bytes() == b"original"
+    assert set(tmp_path.iterdir()) == {source, output}
+
+
 @pytest.mark.parametrize("size", [0, -1, 1.5, True])
 def test_invalid_batch_size(report, tmp_path, size):
     with closing(Converter(stream=report)) as converter:
