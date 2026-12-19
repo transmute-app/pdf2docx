@@ -6,7 +6,7 @@
 import pymupdf as fitz
 from .Element import Element
 from .share import (IText, TextDirection)
-from .algorithm import (solve_rects_intersection, graph_bfs)
+from .algorithm import (rectangle_connections, graph_bfs)
 
 
 class BaseCollection:
@@ -145,22 +145,7 @@ class Collection(BaseCollection, IText):
             * Checking intersections between paths is actually a Rectangle-Intersection 
               problem, studied already in many literatures.
         """
-        # build the graph -> adjacent list:
-        # the i-th item is a set of indexes, which connected to the i-th instance
-        num = len(self._instances)
-        index_groups = [set() for _ in range(num)] # type: list[set]
-
-        # solve rectangle intersection problem
-        i_rect_x, i = [], 0
-        d_rect = (-dx, -dy, dx, dy)
-        for rect in self._instances:
-            points = [a+b for a,b in zip(rect.bbox, d_rect)] # consider tolerance
-            i_rect_x.append((i,   points, points[0]))
-            i_rect_x.append((i+1, points, points[2]))
-            i += 2
-        i_rect_x.sort(key=lambda item: item[-1])
-        solve_rects_intersection(i_rect_x, 2*num, index_groups)
-
+        index_groups = rectangle_connections([item.bbox for item in self], dx, dy)
         # search graph -> grouped index of instance
         groups = graph_bfs(index_groups)
         groups = [self.__class__([self._instances[i] for i in group]) for group in groups]

@@ -11,7 +11,7 @@ on:
       - "tools/validate_docx.py"
       - "test/test.py"
       - "test/samples/**"
-      - "pdf2docx/common/docx.py"
+      - "pdf2docx/common/**"
       - "pdf2docx/layout/**"
       - "pdf2docx/page/**"
       - "pdf2docx/image/**"
