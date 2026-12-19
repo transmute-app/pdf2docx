@@ -68,17 +68,10 @@ class Sections(BaseCollection):
             # create new section symbol
             doc.add_section(WD_SECTION.CONTINUOUS)
 
-            # set after space of last paragraph to define the vertical
-            # position of current section
-            # NOTE: the after space doesn't work if last paragraph is 
-            # image only (without any text). In this case, set after
-            # space for the section break.
-            p = doc.paragraphs[-2] # -1 is the section break
-            if not p.text.strip() and 'graphicData' in p._p.xml:
-                p = doc.paragraphs[-1]
-            pf = p.paragraph_format
-            pf.space_after = Pt(section.before_space)
-            
+            # Section separators can discard paragraph spacing on import.
+            # Apply the gap to the preceding content, including inline images.
+            doc.paragraphs[-2].paragraph_format.space_after = Pt(section.before_space)
+
             # section content
             section.make_docx(doc)
 
