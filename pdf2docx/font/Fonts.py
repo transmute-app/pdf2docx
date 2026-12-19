@@ -56,19 +56,19 @@ class Fonts(BaseCollection):
 
 
     @classmethod
-    def extract(cls, fitz_doc):
+    def extract(cls, fitz_doc, indexes=None):
         '''Extract fonts from PDF and get properties.
         * Only embedded fonts (v.s. the base 14 fonts) can be extracted.
         * The extracted fonts may be invalid due to reason from PDF file itself.
         '''
-        # get unique font references
-        xrefs = set()
-        for page in fitz_doc:
-            for f in page.get_fonts(): xrefs.add(f[0])
+        # Only inspect pages that contribute to the document. Keep font
+        # order deterministic when different subsets share a family name.
+        if indexes is None:
+            indexes = range(len(fitz_doc))
+        xrefs = {font[0] for index in indexes for font in fitz_doc[index].get_fonts()}
 
-        # process xref one by one
         fonts = []
-        for xref in xrefs:
+        for xref in sorted(xrefs):
             basename, ext, _, buffer = fitz_doc.extract_font(xref)
             if not basename: continue
 
