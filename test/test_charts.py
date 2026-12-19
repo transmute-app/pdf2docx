@@ -88,3 +88,14 @@ def test_underlines_do_not_form_a_chart():
     with fitz.open(path) as pdf:
         panels, _ = _chart_panels(pdf[0].get_cdrawings())
     assert not panels
+
+
+def test_skip_chart_without_discarding_labels():
+    output = BytesIO()
+    with Converter(stream=report()) as converter:
+        converter.convert(output, ignore_images=True)
+    body = Document(output).element.body
+    text = "".join(t.text for t in body.iter(qn("w:t")))
+    assert "Figure 1. Rainfall" in text
+    assert all(f"Row {i}" in text for i in range(17))
+    assert not body.xpath(".//w:drawing")

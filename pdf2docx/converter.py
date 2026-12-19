@@ -115,6 +115,7 @@ class Converter:
             'lines_left_aligned_threshold'   : 1.0,    # left aligned if d_x0 of two lines is lower than this value (Pt)
             'lines_right_aligned_threshold'  : 1.0,    # right aligned if d_x1 of two lines is lower than this value (Pt)
             'lines_center_aligned_threshold' : 2.0,    # center aligned if delta center of two lines is lower than this value
+            'ignore_images'                  : False,  # omit bitmaps and rendered graphics
             **vars(ImageSettings()),
             'clip_image_res_ratio'           : 4.0,    # resolution ratio (to 72dpi) when clipping page image
             'min_svg_gap_dx'                 : 15.0,   # merge adjacent vector graphics if the horizontal gap is less than this value

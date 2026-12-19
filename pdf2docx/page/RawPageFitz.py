@@ -130,7 +130,8 @@ class RawPageFitz(RawPage):
         ignore duplicated occurrences.
         '''
         # ignore image if ocr-ed pdf: get ocr-ed text only
-        if settings['ocr']==2: return []
+        if settings['ocr'] == 2 or settings['ignore_images']:
+            return []
         
         extractor = ImagesExtractor(self.page_engine, ImageSettings.from_settings(settings))
         return extractor.extract_images(settings['clip_image_res_ratio'])
@@ -171,6 +172,10 @@ class RawPageFitz(RawPage):
     def _preprocess_shapes(self, drawings, **settings):
         '''Identify iso-oriented paths and convert vector graphic paths to pixmap.'''
         paths = self._init_paths(drawings, **settings)
+        if settings["ignore_images"]:
+            # Preserve table borders, cell fills and text decoration without
+            # rasterizing the page to locate or clip vector pictures.
+            return paths.to_shapes(), []
         return paths.to_shapes_and_images(
             settings['min_svg_gap_dx'], 
             settings['min_svg_gap_dy'], 
