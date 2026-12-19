@@ -23,7 +23,7 @@ except ImportError:
     from collections.abc import Iterable
 from .TextSpan import TextSpan
 from ..common.Element import Element
-from ..common.share import TextDirection
+from ..common.share import TextDirection, is_list_item
 from .Spans import Spans
 from ..image.ImageSpan import ImageSpan
 
@@ -178,4 +178,17 @@ class Line(Element):
 
         # line break
         if self.line_break: p.add_run('\n')
-            
+
+
+def bullet_row(row):
+    """Recognize an isolated bullet followed by nearby text on the same line."""
+    if len(row) != 2 or not all(isinstance(item, Line) for item in row):
+        return False
+    marker, body = sorted(row, key=lambda item: item.bbox.x0)
+    if not marker.is_horizontal_text or not body.is_horizontal_text:
+        return False
+    # Plain digits are common in real table columns.
+    if not is_list_item(marker.text.strip(), numbers=False) or body.image_spans or not body.raw_text.strip():
+        return False
+    gap = body.bbox.x0 - marker.bbox.x1
+    return 0 <= gap <= 3 * marker.bbox.height and marker.in_same_row(body)

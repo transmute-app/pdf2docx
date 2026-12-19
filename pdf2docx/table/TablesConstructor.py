@@ -106,7 +106,8 @@ class TablesConstructor:
     def stream_tables(self, 
                 min_border_clearance:float, 
                 max_border_width:float,
-                line_separate_threshold:float
+                line_separate_threshold:float,
+                list_not_table:bool = True
             ):
         '''Parse table with layout of text/image blocks, and update borders with explicit borders 
         represented by rectangle shapes.
@@ -118,7 +119,8 @@ class TablesConstructor:
         table_fillings = self._shapes.table_fillings
 
         # lines in potential stream tables
-        tables_lines = self._blocks.collect_stream_lines(table_fillings, line_separate_threshold)            
+        tables_lines = self._blocks.collect_stream_lines(
+            table_fillings, line_separate_threshold, list_not_table=list_not_table)
 
         # define a function to get the vertical boundaries of given table
         X0, Y0, X1, Y1 = self._parent.bbox
