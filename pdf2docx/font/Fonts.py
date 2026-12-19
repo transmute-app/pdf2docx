@@ -75,18 +75,19 @@ class Fonts(BaseCollection):
             basename = decode(basename)
             name = cls._normalized_font_name(basename)
 
-            try:
-                # supported fonts: open/true type only
-                # - n/a: base 14 fonts
-                # - cff: Adobe Compact File Format, i.e. Type 1 font
-                assert ext not in ('n/a', 'cff'), "base font or not supported font"
-
-                # try to get more font metrics with fonttool
-                tt = TTFont(BytesIO(buffer))
-                name = cls.get_font_family_name(tt)
-                line_height = cls.get_line_height_factor(tt)
-            except Exception:
-                line_height = None
+            line_height = None
+            # Base fonts and bare CFF streams have no OpenType tables.
+            if buffer and ext not in ("n/a", "cff"):
+                try:
+                    with TTFont(BytesIO(buffer)) as tt:
+                        name = cls.get_font_family_name(tt) or name
+                        line_height = cls.get_line_height_factor(tt)
+                except MemoryError:
+                    raise
+                except Exception:
+                    # Malformed font tables are common in subsetted fonts.
+                    # Preserve the PDF-provided name and use measured spacing.
+                    line_height = None
 
             fonts.append(Font(
                 descriptor=cls._to_descriptor(name),
@@ -114,25 +115,10 @@ class Fonts(BaseCollection):
 
         https://gist.github.com/pklaus/dce37521579513c574d0
         '''
-        name = family = ''
-        FONT_SPECIFIER_NAME_ID = 4
-        FONT_SPECIFIER_FAMILY_ID = 1
-
-        for record in tt_font['name'].names:
-            if b'\x00' in record.string:
-                name_str = record.string.decode('utf-16-be')
-            else:   
-                name_str = record.string.decode('latin-1')
-
-            if record.nameID == FONT_SPECIFIER_NAME_ID and not name:
-                name = name_str
-            elif record.nameID == FONT_SPECIFIER_FAMILY_ID and not family: 
-                family = name_str
-
-            if name and family: break
-
-        # in case the font name is modified to pattern like BCDGEE+Calibri-Bold
-        return Fonts._normalized_font_name(family)
+        # Use each name record's declared encoding. UTF-16 names need
+        # not contain a NUL byte, particularly for Japanese and Chinese.
+        family = tt_font["name"].getDebugName(1) if "name" in tt_font else ""
+        return Fonts._normalized_font_name(family or "")
 
 
     @staticmethod
@@ -170,7 +156,7 @@ class Fonts(BaseCollection):
         hhea_btb_distance =  hhea_total_height + hhea_linegap
 
         # depends on System
-        if os.name=='nt':
+        if os.name=='nt' and "OS/2" in tt_font:
 
             # OS/2 metrics
             os2 = tt_font["OS/2"]
@@ -203,38 +189,30 @@ class Fonts(BaseCollection):
 
         https://github.com/googlefonts/fontbakery/blob/main/Lib/fontbakery/profiles/shared_conditions.py
         '''
-        os2 = tt_font["OS/2"]
-
-        # OS/2 code page checks
-        for _, bit in CJK_CODEPAGE_BITS.items():
-            if hasattr(os2, 'ulCodePageRange1') and os2.ulCodePageRange1 & (1 << bit):
+        if "OS/2" in tt_font:
+            os2 = tt_font["OS/2"]
+            code_pages = getattr(os2, "ulCodePageRange1", 0)
+            if any(code_pages & (1 << bit) for bit in CJK_CODEPAGE_BITS.values()):
                 return True
-
-        # OS/2 Unicode range checks
-        for _, bit in CJK_UNICODE_RANGE_BITS.items():
-            if bit in range(0, 32):
-                if hasattr(os2, 'ulCodePageRange1') and os2.ulUnicodeRange1 & (1 << bit):
+            for bit in CJK_UNICODE_RANGE_BITS.values():
+                field, offset = divmod(bit, 32)
+                ranges = getattr(os2, f"ulUnicodeRange{field + 1}", 0)
+                if ranges & (1 << offset):
                     return True
 
-            elif bit in range(32, 64):
-                if hasattr(os2, 'ulCodePageRange2') and os2.ulUnicodeRange2 & (1 << (bit-32)):
-                    return True
-
-            elif bit in range(64, 96):
-                if hasattr(os2, 'ulCodePageRange3') and os2.ulUnicodeRange3 & (1 << (bit-64)):
-                    return True
-
-        # defined CJK Unicode code point in cmap table checks
         try:
             cmap = tt_font.getBestCmap()
+        except MemoryError:
+            raise
         except Exception:
             return False
-        if not cmap: return False
+        if not cmap:
+            return False
 
-        for unicode_range in CJK_UNICODE_RANGES:
-            for x in range(unicode_range[0], unicode_range[1]+1):
-                if int(x) in cmap:
-                    return True
-
-        # default, return False if the above checks did not identify a CJK font
-        return False
+        # Subsetted PDF fonts typically have fewer glyphs than the number
+        # of Unicode code points in the CJK blocks.
+        return any(
+            lo <= codepoint <= hi
+            for codepoint in cmap
+            for lo, hi in CJK_UNICODE_RANGES
+        )
