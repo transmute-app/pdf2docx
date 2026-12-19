@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 from docx.shared import Pt
+from docx.section import Section
+from docx.text.paragraph import Paragraph
 try:
     # python-docx <= 0.8.11 or python-docx > 1.0.0
     from docx.oxml import OxmlElement, parse_xml, register_element_cls
@@ -19,6 +21,7 @@ from docx.image.image import Image as DocxImage
 from docx.parts.image import ImagePart
 from docx.opc.packuri import PackURI
 from docx.opc.constants import RELATIONSHIP_TYPE
+from .constants import MIN_LINE_SPACING
 from .share import rgb_value
 from ..errors import checkpoint
 
@@ -260,6 +263,32 @@ def set_char_underline(p_run, srgb:int):
     c = hex(srgb)[2:].zfill(6)
     xml = r'<w:u {} w:val="single" w:color="{}"/>'.format(nsdecls('w'), c)
     p_run._r.get_or_add_rPr().insert(0, parse_xml(xml))
+
+
+def current_section(document):
+    """Use the body-level section without enumerating prior sections."""
+    return Section(document.element.body.get_or_add_sectPr(), document.part)
+
+
+def add_section(document, start, *, gap=None):
+    """Format the new break and its preceding paragraph with local XML lookups."""
+    section = document.add_section(start)
+    separator = section._sectPr.getprevious()
+    reset_paragraph_format(Paragraph(separator, document), Pt(MIN_LINE_SPACING))
+    if gap is not None:
+        previous = next(separator.itersiblings(qn("w:p"), preceding=True), None)
+        if previous is not None:
+            Paragraph(previous, document).paragraph_format.space_after = Pt(gap)
+    return section
+
+
+def first_paragraph_after(document, previous):
+    """Find a page's first body paragraph, skipping nested paragraphs in tables."""
+    if previous is None:
+        node = document.element.body.find(qn("w:p"))
+    else:
+        node = next(previous.itersiblings(qn("w:p")), None)
+    return Paragraph(node, document) if node is not None else document.add_paragraph()
 
 
 def record_page_start(document, page_id):

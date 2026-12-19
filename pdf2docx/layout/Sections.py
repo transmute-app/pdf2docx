@@ -6,7 +6,7 @@
 from docx.enum.section import WD_SECTION
 from docx.shared import Pt
 from ..common.Collection import BaseCollection
-from ..common.docx import reset_paragraph_format
+from ..common.docx import add_section, first_paragraph_after, reset_paragraph_format
 from .Section import Section
 from ..common import constants
 
@@ -39,8 +39,9 @@ class Sections(BaseCollection):
                     image.make_docx(paragraph)
             return
 
-        # mark paragraph index before creating current page
-        n = len(doc.paragraphs)
+        # The last body element before the section properties marks this page.
+        if self.parent.float_images:
+            previous = doc.element.body.sectPr.getprevious()
 
         def create_dummy_paragraph_for_section(section):
             p = doc.add_paragraph()
@@ -58,21 +59,16 @@ class Sections(BaseCollection):
         
         # create first section
         if section.num_cols > 1 and section.before_space > constants.MINOR_DIST:
-            doc.add_section(WD_SECTION.CONTINUOUS)
-            reset_paragraph_format(doc.paragraphs[-1], Pt(constants.MIN_LINE_SPACING))
+            add_section(doc, WD_SECTION.CONTINUOUS)
         section.make_docx(doc)
 
         # ---------------------------------------------------
         # more sections
         # ---------------------------------------------------
         for section in self[1:]:
-            # create new section symbol
-            doc.add_section(WD_SECTION.CONTINUOUS)
-            reset_paragraph_format(doc.paragraphs[-1], Pt(constants.MIN_LINE_SPACING))
-
             # Section separators can discard paragraph spacing on import.
             # Apply the gap to the preceding content, including inline images.
-            doc.paragraphs[-2].paragraph_format.space_after = Pt(section.before_space)
+            add_section(doc, WD_SECTION.CONTINUOUS, gap=section.before_space)
 
             # section content
             section.make_docx(doc)
@@ -82,8 +78,7 @@ class Sections(BaseCollection):
         # ---------------------------------------------------
         # lazy: assign all float images to first paragraph of current page
         if self.parent.float_images:
-            paragraphs = doc.paragraphs
-            anchor = paragraphs[n] if n < len(paragraphs) else doc.add_paragraph()
+            anchor = first_paragraph_after(doc, previous)
             for image in self.parent.float_images:
                 image.make_docx(anchor)
 
