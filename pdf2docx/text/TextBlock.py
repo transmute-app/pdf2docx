@@ -26,6 +26,7 @@ Data structure based on this `link <https://pymupdf.readthedocs.io/en/latest/tex
 '''
 
 from docx.shared import (Pt,Inches)
+from docx.table import _Cell
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from .Lines import Lines
 from ..image.ImageSpan import ImageSpan
@@ -307,7 +308,17 @@ class TextBlock(Block):
         before_spacing = max(round(self.before_space, 1), 0.0)
         after_spacing = max(round(self.after_space, 1), 0.0)
         pf.space_before = Pt(before_spacing)
-        pf.space_after = Pt(after_spacing)        
+        pf.space_after = Pt(after_spacing)
+
+        # Inline pictures plus tabs can wrap a row onto an extra line. Keep
+        # its original height in the flow and position each picture separately.
+        if not isinstance(p._parent, _Cell) and self.lines and self.lines[0].image_spans:
+            spans = [span for line in self.lines for span in line.spans]
+            if len(spans) > 1 and all(isinstance(s, ImageSpan) for s in spans) and self.row_count == 1:
+                pf.line_spacing = Pt(self.bbox.height)
+                for span in spans:
+                    span.make_anchor(p)
+                return p
 
         # line spacing
         if self.line_space_type==0: # exact line spacing
