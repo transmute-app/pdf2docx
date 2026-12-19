@@ -44,7 +44,11 @@ with Converter("catalog.pdf") as converter:
     converter.convert_batched("catalog.docx", batch_size=10)
 ```
 
-This processes the full PDF in order, scans fonts once and stages unique images
+Pass `start` and `end` or `pages=[0, 2]` to limit the conversion. Layout settings
+such as `parse_stream_table=False` work here too. Batched conversion always
+stops on a page error and cannot be combined with multiprocessing or debug mode.
+
+This processes selected pages in document order, scans fonts once and stages unique images
 on disk beside the destination. The Word document structure stays in memory.
 Choose a smaller batch to retain fewer page layouts at once. The destination
 is replaced only after the document saves successfully. This method requires

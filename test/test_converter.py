@@ -267,3 +267,42 @@ def test_output_aliases_source(report, tmp_path, batched):
             with pytest.raises(ValueError, match="source PDF"):
                 convert(output)
             assert source.read_bytes() == report
+
+
+@pytest.mark.parametrize("selection", [
+    {"start": 1, "end": 4},
+    {"pages": [3, -4, 2, 2], "end": 0},
+])
+def test_selected_batches(report, tmp_path, selection, monkeypatch):
+    events = []
+    output = tmp_path / "selected.docx"
+    original = Page.parse
+
+    def check_setting(page, **settings):
+        assert settings["parse_stream_table"] is False
+        return original(page, **settings)
+
+    monkeypatch.setattr(Page, "parse", check_setting)
+    with Converter(stream=report) as converter:
+        converter.convert_batched(
+            output, batch_size=2, parse_stream_table=False,
+            on_progress=lambda done, total: events.append((done, total)), **selection,
+        )
+    assert events == [(1, 3), (2, 3), (3, 3)]
+    assert [p.text for p in Document(output).paragraphs if p.text] == [
+        "Report page 2", "Report page 3", "Report page 4",
+    ]
+
+
+@pytest.mark.parametrize(("options", "error"), [
+    ({"pages": []}, ConversionException),
+    ({"end": 0}, ConversionException),
+    ({"pages": [5]}, IndexError),
+    ({"multi_processing": True}, ValueError),
+    ({"debug": True}, ValueError),
+    ({"bad_option": True}, TypeError),
+])
+def test_batch_selection_errors(report, tmp_path, options, error):
+    with Converter(stream=report) as converter, pytest.raises(error):
+        converter.convert_batched(tmp_path / "invalid.docx", **options)
+    assert not list(tmp_path.iterdir())
