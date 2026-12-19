@@ -172,3 +172,24 @@ class TableBlock(Block):
         # set format and contents row by row
         for idx_row in range(len(table.rows)):
             self._rows[idx_row].make_docx(table, idx_row)
+
+        widths = self._column_widths()
+        if widths:
+            docx.set_column_widths(table, widths)
+
+    def _column_widths(self) -> list[float] | None:
+        """Recover grid boundaries from visible cells, including spanning cells."""
+        borders = {}
+        for row in self:
+            for start, cell in enumerate(row):
+                if not cell:
+                    continue
+                end = start + cell.merged_cells[1]
+                borders.setdefault(start, cell.bbox.x0)
+                borders.setdefault(end, cell.bbox.x1)
+
+        # A border hidden by a merge in every row cannot be inferred reliably.
+        if any(i not in borders for i in range(self.num_cols + 1)):
+            return None
+        widths = [borders[i + 1] - borders[i] for i in range(self.num_cols)]
+        return widths if all(w > 0 for w in widths) else None

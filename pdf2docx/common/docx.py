@@ -462,6 +462,22 @@ def indent_table(table, indent:float):
         tbl_pr[0].append(e)
 
 
+def set_column_widths(table, widths: list[float]) -> None:
+    """Match the fixed Word table grid and vertical continuations to the PDF."""
+    for column, width in zip(table.columns, widths):
+        column.width = Pt(width)
+
+    # python-docx exposes the restart cell for every row of a vertical merge.
+    # Its continuation elements need explicit widths in the underlying XML.
+    for row in table._tbl.tr_lst:
+        start = 0
+        for cell in row.tc_lst:
+            end = start + cell.grid_span
+            if cell.vMerge == "continue":
+                cell.width = Pt(sum(widths[start:end]))
+            start = end
+
+
 def set_cell_margins(cell:_Cell, **kwargs):
     '''Set cell margins. Provided values are in twentieths of a point (1/1440 of an inch).
     
