@@ -93,6 +93,20 @@ with Converter("report.pdf") as pdf:
         for row in table:
             print(row)</code></pre>
       <div class="snippet"><code>pdf2docx table report.pdf</code></div>
+      <h3>Find a table on the page</h3>
+      <p>Pass <code>include_metadata=True</code> for a dictionary per table. The <code>rows</code> field contains the same cells. The <code>page_index</code> is zero-based and <code>bbox</code> gives the left, top, right and bottom edges in points from the displayed page’s upper-left corner.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    tables = pdf.extract_tables(
+        include_metadata=True
+    )
+    for table in tables:
+        print(table["page_index"] + 1)
+        print(table["title"])
+        print(table["bbox"])</code></pre>
+      <div class="snippet"><code>pdf2docx table report.pdf --include_metadata=True</code></div>
+      <p>The title is an estimate from a nearby heading above the table. It can be <code>None</code>. The <code>kind</code> is <code>lattice</code> for a ruled table or <code>stream</code> for a table inferred from spacing. CSV output only contains cells.</p>
       <h3>Export a CSV file</h3>
       <p>Save all tables to one UTF-8 file. Compare the <a href="../report.pdf" download>sample PDF</a> with its <a href="../report.csv" download>exported CSV</a>.</p>
       <div class="snippet"><code>pdf2docx table report.pdf --csv=report.csv</code></div>
