@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from traceback import format_exc
 
-from .errors import ConversionException
+from .errors import ConversionException, checkpoint, wait_timeout
 from .page.Page import Page
 
 
@@ -64,6 +64,7 @@ def _run_workers(jobs):
     pending = {}
     try:
         for target, args in jobs:
+            checkpoint()
             reader, writer = context.Pipe(duplex=False)
             process = context.Process(target=_worker, args=(writer, target, args))
             pending[reader] = process
@@ -72,7 +73,7 @@ def _run_workers(jobs):
             processes.append(process)
 
         while pending:
-            for reader in wait(pending):
+            for reader in wait(pending, timeout=wait_timeout()):
                 process = pending.pop(reader)
                 with reader:
                     try:
@@ -88,7 +89,7 @@ def _run_workers(jobs):
         # A worker may still be finalizing after it closes its pipe.
         exiting = {process.sentinel: process for process in processes}
         while exiting:
-            for sentinel in wait(exiting):
+            for sentinel in wait(exiting, timeout=wait_timeout()):
                 process = exiting.pop(sentinel)
                 process.join()
                 if process.exitcode:
@@ -124,4 +125,5 @@ def parse_in_workers(converter, indexes, settings):
             jobs.append((_parse_segment, (source, converter.password, segment, settings, path)))
         _run_workers(jobs)
         for path in paths:
+            checkpoint()
             converter.deserialize(path)

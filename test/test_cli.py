@@ -85,3 +85,12 @@ def test_one_based_page_zero_fails(tmp_path):
     assert result.returncode != 0
     assert "one-based" in result.stderr
     assert not output.exists()
+
+
+def test_cli_timeout_preserves_previous_output(tmp_path):
+    output = tmp_path / "existing.docx"
+    output.write_bytes(b"previous")
+    result = command("convert", SAMPLE, output, "--timeout=0.000000001")
+    assert result.returncode != 0
+    assert "timed out" in result.stderr
+    assert output.read_bytes() == b"previous"

@@ -176,6 +176,29 @@ def report(done, total):
 
 with Converter("report.pdf") as pdf:
     pdf.convert("report.docx", on_progress=report)</code></pre>
+      <h3>Stop a conversion</h3>
+      <p>Set <code>timeout</code> to a positive number of seconds. To let an application cancel, pass a function as <code>should_cancel</code>. The example uses a threading event that another thread can set with <code>stop.set()</code>.</p>
+      <pre><code>from threading import Event
+from pdf2docx import (
+    ConversionCancelled,
+    Converter,
+)
+
+stop = Event()
+try:
+    with Converter("report.pdf") as pdf:
+        pdf.convert(
+            "report.docx",
+            timeout=60,
+            should_cancel=stop.is_set,
+        )
+except ConversionCancelled:
+    print("Cancelled")
+except TimeoutError:
+    print("Time limit reached")</code></pre>
+      <div class="snippet"><code>pdf2docx convert report.pdf report.docx --timeout=60</code></div>
+      <p>These controls also work for batch conversion, table extraction and CSV export. The clock starts when the operation begins. Checks run between processing steps. A native call already running in the current process can take longer than the limit. In parallel mode the parent can stop a stalled worker.</p>
+      <p>Cancellation leaves an existing output file untouched. For a caller-owned stream, cancellation is checked before writing starts. Keep callbacks short because they run in the calling process.</p>
       <h3>Upgrading from 0.6.0</h3>
       <p>Conversion on <code>main</code> stops on the first page error by default. The Python shortcut <code>parse()</code> also raises on failure. Catch <code>pdf2docx.ConversionException</code> for page errors. The message gives a one-based page number. To receive the original exception directly, pass <code>raw_exceptions=True</code>.</p>
       <p>If partial results are useful, opt in with <code>ignore_page_error=True</code> during regular conversion or table extraction. Check <code>skipped_pages</code> for zero-based indexes. Debug mode, raw exceptions and batch mode always stop on a page error.</p>

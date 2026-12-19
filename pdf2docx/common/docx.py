@@ -20,6 +20,7 @@ from docx.parts.image import ImagePart
 from docx.opc.packuri import PackURI
 from docx.opc.constants import RELATIONSHIP_TYPE
 from .share import rgb_value
+from ..errors import checkpoint
 
 
 def save_staged_docx(document, output: Path, directory: Path):
@@ -28,6 +29,7 @@ def save_staged_docx(document, output: Path, directory: Path):
     document.save(str(staged))
     if output.is_file():
         staged.chmod(output.stat().st_mode & 0o777)
+    checkpoint()
     staged.replace(output)
 
 
