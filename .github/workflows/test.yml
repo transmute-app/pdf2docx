@@ -74,17 +74,25 @@ jobs:
   test:
     name: Python ${{ matrix.python }}${{ matrix.suffix }}
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         python: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+        os: [ubuntu-24.04]
         minimum: [false]
         include:
           - python: '3.10'
+            os: ubuntu-24.04
             suffix: ' (minimum dependencies)'
             minimum: true
+          - python: '3.13'
+            os: macos-latest
+            suffix: ' (macOS)'
+          - python: '3.13'
+            os: windows-latest
+            suffix: ' (Windows)'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,18 +106,6 @@ jobs:
           name: distributions
           path: dist
       - name: Install and test the packaged wheel
-        run: |
-          (cd dist && sha256sum -c SHA256SUMS)
-          if [[ "${{ matrix.minimum }}" == "true" ]]; then
-            sed 's/>=/==/' requirements.txt > "$RUNNER_TEMP/minimum.txt"
-            export PIP_CONSTRAINT="$RUNNER_TEMP/minimum.txt"
-          fi
-          python -m pip install dist/*.whl -r requirements-dev.txt
-          python -m pip check
-          # Measure the installed wheel, even when a directory named pdf2docx exists in the checkout.
-          cd "$RUNNER_TEMP"
-          package=$(python -I -c 'from importlib.util import find_spec; print(find_spec("pdf2docx").submodule_search_locations[0])')
-          python -I -m pytest "$GITHUB_WORKSPACE/test" --import-mode=importlib \
-            --cov="$package" --cov-report=term --cov-fail-under=80
-          pdf2docx convert "$GITHUB_WORKSPACE/test/samples/demo-text.pdf" "$RUNNER_TEMP/smoke.docx"
-          python -I -c 'from docx import Document; import sys; assert Document(sys.argv[1]).paragraphs' "$RUNNER_TEMP/smoke.docx"
+        env:
+          MINIMUM: ${{ matrix.minimum }}
+        run: python -I tools/test_wheel.py
