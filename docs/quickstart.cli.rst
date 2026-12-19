@@ -71,6 +71,16 @@ Convert the first, third and 5th pages::
   $ pdf2docx convert test.pdf test.docx --pages=0,2,4
 
 
+Batched conversion
+--------------------------
+
+Process up to ten page layouts at once, writing to one Word document::
+
+  $ pdf2docx convert catalog.pdf catalog.docx --batch_size=10
+
+Use a positive integer. Combine it with page selection or layout settings.
+Batched conversion cannot run with multiprocessing.
+
 Multi-Processing
 --------------------------
 

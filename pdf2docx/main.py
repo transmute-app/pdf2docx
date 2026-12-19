@@ -1,6 +1,7 @@
 '''Entry for ``pdf2docx`` command line.'''
 import logging
 from functools import wraps
+from pathlib import Path
 from .converter import Converter
 
 
@@ -14,6 +15,7 @@ class PDF2DOCX:
                 start:int=0,
                 end:int=None,
                 pages:list=None,
+                batch_size:int=None,
                 **kwargs):
         '''Convert pdf file to docx file.
 
@@ -24,6 +26,7 @@ class PDF2DOCX:
             start (int, optional): First page to process. Defaults to 0.
             end (int, optional): Last page to process. Defaults to None.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
+            batch_size (int, optional): Process this many pages at a time.
             kwargs (dict) : Configuration parameters.
 
         .. note::
@@ -32,16 +35,18 @@ class PDF2DOCX:
         '''
         # index starts from zero or one
         if isinstance(pages, int): pages = [pages] # in case --pages=1
-        if not kwargs.get('zero_based_index', True):
+        if not kwargs.pop('zero_based_index', True):
             start = max(start-1, 0)
             if end: end -= 1
             if pages: pages = [i-1 for i in pages]
 
-        cv = Converter(pdf_file, password)
-        try:
-            cv.convert(docx_file, start, end, pages, **kwargs)
-        finally:
-            cv.close()
+        with Converter(pdf_file, password) as cv:
+            if batch_size is None:
+                cv.convert(docx_file, start, end, pages, **kwargs)
+            else:
+                destination = docx_file or Path(pdf_file).with_suffix(".docx")
+                cv.convert_batched(destination, batch_size=batch_size, start=start,
+                                   end=end, pages=pages, **kwargs)
 
 
     @staticmethod
