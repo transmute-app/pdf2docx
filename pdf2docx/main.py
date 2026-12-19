@@ -101,16 +101,22 @@ class PDF2DOCX:
 
     @staticmethod
     def gui():
-        '''Simple user interface.'''
-        # import App containing tkinter internally, in case GUI is not supported by some platforms,
-        # e.g. Amazon Linux 2
+        """Open the desktop converter. Requires Tk and a graphical display."""
         try:
-            from .gui.App import App
-        except Exception:
-            logger.error('GUI is not supported in current platform.')
-        else:
-            app = App(title='PDF_2_Docx Converter', width=500, height=600)
-            app.mainloop()
+            from tkinter import TclError
+        except ImportError as exc:
+            raise ConversionException(
+                "The desktop converter needs Tk. Install Tk for this Python or use pdf2docx convert."
+            ) from exc
+
+        from .gui.App import App
+        try:
+            app = App(title="PDF to Word", width=500, height=600)
+        except TclError as exc:
+            raise ConversionException(
+                "Tk could not open a window. Check your display or use pdf2docx convert."
+            ) from exc
+        app.mainloop()
 
 
 def _convert(cv, output, start=None, end=None, pages=None, batch_size=None, **kwargs):
@@ -157,7 +163,8 @@ def main():
         return
 
     import fire
-    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
+    if sys.stderr is not None:
+        logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
     commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "table", "debug", "gui")}
     # Fire otherwise treats --help as a conversion setting after a filename
     # and exits with an error when required positional arguments are absent.

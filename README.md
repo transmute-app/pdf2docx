@@ -29,6 +29,7 @@ This installs the development branch. For reproducible builds, replace
 If the command is missing from your shell, run `python -m pdf2docx convert report.pdf report.docx`.
 Use `python -m pdf2docx --version` to check the installed distribution and
 `python -m pdf2docx convert --help` for command options.
+Use `pdf2docx gui` to choose files in a desktop window with Tk.
 
 ## Convert in Python
 
