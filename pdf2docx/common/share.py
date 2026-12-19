@@ -123,16 +123,20 @@ def lower_round(number:float, ndigits:int=0):
     return int(n*number) / n
 
 
-def decode(s:str):
-    '''Try to decode a unicode string.'''
-    b = bytes(ord(c) for c in s)
-    for encoding in ['utf-8', 'gbk', 'gb2312', 'iso-8859-1']:
+def decode(s: str) -> str:
+    """Recover font names exposed as byte values, preserving native Unicode."""
+    if s.isascii():
+        return s
+    try:
+        raw = s.encode("latin-1")
+    except UnicodeEncodeError:
+        return s
+    for encoding in ("utf-8", "gbk", "gb2312"):
         try:
-            res = b.decode(encoding)
-            break
+            return raw.decode(encoding)
         except UnicodeDecodeError:
             continue
-    return res
+    return s
 
 
 # -------------------------

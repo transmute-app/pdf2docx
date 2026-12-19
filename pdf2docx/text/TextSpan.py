@@ -49,12 +49,12 @@ class TextSpan(Element):
         chars = [Char(c) for c in raw.get('chars', [])] # type: list[Char]
         # ignore replacement character, see issue#256
         self.chars = [char for char in chars if char.c not in ('', '\ufffd')]
-        self._text = raw.get('text', '') # not an original key from PyMuPDF
+        self.text = raw.get('text', '')  # restored layouts have text instead of chars
 
         # font metrics
         # line_height is the standard single line height used in relative line spacing,
         # while exact line spacing is used when line_height==-1 by default.
-        self.font = decode(raw.get('font', '')) # in case unicode in font name
+        self.font = constants.xml_text(decode(raw.get('font', ''))) # in case unicode in font name
         self.size = raw.get('size', 12.0)
         self.ascender = raw.get('ascender', 1.0)
         self.descender = raw.get('descender', 0.0)
@@ -85,7 +85,7 @@ class TextSpan(Element):
     @text.setter
     def text(self, value):
         '''Set span text directly in case no chars are stores, e.g. restored from json.'''
-        self._text = value
+        self._text = constants.xml_text(value)
 
     def cal_bbox(self):
         '''Calculate bbox based on contained instances.'''
