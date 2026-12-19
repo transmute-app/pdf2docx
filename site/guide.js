@@ -58,6 +58,17 @@ document.documentElement.classList.add("interactive")
 for (const box of document.querySelectorAll(".snippet, pre")) {
   const button = document.createElement("button")
   const code = box.querySelector("code")
+  // Keep each CLI flag together when long commands wrap on mobile.
+  if (box.classList.contains("snippet")) {
+    const parts = code.textContent.split(/(\s+)/).map(token => {
+      if (!token.startsWith("--")) return token
+      const flag = document.createElement("span")
+      flag.className = "flag"
+      flag.textContent = token
+      return flag
+    })
+    code.replaceChildren(...parts)
+  }
   button.className = "copy"
   button.setAttribute("aria-label", "Copy code")
   button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/></svg>'

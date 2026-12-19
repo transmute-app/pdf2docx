@@ -56,6 +56,7 @@ class TextSpan(Element):
         # while exact line spacing is used when line_height==-1 by default.
         self.font = constants.xml_text(decode(raw.get('font', ''))) # in case unicode in font name
         self.size = raw.get('size', 12.0)
+        self.text_scale = raw.get('text_scale', 1.0)
         self.ascender = raw.get('ascender', 1.0)
         self.descender = raw.get('descender', 0.0)
         self.line_height = raw.get('line_height', -1)  # not an original key
@@ -182,6 +183,7 @@ class TextSpan(Element):
             'color': self.color,
             'font': self.font,
             'size': self.size,
+            'text_scale': self.text_scale,
             'line_height': self.line_height, 
             'flags': self.flags,
             'text': self.text,
@@ -420,8 +422,10 @@ class TextSpan(Element):
 
         # adjust by set scaling
         scale = self.size / (font_size or self.size or 1)
-        if abs(scale-1.0)>=0.01:
-            docx.set_char_scaling(docx_run, scale)
+        if abs(scale - 1.0) < 0.01:
+            scale = 1.0
+        if self.text_scale != 1.0 or scale != 1.0:
+            docx.set_char_scaling(docx_run, self.text_scale * scale)
 
         # font style parsed from PDF rectangles:
         # e.g. highlight, underline, strike-through-line

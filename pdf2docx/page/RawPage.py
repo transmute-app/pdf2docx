@@ -90,11 +90,12 @@ class RawPage(BasePage, ABC):
         return self.shapes
 
 
-    def process_font(self, fonts:Fonts):
+    def process_font(self, fonts: Fonts, *, text_scale: float = 1.0):
         '''Update font properties, e.g. font name, font line height ratio, of ``TextSpan``.
 
         Args:
             fonts (Fonts): Fonts parsed by ``fonttools``.
+            text_scale (float): Horizontal scale for Word. Retain original PDF geometry.
         '''
         # get all text span
         spans = []
@@ -103,6 +104,7 @@ class RawPage(BasePage, ABC):
 
         # check and update font name, line height
         for span in spans:
+            span.text_scale = text_scale
             font = fonts.get(span.font)
             if not font: continue
 
