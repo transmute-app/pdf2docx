@@ -124,9 +124,10 @@ class Cell(Layout):
         return res
 
 
-    def plot(self, page):
+    def plot(self, page, stroke: tuple = (0, 0, 0), width: float = 0.5,
+             fill: tuple | None = None, dashes: str | None = None):
         '''Plot cell and its sub-layout.'''
-        super().plot(page)
+        super().plot(page, stroke, width, fill, dashes)
         self.blocks.plot(page)
 
 

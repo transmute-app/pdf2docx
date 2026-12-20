@@ -200,7 +200,14 @@ class TextSpan(Element):
         return res
 
 
-    def plot(self, page, color:tuple): super().plot(page, stroke=color, fill=color, width=0)
+    def plot(self, page, stroke: tuple = (0, 0, 0), width: float = 0,
+             fill: tuple | None = None, dashes: str | None = None, *, color: tuple | None = None):
+        """Shade the span without obscuring the text on the debug page."""
+        if color is not None:
+            stroke = color
+        if fill is None and width == 0:
+            fill = stroke
+        super().plot(page, stroke, width, fill, dashes)
 
 
     def _fragment(self, chars, bbox):

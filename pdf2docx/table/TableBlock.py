@@ -177,19 +177,13 @@ class TableBlock(Block):
                 cell.parse(**settings)
 
 
-    def plot(self, page):
-        '''Plot table block, i.e. cell/line/span, for debug purpose.
-        
-        Args:
-            page (fitz.Page): pdf page.
-            content (bool): Plot text blocks contained in cells if True.
-            style (bool): Plot cell style if True, e.g. border width, shading.
-            color (bool): Plot border stroke color if ``style=False``.
-        '''
+    def plot(self, page, stroke: tuple = (0, 0, 0), width: float = 0.5,
+             fill: tuple | None = None, dashes: str | None = None):
+        """Draw each visible cell and its contents with the requested cell outline."""
         for row in self._rows:
-            for cell in row:                
-                if not cell: continue  # ignore merged cells   
-                cell.plot(page)
+            for cell in row:
+                if cell:
+                    cell.plot(page, stroke, width, fill, dashes)
 
 
     def make_docx(self, table):
