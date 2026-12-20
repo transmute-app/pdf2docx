@@ -15,7 +15,7 @@ import math
 from io import BytesIO
 import pymupdf as fitz
 from PIL import Image
-from .ContentStream import has_inline_image, hide_paint, painted_resources
+from .ContentStream import form_paints, has_inline_image, hide_paint, painted_resources
 from .ImageSettings import ImageSettings
 from .MrcLayers import extract_mrc_layers
 from .TaggedImages import image_descriptions
@@ -248,11 +248,33 @@ class ImagesExtractor:
         except (TypeError, AttributeError, KeyError, ValueError):
             return None
 
-    def _unambiguous_resource_page(self):
+    def _form_occurrences(self, resources, items):
+        """Resolve a form's visible images without decoding pixels for hashes."""
+        try:
+            infos = self._page.get_image_info(hashes=False, xrefs=False)
+            sizes = {item[2:4]: xref for xref, item in resources.items()}
+            if len(sizes) == len(resources):
+                # Placement metadata omits paints clipped out of view.
+                order = [sizes.get((info["width"], info["height"])) for info in infos]
+            else:
+                order = form_paints(self._page, items, len(infos))
+            if order is None or len(order) != len(infos):
+                return None
+            positions = {xref: [] for xref in resources}
+            for xref, info in zip(order, infos):
+                if not xref or resources[xref][2:4] != (info["width"], info["height"]):
+                    return None
+                positions[xref].append((fitz.Rect(info["bbox"]), fitz.Matrix(info["transform"])))
+            return positions
+        except (TypeError, AttributeError, KeyError, ValueError, RuntimeError, fitz.mupdf.FzErrorBase):
+            return None
+
+    def _unambiguous_resource_page(self, *, allow_forms=False):
         """Exclude other image sources before using metadata without xref hashes."""
         try:
+            forms = self._page.get_xobjects()
             if (
-                self._page.get_xobjects()
+                (forms and not allow_forms)
                 or self._page.first_annot is not None
                 or self._page.first_widget is not None
                 or has_inline_image(self._page.read_contents())
@@ -261,6 +283,13 @@ class ImagesExtractor:
             # Patterns can contain images outside the page's XObject list.
             # Also check inherited resource dictionaries on the page tree.
             doc, xref, visited = self._page.parent, self._page.xref, set()
+            if forms:
+                if any(font[2] == "Type3" for font in self._page.get_fonts()):
+                    return False
+                for form in {entry[0] for entry in forms}:
+                    if (doc.xref_get_key(form, "Resources/Pattern")[0] != "null"
+                            or has_inline_image(doc.xref_stream(form) or b"")):
+                        return False
             while xref and xref not in visited:
                 visited.add(xref)
                 if doc.xref_get_key(xref, "Resources/Pattern")[0] != "null":
@@ -270,7 +299,7 @@ class ImagesExtractor:
                     return True
                 xref = int(parent.split()[0])
             return False
-        except (TypeError, AttributeError, ValueError):
+        except (TypeError, AttributeError, ValueError, RuntimeError, fitz.mupdf.FzErrorBase):
             return False
 
     def _restore_bilevel_png_depth(self, raw, bits_per_component):
@@ -377,14 +406,16 @@ class ImagesExtractor:
 
         # One occurrence lookup covers all names for the same resource.
         resources = {item[0]: item for item in items}
-        simple = self._unambiguous_resource_page()
-        direct = None
+        forms = len(resources) > 1 and any(item[-1] for item in items)
+        simple = self._unambiguous_resource_page(allow_forms=forms)
+        occurrences = None
         if simple and len(resources) > 1:
-            direct = self._direct_occurrences(items)
-            simple = direct is not None
+            occurrences = self._form_occurrences(resources, items) if forms else self._direct_occurrences(items)
+            simple = occurrences is not None
         # Keep the established order for unrelated images and repeated paints.
         for item in resources.values():
-            positions = direct[item[0]] if direct is not None else self._image_occurrences(item, simple)
+            positions = (occurrences[item[0]] if occurrences is not None
+                         else self._image_occurrences(item, simple))
             for bbox, matrix in positions:
                 add(bbox, matrix, item[2], item[3], resource=item)
         if not simple:
