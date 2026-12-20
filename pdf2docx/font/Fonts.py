@@ -26,6 +26,7 @@ from io import BytesIO
 from collections import namedtuple
 from fontTools.cffLib import CFFFontSet  # type: ignore[import-untyped]
 from fontTools.ttLib import TTFont  # type: ignore[import-untyped]
+from .glyphs import Glyph
 from ..common.Collection import BaseCollection
 from ..common.constants import (CJK_CODEPAGE_BITS, CJK_UNICODE_RANGE_BITS, CJK_UNICODE_RANGES)
 from ..common.share import decode
@@ -41,7 +42,7 @@ class Fonts(BaseCollection):
     '''Extracted fonts properties from PDF.'''
 
     @cached_property
-    def glyph_names(self) -> dict[tuple[int, int], str]:
+    def glyph_names(self) -> dict[tuple[int, int], Glyph]:
         """Share recovered characters across batches without retaining font data."""
         return {}
 

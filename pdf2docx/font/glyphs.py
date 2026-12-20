@@ -1,6 +1,7 @@
 """Recover characters from named glyphs when the PDF has no Unicode mapping."""
 
 from collections import defaultdict
+from typing import NamedTuple
 
 import pymupdf as fitz
 from fontTools.agl import toUnicode  # type: ignore[import-untyped]
@@ -8,6 +9,31 @@ from fontTools.agl import toUnicode  # type: ignore[import-untyped]
 
 # TeX extension fonts provide distinct sizes of the same math operator.
 _MATH = {"summation", "integral", "product", "union", "intersection", "contourintegral"}
+
+
+class Glyph(NamedTuple):
+    text: str
+    vertical: tuple[float, float] | None = None
+
+
+def _display_bounds(font, gid, glyph):
+    """Measure the actual ink below a TeX display operator's origin, in ems."""
+    name = glyph.partition(".")[0]
+    if not name.endswith("display") or name.removesuffix("display") not in _MATH:
+        return None
+    mupdf = fitz.mupdf
+    try:
+        unit = mupdf.FzMatrix(1, 0, 0, 1, 0, 0)
+        path = font.this.fz_outline_glyph(gid, unit)
+        if not path:
+            return None
+        box = mupdf.fz_bound_path(path, mupdf.FzStrokeState(None), unit)
+    except (RuntimeError, ValueError, TypeError, AttributeError, mupdf.FzErrorBase):
+        return None
+    # Limit geometry changes to tall glyphs that hang below the baseline.
+    if -0.25 <= box.y1 <= 0.25 and 1.1 <= box.y1 - box.y0 <= 2.5:
+        return -box.y1, -box.y0
+    return None
 
 
 def _unicode(name: str) -> str:
@@ -35,10 +61,10 @@ def _read_names(doc, xref, glyphs, cache):
     font = fitz.Font(fontbuffer=data) if data else None
     for gid in missing:
         glyph = font.this.fz_get_glyph_name2(gid) if font and gid < font.glyph_count else ""
-        cache[xref, gid] = _unicode(glyph)
+        cache[xref, gid] = Glyph(_unicode(glyph), _display_bounds(font, gid, glyph))
 
 
-def _recover(page, spans, cache):
+def _recover(page, spans, cache, operators):
     faces: dict[str, set[int]] = defaultdict(set)
     for xref, _, _, font, *_ in page.get_fonts():
         if (name := _face(font)):
@@ -87,10 +113,15 @@ def _recover(page, spans, cache):
             _read_names(page.parent, xref, glyphs, cache)
         for gid, chars in glyphs.items():
             values = {cache[xref, gid] for xref in faces[face]}
-            if len(values) == 1 and "" not in values:
-                value, = values
-                for char in chars:
-                    char["c"] = value
+            texts = {g.text for g in values}
+            if len(texts) != 1 or "" in texts:
+                continue
+            text, = texts
+            vertical = next(iter(values)).vertical if len(values) == 1 else None
+            for char in chars:
+                char["c"] = text
+                if vertical:
+                    operators[id(char)] = vertical
 
 
 def recover_glyphs(page, blocks, cache=None):
@@ -99,9 +130,35 @@ def recover_glyphs(page, blocks, cache=None):
              if span.get("char_flags", 0) & fitz.mupdf.FZ_STEXT_UNICODE_IS_CID]
     if not spans:
         return
+    operators: dict[int, tuple[float, float]] = {}
     try:
-        _recover(page, spans, {} if cache is None else cache)
+        _recover(page, spans, {} if cache is None else cache, operators)
     except (RuntimeError, ValueError, TypeError, IndexError, KeyError, AttributeError,
             OverflowError, fitz.mupdf.FzErrorBase):
         # Missing font programs and malformed subsets must not discard a page.
         return
+
+    if operators:
+        for block in blocks:
+            for line in block["lines"]:
+                _place_operator(line, operators)
+
+
+def _place_operator(line, operators):
+    """Align a standalone operator with its equation before paragraph grouping."""
+    if len(line["spans"]) != 1 or tuple(line.get("dir", ())) != (1, 0) or line.get("wmode"):
+        return
+    span, = line["spans"]
+    if len(span["chars"]) != 1 or span["size"] <= 0:
+        return
+    char, = span["chars"]
+    vertical = operators.get(id(char))
+    if not vertical:
+        return
+    # Retain the original horizontal advance to preserve neighboring columns.
+    top, bottom = vertical
+    y = char["origin"][1]
+    x0, _, x1, _ = char["bbox"]
+    size = span["size"]
+    line["bbox"] = span["bbox"] = char["bbox"] = (x0, y + top * size, x1, y + bottom * size)
+    span["size"] = size * (bottom - top)

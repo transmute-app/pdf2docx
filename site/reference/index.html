@@ -313,6 +313,7 @@ with Converter("report.pdf") as pdf:
         <dt><code>clip_image_res_ratio</code></dt><dd>Scales rendered graphics relative to 72 DPI. The default of 4 renders at 288 DPI.</dd>
       </dl>
       <h3 id="equations">Keep a displayed formula together</h3>
+      <p>Try the default conversion first if you need editable symbols. On <code>main</code>, the converter can recover missing characters from glyph names in embedded fonts. It measures large TeX operators such as ∑ and ∫ to place them with their equation. Check the limits and subscripts in Word, especially if the original font is unavailable.</p>
       <p>When a fraction turns into a table or a brace disappears, try <code>rasterize_equations=True</code> on the development branch. Compare the <a href="../mean.pdf" download>sample PDF</a> with its <a href="../mean.docx" download>Word document</a>.</p>
       <pre><code>from pdf2docx import Converter
 
