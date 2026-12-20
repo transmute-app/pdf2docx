@@ -1,14 +1,16 @@
 """Table continuations are opt-in and refer back to original PDF page coordinates."""
 
 import csv
+from io import BytesIO
 import json
 import subprocess
 import sys
 
+from docx import Document
 import pymupdf as fitz
 import pytest
 
-from pdf2docx import Converter
+from pdf2docx import Converter, Page
 from pdf2docx.main import PDF2DOCX
 
 HEADER = ["Station", "Count"]
@@ -200,3 +202,127 @@ def test_adjust_nested_row_indexes_but_retain_child_page():
     assert child["table"]["page_index"] == 1
     assert child["table"]["rows"] == [["Apr", "10"], ["May", "11"]]
     assert result["parts"][1]["skipped_header"]
+
+
+@pytest.mark.parametrize("repeated", [True, False])
+@pytest.mark.parametrize("mode", ["direct", "layout", "worker", "batch"])
+def test_word_reflows_one_native_table(tmp_path, mode, repeated):
+    source = tmp_path / "input.pdf"
+    source.write_bytes(split_report(repeated=repeated))
+    out = tmp_path / "joined.docx"
+    events = []
+    options = {"join_tables": True, "on_progress": lambda *args: events.append(args)}
+    with Converter(source) as pdf:
+        if mode == "batch":
+            pdf.convert_batched(out, batch_size=1, **options)
+        elif mode == "layout":
+            pdf.parse()
+            stored = json.loads(json.dumps(pdf.store()))
+            with Converter(source) as other:
+                other.restore(stored)
+                other.make_docx(out, **options)
+                assert json.loads(json.dumps(other.store())) == stored
+        else:
+            pdf.convert(out, multi_processing=mode == "worker", cpu_count=2, **options)
+    doc = Document(out)
+    assert events == [(1, 2), (2, 2)]
+    assert len(doc.sections) == 1
+    table, = doc.tables
+    assert [[c.text for c in row.cells] for row in table.rows] == ALL_ROWS
+    assert bool(table._tbl.xpath("./w:tr[1]/w:trPr/w:tblHeader")) == repeated
+    assert len(table._tbl.xpath(".//w:tblHeader")) == int(repeated)
+    assert "Table 1. Totals" in [p.text for p in doc.paragraphs]
+    assert doc.sections[0].top_margin.pt == pytest.approx(72.0, abs=0.1)
+    assert table.cell(3, 0)._tc.xpath("w:tcPr/w:tcBorders")
+
+
+def test_write_joined_and_separate_word_files_from_one_layout():
+    with Converter(stream=split_report(third=True)) as pdf:
+        pdf.parse()
+        joined, separate = BytesIO(), BytesIO()
+        pdf.make_docx(joined, join_tables=True)
+        pdf.make_docx(separate)
+    document = Document(joined)
+    assert len(document.tables) == 1
+    assert len(document.tables[0].rows) == 6
+    assert len(document.element.body.xpath(".//w:tblHeader")) == 1
+    assert len(Document(separate).tables) == 3
+
+
+@pytest.mark.parametrize("settings", [{"top": 95}, {"middle": 174}, {"blank": True}, {"tail": True}])
+def test_unrelated_tables_keep_their_own_word_sections(settings):
+    output = BytesIO()
+    with Converter(stream=split_report(**settings)) as pdf:
+        pdf.convert(output, join_tables=True)
+    doc = Document(output)
+    assert len(doc.tables) == 2
+    assert len(doc.sections) == (3 if settings.get("blank") else 2)
+
+
+def test_link_to_continuation_targets_first_retained_row():
+    with fitz.open(stream=split_report(repeated=True)) as pdf:
+        page = pdf[0]
+        page.insert_link({"kind": fitz.LINK_GOTO, "from": page.search_for("Totals")[0],
+                          "page": 1, "to": fitz.Point(32, 34)})
+        page = pdf[1]
+        page.insert_text((32, 193), "Notes after the table")
+        page.insert_link({"kind": fitz.LINK_URI, "from": page.search_for("West")[0],
+                          "uri": "https://example.org"})
+        data = pdf.tobytes()
+    output = BytesIO()
+    with Converter(stream=data) as pdf:
+        pdf.convert(output, join_tables=True)
+    doc = Document(output)
+    table, = doc.tables
+    assert table.cell(3, 0)._tc.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage2"]
+    assert table.cell(3, 0)._tc.xpath(".//w:hyperlink/@r:id")
+    assert doc.element.body.xpath(".//w:hyperlink/@w:anchor") == ["PdfPage2"]
+    assert "Notes after the table" in [p.text for p in doc.paragraphs]
+
+
+def test_recovery_replays_joined_table_and_its_section(monkeypatch):
+    with fitz.open(stream=split_report(repeated=True)) as pdf:
+        pdf.new_page().insert_text((40, 60), "Rejected page")
+        data = pdf.tobytes()
+    original = Page.make_docx
+
+    def make(self, doc):
+        original(self, doc)
+        if self.id == 2:
+            raise RuntimeError("failed after rendering")
+
+    monkeypatch.setattr(Page, "make_docx", make)
+    out = BytesIO()
+    with Converter(stream=data) as pdf:
+        pdf.convert(out, join_tables=True, ignore_page_error=True)
+        assert list(pdf.skipped_pages) == [2]
+    doc = Document(out)
+    table, = doc.tables
+    assert len(doc.sections) == 1
+    assert [row.cells[0].text for row in table.rows] == [row[0] for row in ALL_ROWS]
+    assert "Rejected page" not in doc.element.body.xml
+
+
+def test_word_join_option_validates_before_creating_the_output(tmp_path):
+    out = tmp_path / "out.docx"
+    with Converter(stream=split_report()) as pdf:
+        with pytest.raises(TypeError, match="join_tables"):
+            pdf.convert(out, join_tables=1)
+    assert not out.exists()
+
+
+def test_table_separator_never_discards_text_or_drawing(monkeypatch):
+    original = Page.make_docx
+
+    def add_note(self, doc):
+        original(self, doc)
+        if self.id == 0:
+            doc.add_paragraph("Keep this note")
+
+    monkeypatch.setattr(Page, "make_docx", add_note)
+    out = BytesIO()
+    with Converter(stream=split_report()) as pdf:
+        pdf.convert(out, join_tables=True)
+    doc = Document(out)
+    assert len(doc.tables) == 2
+    assert "Keep this note" in [p.text for p in doc.paragraphs]

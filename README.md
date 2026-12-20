@@ -62,7 +62,9 @@ from unfamiliar PDFs as text in your spreadsheet application.
 To combine matching ruled tables across consecutive pages, use
 `join_tables=True` in `extract_tables()` or `export_tables_csv()`.
 With `include_metadata=True`, joined results include the source pages,
-bounds and row ranges under `parts`.
+bounds and row ranges under `parts`. During conversion, the same option
+creates one editable Word table on compatible single-column pages.
+Word can repaginate these rows as you edit.
 [Try the two-page example](https://pdf2docx.transmute.sh/reference/#tables).
 
 ### Errors on the development branch

@@ -22,6 +22,7 @@ from .selection import page_indexes
 from .settings import conversion_settings
 from .table.csv_export import write_tables_csv
 from .table.continuation import TableCollector
+from .table.word import render_page
 from .image.ImageSettings import ImageSettings
 
 __all__ = ["Converter", "ConversionException", "MakedocxException"]
@@ -136,6 +137,7 @@ class Converter:
             'min_svg_gap_dy'                 : 2.0,    # merge adjacent vector graphics if the vertical gap is less than this value
             'min_svg_w'                      : 2.0,    # ignore vector graphics if the bbox width is less than this value
             'min_svg_h'                      : 2.0,    # ignore vector graphics if the bbox height is less than this value
+            'join_tables'                    : False,  # reflow a continued grid as one Word table
             'extract_stream_table'           : False,  # don't consider stream table when extracting tables
             'rasterize_bar_charts'          : True,   # keep dense bar charts and their labels together
             'parse_lattice_table'            : True,   # whether parse lattice table or not; may destroy the layout if set False
@@ -268,7 +270,7 @@ class Converter:
         for i, page in enumerate(parsed_pages, start=1):
             logger.info("(%d/%d) Page %d", i, num_pages, page.id + 1)
             with page_operation(page, "rendering", kwargs):
-                page.make_docx(docx_file)
+                render_page(page, docx_file, kwargs)
             if page.failed:
                 # A failed page may already have appended paragraphs, media
                 # and relationships. Rebuild only on explicit recovery, without
@@ -276,7 +278,7 @@ class Converter:
                 docx_file = Document()
                 for previous in completed:
                     checkpoint()
-                    previous.make_docx(docx_file)
+                    render_page(previous, docx_file, kwargs)
             else:
                 completed.append(page)
             if on_progress is not None:
@@ -411,6 +413,7 @@ class Converter:
             pages (list, optional): Range of page indexes. Defaults to None.
             font_substitutions (dict): Map PDF font faces or families to Word font names.
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
+            join_tables (bool): Let aligned tables across consecutive pages flow as one Word table.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.
             raw_exceptions (bool): Raise original page errors without wrapping or skipping.
             kwargs (dict, optional): Configuration parameters. Defaults to None.

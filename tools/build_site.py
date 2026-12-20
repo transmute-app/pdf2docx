@@ -121,6 +121,10 @@ def continued_sample(output):
     with Converter(source) as pdf:
         records = pdf.extract_tables(join_tables=True, include_metadata=True)
         count = pdf.export_tables_csv(output / "readings.csv", join_tables=True)
+        pdf.convert(output / "readings.docx", join_tables=True, raw_exceptions=True)
+    table, = Document(output / "readings.docx").tables
+    if [[cell.text for cell in row.cells] for row in table.rows] != [list(row) for row in months]:
+        raise ValueError("The Word table should contain all six monthly rows")
     if (count != 1 or len(records) != 1 or len(records[0].get("parts", ())) != 2
             or records[0]["rows"] != [list(row) for row in months]):
         raise ValueError("The monthly readings should form a single six-row table")

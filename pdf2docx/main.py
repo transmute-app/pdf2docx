@@ -34,6 +34,7 @@ class PDF2DOCX:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
+            join_tables (bool, optional): Reflow a continued table as one editable Word table.
             timeout (float, optional): Stop after this many seconds at a checkpoint.
             kwargs (dict) : Configuration parameters.
 

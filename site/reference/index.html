@@ -148,6 +148,17 @@ with Converter("readings.pdf") as pdf:
       <div class="snippet"><code>pdf2docx table readings.pdf --join_tables=True --csv=readings.csv</code></div>
       <p>Compare the <a href="../readings.csv" download>joined CSV</a> and <a href="../readings.json" download>source locations</a>. Each entry in <code>parts</code> identifies the page, bounds and row range in the combined result. Row indexes start at zero and stop before <code>row_end</code>. A recognized duplicate first row sets <code>skipped_header</code> to true. The top-level page and bounds refer to the first part.</p>
       <p>Joining is an estimate. Check repeated labels and neighboring tables that share a grid. Leave the option off to keep every source row and page boundary.</p>
+      <h3>Keep one editable Word table</h3>
+      <p>Try the same option during conversion to create <a href="../readings.docx" download>one Word table</a>. You can select a whole column or insert a row across the original page boundary.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("readings.pdf") as pdf:
+    pdf.convert(
+        "readings.docx",
+        join_tables=True,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert readings.pdf readings.docx --join_tables=True</code></div>
+      <p>Word can move rows between pages as you edit. A recognized repeated header uses Word’s repeating header setting. For this to work, use single-column pages without floating pictures or margin labels. The default keeps the original table sections separate.</p>
       <h3>Read a nested table</h3>
       <p>In the <a href="../arrays.pdf" download>array report</a>, the second row contains a table of monthly readings. Each entry in <code>nested_tables</code> gives the cell’s zero-based row and column and a child table with the same fields as its parent. Compare your results with the <a href="../arrays.json" download>extracted JSON</a>.</p>
       <pre><code>from pdf2docx import Converter
