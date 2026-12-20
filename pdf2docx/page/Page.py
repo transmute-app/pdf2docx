@@ -43,7 +43,7 @@ from typing import Any, Literal, overload
 
 from docx.shared import Pt
 from ..api_types import TableRows
-from ..table.extract import ExtractedTable, describe_table
+from ..table.extract import ExtractedTable, describe_table, selected_tables
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
@@ -190,7 +190,7 @@ class Page(BasePage):
                        extract_stream_table: bool = False, **settings: Any) -> list[TableRows] | list[ExtractedTable]: ...
 
     def extract_tables(self, *, include_metadata: bool = False, extract_stream_table: bool = False, **settings):
-        """Extract top-level tables in reading order from a parsed or restored page."""
+        """Extract the outermost matching tables in reading order from a parsed or restored page."""
         if not isinstance(include_metadata, bool):
             raise TypeError("include_metadata must be a boolean")
         if not isinstance(extract_stream_table, bool):
@@ -199,15 +199,12 @@ class Page(BasePage):
         previous = []
         for section in self.sections:
             for column in section:
-                for index, block in enumerate(column.blocks):
-                    if not block.is_table_block:
-                        continue
-                    if not extract_stream_table and not block.is_lattice_table_block:
-                        continue
+                for blocks, index in selected_tables(column.blocks, extract_stream_table):
                     if include_metadata:
-                        tables.append(describe_table(self.id, column.blocks, index, previous))
+                        context = previous if blocks is column.blocks else ()
+                        tables.append(describe_table(self.id, blocks, index, context))
                     else:
-                        tables.append(block.text)
+                        tables.append(blocks[index].text)
             if include_metadata:
                 previous = [b for column in section for b in column.blocks[-2:]]
         return tables

@@ -106,6 +106,24 @@ def _title(table, candidates):
     return None
 
 
+def selected_tables(blocks, include_stream):
+    """Yield each outermost matching table with its local caption context.
+
+    A figure or another grid alongside a ruled table can create a borderless
+    layout table. If it is filtered out, its cells may still contain real
+    grids. Once a table is included, its descendants stay in their cells.
+    """
+    for index, block in enumerate(blocks):
+        if not block.is_table_block:
+            continue
+        if include_stream or block.is_lattice_table_block:
+            yield blocks, index
+            continue
+        for row in block:
+            for cell in row:
+                yield from selected_tables(cell.blocks, include_stream)
+
+
 def describe_table(page_index, blocks, index, previous) -> ExtractedTable:
     table = blocks[index]
     nested: list[NestedTable] = []
