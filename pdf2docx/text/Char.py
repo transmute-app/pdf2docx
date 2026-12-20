@@ -19,7 +19,7 @@ from ..shape.Shape import Shape
 
 class Char(Element):
     '''Object representing a character.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         if raw is None: raw = {}
 
         self.c = xml_text(raw.get('c', ''))

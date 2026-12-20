@@ -11,7 +11,7 @@ from ..common.Element import Element
 
 class Row(Element):
     '''Row in a table.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         if raw is None: raw = {}
         super().__init__(raw)
 

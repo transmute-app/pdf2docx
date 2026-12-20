@@ -14,15 +14,11 @@ Data structure of line in text block referring to this
     }
 '''
 
+from collections.abc import Iterable
 from unicodedata import bidirectional
 
 from pymupdf import Point
-try:
-    # Python <= 3.9
-    from collections import Iterable
-except ImportError:
-    # Python > 3.9
-    from collections.abc import Iterable
+
 from .TextSpan import TextSpan
 from ..common.Element import Element
 from ..common.share import TextDirection, is_list_item
@@ -32,7 +28,7 @@ from ..image.ImageSpan import ImageSpan
 
 class Line(Element):
     '''Object representing a line in text block.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         if raw is None: raw = {}
 
         # Temporary outline match while grouping lines into paragraphs.

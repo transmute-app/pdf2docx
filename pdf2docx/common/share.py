@@ -2,7 +2,7 @@
 
 from enum import Enum
 import random
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pymupdf.utils import getColorList, getColorInfoList
 
 
@@ -180,7 +180,7 @@ def rgb_component(srgb: int):
     return [(srgb >> shift) & 255 for shift in (16, 8, 0)]
 
 
-def rgb_to_value(rgb: list):
+def rgb_to_value(rgb: Iterable[float]) -> int:
     """Pack normalized channels without letting out-of-gamut values spill into a neighbor."""
     result = 0
     for channel in rgb:
@@ -197,7 +197,7 @@ def cmyk_to_rgb(c:float, m:float, y:float, k:float, cmyk_scale:float=100):
     return res
 
 
-def rgb_value(components:list):
+def rgb_value(components: Sequence[float]) -> int:
     '''Gray/RGB/CMYK mode components to color value.'''
     num = len(components)
     # CMYK mode

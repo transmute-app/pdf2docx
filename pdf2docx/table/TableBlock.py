@@ -65,7 +65,7 @@ class _CellContents:
 
 class TableBlock(Block):
     '''Table block.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         if raw is None: raw = {}
         super().__init__(raw)
 

@@ -30,7 +30,7 @@ from .Column import Column
 
 class Section(BaseCollection):
     
-    def __init__(self, space:int=0, columns:list=None, parent=None):
+    def __init__(self, space: int = 0, columns: list | None = None, parent=None):
         """Initialize Section instance.
 
         Args:

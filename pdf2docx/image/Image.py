@@ -27,7 +27,7 @@ from ..common.Element import Element
 class Image(Element):
     '''Base image object.'''
 
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         if raw is None: raw = {}        
         self.width = raw.get('width', 0.0)
         self.height = raw.get('height', 0.0)

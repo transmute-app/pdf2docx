@@ -14,7 +14,7 @@ from ..common.Block import Block
 
 class ImageBlock(Image, Block):
     '''Image block.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         super().__init__(raw)
 
         # inline image type by default

@@ -35,14 +35,14 @@ class Element(IText):
         return fitz.Matrix(a,b,c,d,0,0)
 
 
-    def __init__(self, raw:dict=None, parent=None):
+    def __init__(self, raw: dict | None = None, parent=None):
         ''' Initialize Element and convert to the real (rotation considered) page CS.'''
         self.bbox = fitz.Rect()  # type: fitz.Rect
-        self._parent = parent # type: Element
+        self._parent: Element | None = parent
 
         # NOTE: Any coordinates provided in raw is in original page CS 
         # (without considering page rotation).
-        if 'bbox' in (raw or {}):
+        if raw and 'bbox' in raw:
             rect = fitz.Rect(raw['bbox']) * self._rotation.get()
             self.update_bbox(rect)
 
@@ -288,7 +288,8 @@ class Element(IText):
         return { 'bbox': tuple(x for x in self.bbox) }
 
 
-    def plot(self, page, stroke:tuple=(0,0,0), width:float=0.5, fill:tuple=None, dashes:str=None):
+    def plot(self, page, stroke: tuple = (0, 0, 0), width: float = 0.5,
+             fill: tuple | None = None, dashes: str | None = None):
         '''Plot bbox in PDF page for debug purpose.'''
         page.draw_rect(self.bbox,
                        color=stroke,

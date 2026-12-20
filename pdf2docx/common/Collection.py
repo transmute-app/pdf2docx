@@ -15,7 +15,7 @@ from .algorithm import (rectangle_connections, graph_bfs)
 
 class BaseCollection:
     '''Base collection representing a list of instances.'''
-    def __init__(self, instances:list=None, parent=None):
+    def __init__(self, instances: list | None = None, parent=None):
         '''Init collection from a list of instances.'''
         self._parent = parent
         self._instances = []
@@ -57,7 +57,7 @@ class BaseCollection:
         for instance in instances: self.append(instance)
 
 
-    def reset(self, instances:list=None):
+    def reset(self, instances: list | None = None):
         """Reset instances list.
 
         Args:
