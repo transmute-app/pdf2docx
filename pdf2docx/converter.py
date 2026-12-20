@@ -95,6 +95,7 @@ class Converter:
 
         # initialize empty pages container
         self._pages = Pages()
+        self._next_stage: str | None = None
         self._source_page_count = len(self._fitz_doc)
         self._source_version = self._fitz_doc.version_count
 
@@ -184,6 +185,7 @@ class Converter:
     def clear_layout(self):
         """Drop parsed pages and skipped indexes without closing the source PDF."""
         self._pages.reset()
+        self._next_stage = None
 
     def close(self):
         """Close the PDF. Parsed pages remain available until clear_layout() or reuse."""
@@ -267,9 +269,9 @@ class Converter:
             pages (list, optional): Range of page indexes to parse. Defaults to None.
             kwargs (dict, optional): Configuration parameters. 
         '''
-        return self.load_pages(start, end, pages) \
-            .parse_document(**kwargs) \
-            .parse_pages(**kwargs)
+        settings = conversion_settings(self.default_settings, kwargs)
+        self._parse(start, end, pages, settings, compact=False)
+        return self
 
 
     def _authenticate(self) -> None:
@@ -302,40 +304,40 @@ class Converter:
         for i in selected:
             self._pages[i].skip_parsing = False
 
+        self._next_stage = "parse_document"
         return self
-    
+
 
     def parse_document(self, **kwargs):
-        '''Step 2 of converting process: analyze whole document, e.g. page section,
-        header/footer and margin.'''
-        logger.info('[2/4] Analyzing document...')
-        
+        """Analyze a fresh selection once, before parse_pages()."""
         settings = conversion_settings(self.default_settings, kwargs)
+        if self._next_stage != "parse_document":
+            raise ConversionException("Call load_pages() before parse_document().")
+        logger.info("[2/4] Analyzing document...")
+        # A failed attempt may have changed some pages. Require a fresh selection.
+        self._next_stage = None
         self._pages.parse(self.fitz_doc, **settings)
+        self._next_stage = "parse_pages"
         return self
 
-    
+
     def parse_pages(self, **kwargs):
-        '''Step 3 of converting process: parse pages, e.g. paragraph, image and table.'''
-        logger.info('[3/4] Parsing pages...')
-
-        kwargs = conversion_settings(self.default_settings, kwargs)
-        pages = [page for page in self._pages if not page.skip_parsing and not page.failed]
-        num_pages = len(pages)
-        for i, page in enumerate(pages, start=1):
-            pid = page.id + 1
-            logger.info('(%d/%d) Page %d', i, num_pages, pid)
-            with page_operation(page, "parsing", kwargs):
-                page.parse(**kwargs)
-
+        """Finish an analyzed selection once, retaining character positions."""
+        settings = conversion_settings(self.default_settings, kwargs)
+        if self._next_stage != "parse_pages":
+            raise ConversionException("Call load_pages().parse_document() before parse_pages().")
+        logger.info("[3/4] Parsing pages...")
+        self._next_stage = None
+        self._pages._finalize(settings)
         return self
 
 
-    def _parse_for_output(self, start, end, pages, settings):
-        """Convert one layout at a time while leaving parse() available for inspection."""
+    def _parse(self, start, end, pages, settings, *, compact=True):
+        """Finish each page as we go, retaining character positions for inspection only."""
         self.load_pages(start, end, pages)
+        self._next_stage = None
         logger.info("[2-3/4] Analyzing and parsing pages...")
-        self._pages.parse(self.fitz_doc, finalize=True, **settings)
+        self._pages.parse(self.fitz_doc, finalize=True, compact=compact, **settings)
 
     def _check_worker_source(self):
         """Workers reopen a file, so their input must still match the open PDF."""
@@ -438,6 +440,7 @@ class Converter:
         previous = self._pages if merge else ()
         pages = restore_layout((data,), self.page_count, previous=previous)
         self._pages.reset(pages)
+        self._next_stage = None
 
 
     def serialize(self, filename: PathInput):
@@ -580,11 +583,11 @@ class Converter:
                 self._check_destination(docx_filename)
                 self._authenticate()
                 indexes = page_indexes(start, end, pages, self.page_count)
-                self._pages.reset()
+                self.clear_layout()
                 if indexes:
                     parse_in_workers(self, indexes, settings)
             else:
-                self._parse_for_output(start, end, pages, settings)
+                self._parse(start, end, pages, settings)
             self.make_docx(docx_filename, on_progress=on_progress, **settings)
 
             logger.info('Terminated in %.2fs.', perf_counter()-t0)
@@ -629,7 +632,7 @@ class Converter:
             indexes = page_indexes(start, end, pages, self.page_count)
             if not indexes:
                 raise ConversionException("No pages selected.")
-            self._pages.reset()
+            self.clear_layout()
             convert_batches(self.fitz_doc, destination, batch_size, options, indexes,
                             on_progress, clear_mupdf_cache=clear_mupdf_cache)
 
@@ -664,7 +667,7 @@ class Converter:
             raise TypeError("join_tables must be a boolean")
         # parsing pages first
         settings = conversion_settings(self.default_settings, kwargs)
-        self._parse_for_output(start, end, pages, settings)
+        self._parse(start, end, pages, settings)
 
         # get parsed tables
         tables = []

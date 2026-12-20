@@ -6,10 +6,11 @@ from pathlib import Path
 import weakref
 from zipfile import ZipFile
 
+from docx import Document
 import pymupdf
 import pytest
 
-from pdf2docx import Converter
+from pdf2docx import ConversionException, Converter
 from pdf2docx.page.RawPageFitz import RawPageFitz
 
 
@@ -112,3 +113,57 @@ def test_release_layout_after_an_error_and_reuse(monkeypatch):
         assert pdf.pages[0].finalized
     pdf.clear_layout()
     assert not pdf.pages
+
+
+def test_invalid_parse_leaves_the_last_selection_renderable():
+    with Converter(stream=sample()) as pdf:
+        pdf.parse(pages=[1])
+        with pytest.raises(ValueError, match="ocr"):
+            pdf.parse(pages=[0], ocr=3)
+        output = BytesIO()
+        pdf.make_docx(output)
+        assert "".join(Document(output).element.body.xpath(".//w:t/text()")) == "Document page 2"
+        pdf.parse(pages=[2])
+        assert [page.id for page in pdf.pages if page.finalized] == [2]
+
+
+def test_individual_steps_require_one_analysis_and_one_finalization():
+    with Converter(stream=sample()) as pdf:
+        with pytest.raises(ConversionException, match="load_pages"):
+            pdf.parse_document()
+        pdf.load_pages(pages=[1])
+        with pytest.raises(ConversionException, match="parse_document"):
+            pdf.parse_pages()
+        pdf.parse_document()
+        with pytest.raises(ConversionException, match="load_pages"):
+            pdf.parse_document()
+        with pytest.raises(TypeError, match="unknown_option"):
+            pdf.parse_pages(unknown_option=True)
+        pdf.parse_pages()
+        with pytest.raises(ConversionException, match="parse_pages"):
+            pdf.parse_pages()
+        output = BytesIO()
+        pdf.make_docx(output)
+        assert "".join(Document(output).element.body.xpath(".//w:t/text()")) == "Document page 2"
+
+
+def test_analyzed_blank_page_is_valid():
+    with pymupdf.open() as source:
+        source.new_page()
+        with Converter(stream=source.tobytes()) as pdf:
+            pdf.load_pages().parse_document().parse_pages()
+            assert pdf.pages[0].finalized
+            output = BytesIO()
+            pdf.make_docx(output)
+            assert b"w:sectPr" in xml(output)
+
+
+@pytest.mark.parametrize("operation", ["clear_layout", "restore", "parse", "convert", "convert_batched"])
+def test_replacing_the_selection_discards_pending_steps(operation):
+    with Converter(stream=sample()) as pdf:
+        saved = pdf.parse(pages=[0]).store()
+        pdf.load_pages(pages=[1]).parse_document()
+        args = {"restore": [saved], "convert": [BytesIO()], "convert_batched": [BytesIO()]}
+        getattr(pdf, operation)(*args.get(operation, []))
+        with pytest.raises(ConversionException, match="parse_document"):
+            pdf.parse_pages()

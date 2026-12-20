@@ -160,7 +160,7 @@ def parse_in_workers(converter, indexes, settings):
             or document.version_count != converter._source_version):
         # Reopening a path or the original bytes would silently discard edits.
         # Keep the live document and avoid saving it or resetting its dirty flag.
-        converter._parse_for_output(0, None, indexes, settings)
+        converter._parse(0, None, indexes, settings)
         return
     with TemporaryDirectory(prefix="pdf2docx-") as folder:
         scratch = Path(folder)

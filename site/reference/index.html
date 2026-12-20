@@ -395,6 +395,7 @@ print(len(doc.sections))</code></pre>
       <p>Writing starts at the stream’s current position after the package is complete. The converter leaves it open. A page error leaves the stream untouched, but a failed write can leave a partial copy. Use a path if you need an atomic replacement.</p>
       <h3>Release a finished layout</h3>
       <p>Regular conversion and table extraction discard individual character boxes as each page finishes. If you need character positions, call <code>parse()</code> directly before <code>make_docx()</code>.</p>
+      <p>To select different pages, call <code>parse()</code> again. Invalid settings leave your previous layout intact. If you use the individual steps, call <code>load_pages()</code>, <code>parse_document()</code> and <code>parse_pages()</code> in that order. Start over with <code>load_pages()</code> after a page fails. Repeating or skipping an analysis step raises <code>ConversionException</code>.</p>
       <p>Closing a PDF leaves its parsed layout available. Use <code>clear_layout()</code> to drop the converter’s references to the pages, including images and skipped page indexes. Save any layout you need first.</p>
       <pre><code>from pdf2docx import Converter
 
