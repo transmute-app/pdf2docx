@@ -257,11 +257,16 @@ class Blocks(ElementCollection):
         
         
         # check row by row 
-        ref_pos = rows[0].bbox.y1
+        ref_pos = None
         cell_layout = isinstance(self.parent, Cell)
         for row in rows:
 
             bbox = row.bbox
+
+            # A large gap ends the previous table before this row. Otherwise
+            # a new heading or footer becomes a cell in the preceding grid.
+            if ref_pos is not None and bbox.y0 - ref_pos >= 50:
+                close_table()
 
             # flow layout or not?
             if row.is_flow_layout(line_separate_threshold, cell_layout=cell_layout):
@@ -274,9 +279,6 @@ class Blocks(ElementCollection):
             # contained in shading or not?
             for block in row:
                 if contained_in_shadings(block): table_lines.append(sub_line(block))
-            
-            # close table if significant vertical distance 
-            if bbox.y0-ref_pos>=50: close_table()
             
             # update reference pos
             ref_pos = bbox.y1

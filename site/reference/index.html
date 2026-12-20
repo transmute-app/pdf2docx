@@ -189,6 +189,18 @@ with Converter("report.pdf") as pdf:
         for row in table:
             print(row)</code></pre>
       <div class="snippet"><code>pdf2docx table report.pdf</code></div>
+      <h3 id="borderless">Read a table without grid lines</h3>
+      <p>If a report returns an empty list, check how the columns are separated. The <a href="../borderless.pdf" download>quarterly report</a> uses spaces instead of borders. Pass <code>extract_stream_table=True</code> to include tables inferred from the positions of the words.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("borderless.pdf") as pdf:
+    tables = pdf.extract_tables(
+        extract_stream_table=True,
+    )
+    for table in tables:
+        print(table[0])</code></pre>
+      <div class="snippet"><code>pdf2docx table borderless.pdf --extract_stream_table=True --csv=borderless.csv</code></div>
+      <p>Compare the <a href="../borderless.csv" download>CSV output</a> with the PDF. The first row contains three column names. The page number stays out of the grid. In a more complex report, a label or a blank gap can divide one statement into several tables. Check each section before combining rows.</p>
       <h3 id="tables-only">Save just the tables in Word</h3>
       <p>Compare the <a href="../report.pdf" download>sample report</a> with its <a href="../tables.docx" download>tables-only Word file</a>. The editable grid keeps its borders, header styling and cell contents. The title, chart and surrounding text are omitted.</p>
       <pre><code>from pdf2docx import Converter

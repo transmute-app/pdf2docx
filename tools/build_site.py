@@ -93,6 +93,30 @@ def sample(path, *, nested=False):
         pdf.save(path, deflate=True)
 
 
+def borderless_sample(output):
+    """Place a heading and a two-part footer well away from the data rows."""
+    source = output / "borderless.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=420, height=360)
+        ink = (0.08, 0.14, 0.24)
+        coral = (0.80, 0.20, 0.16)
+        page.insert_text((36, 48), "Energy production", fontsize=22, fontname="hebo", color=ink)
+        for i, row in enumerate(ROWS):
+            for x, value in zip([36, 162, 298], row):
+                page.insert_text((x, 132 + 28 * i), value, fontsize=13,
+                                 fontname="helv" if i else "hebo", color=ink if i else coral)
+        page.insert_text((36, 330), "Quarterly report", fontsize=10, color=ink)
+        page.insert_text((370, 330), "18", fontsize=10, color=ink)
+        pdf.save(source, deflate=True)
+    with Converter(source) as pdf:
+        if pdf.extract_tables():
+            raise ValueError("The borderless sample cannot contain a ruled table")
+        pdf.export_tables_csv(output / "borderless.csv", extract_stream_table=True)
+    with (output / "borderless.csv").open(encoding="utf-8", newline="") as stream:
+        if list(csv.reader(stream)) != list(map(list, ROWS)):
+            raise ValueError("Expected one borderless table without the page number")
+
+
 def continued_sample(output):
     """Demonstrate a ruled table that carries over to the following page."""
     source = output / "readings.pdf"
@@ -347,6 +371,7 @@ def build():
         shutil.copyfile(root / "report.pdf", output / "rendered.pdf")
     nested_sample(output)
     continued_sample(output)
+    borderless_sample(output)
     margin_sample(output)
     manuscript_sample(output)
     equation_sample(output)
