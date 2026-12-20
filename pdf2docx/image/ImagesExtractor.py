@@ -18,6 +18,7 @@ from PIL import Image
 from .ContentStream import has_inline_image, hide_paint
 from .ImageSettings import ImageSettings
 from .MrcLayers import extract_mrc_layers
+from .TaggedImages import image_descriptions
 from ..common.Collection import Collection
 from ..common.share import BlockType
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
@@ -414,6 +415,7 @@ class ImagesExtractor:
             return layers
 
         placements = self._placements(items)
+        descriptions = image_descriptions(self._page, items, placements)
         groups = placements.group(lambda a, b: a.bbox.intersects(b.bbox))
         images = []
         for group in groups:
@@ -444,6 +446,8 @@ class ImagesExtractor:
                 raw = self._image_settings.apply(
                     raw, -(self._page.rotation + first.rotation), display_bbox
                 )
+            if len(group) == 1 and first.resource and first.resource[0] in descriptions:
+                raw["description"] = descriptions[first.resource[0]]
             images.append(raw)
         return images
 

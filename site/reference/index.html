@@ -261,6 +261,7 @@ with Converter("report.pdf") as pdf:
     <section id="images">
       <h2>Image quality</h2>
       <p>Some PDFs draw lettering by using a detailed transparency mask over a tiny patch of color. The converter combines the two at the higher pixel count before applying your resolution limit. The letters in these pictures remain part of the image.</p>
+      <p>When a tagged PDF associates a description with a single picture, Word receives that description as alternative text. The converter looks for <code>Alt</code> first, then <code>ActualText</code>. Check reused pictures, overlapping layers and figures inside forms manually. Tags do not turn pictured letters into editable text.</p>
       <p>The default keeps compatible image data at its original resolution. Quarter turns and reflections can use Word picture transforms. For smaller documents, try a resolution limit before lowering JPEG quality.</p>
       <pre><code>from pdf2docx import Converter
 

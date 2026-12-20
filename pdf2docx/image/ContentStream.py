@@ -51,6 +51,37 @@ def _tokens(stream):
             yield match.start(), offset, token
 
 
+def _name(token):
+    return _HEX_ESCAPE.sub(lambda m: bytes([int(m[1], 16)]), token[1:])
+
+
+def marked_images(stream):
+    """Yield (resource name, MCID) only for closed, single-picture spans."""
+    previous = pending = active = image = None
+    for _, _, token in _tokens(stream):
+        if token == b"<<":
+            pending = None
+        elif previous == b"/MCID" and len(token) <= 9 and token.isdigit():
+            pending = int(token)
+        elif token in (b"BDC", b"BMC"):
+            # Starting a nested span also disqualifies the outer one. Its
+            # description may cover a group of images or an entire section.
+            active = pending if token == b"BDC" and previous == b">>" else None
+            pending = image = None
+        elif token in (b"BT", b"BI"):
+            active = None
+        elif token == b"Do" and active is not None:
+            if image is None and previous.startswith(b"/"):
+                image = _name(previous)
+            else:
+                active = None
+        elif token == b"EMC":
+            if active is not None and image is not None:
+                yield image, active
+            active = None
+        previous = token
+
+
 def has_inline_image(stream):
     """Recognize a BI operator without decoding images or matching resource names."""
     return b"BI" in stream and any(token == b"BI" for _, _, token in _tokens(stream))
@@ -66,7 +97,7 @@ def hide_paint(stream, hide_text, image_names):
     name_start = None
     for start, end, token in _tokens(stream):
         if image_names and token.startswith(b"/"):
-            name = _HEX_ESCAPE.sub(lambda m: bytes([int(m[1], 16)]), token[1:])
+            name = _name(token)
             name_start = start if name in image_names else None
             continue
         if name_start is not None and token == b"Do":
