@@ -51,7 +51,7 @@ class Pages(BaseCollection):
             try:
                 with page_operation(page, "extracting", settings):
                     raw = RawPageFactory.create(page_engine=fitz_doc[page.id], backend="PyMuPDF")
-                    raw.restore(**settings)
+                    raw.restore(_glyph_names=fonts.glyph_names, **settings)
                     if not words_found and raw.raw_text.strip():
                         words_found = True
                     raw.clean_up(**settings)

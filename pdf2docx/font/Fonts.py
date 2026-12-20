@@ -21,10 +21,11 @@ but more generic properties are required further:
 
 import os
 import re
+from functools import cached_property
 from io import BytesIO
 from collections import namedtuple
-from fontTools.cffLib import CFFFontSet
-from fontTools.ttLib import TTFont
+from fontTools.cffLib import CFFFontSet  # type: ignore[import-untyped]
+from fontTools.ttLib import TTFont  # type: ignore[import-untyped]
 from ..common.Collection import BaseCollection
 from ..common.constants import (CJK_CODEPAGE_BITS, CJK_UNICODE_RANGE_BITS, CJK_UNICODE_RANGES)
 from ..common.share import decode
@@ -38,6 +39,11 @@ Font = namedtuple('Font', [ 'descriptor',     # font descriptor
 
 class Fonts(BaseCollection):
     '''Extracted fonts properties from PDF.'''
+
+    @cached_property
+    def glyph_names(self) -> dict[tuple[int, int], str]:
+        """Share recovered characters across batches without retaining font data."""
+        return {}
 
     def get(self, font_name:str):
         '''Get matched font by font name, or return None.'''
@@ -68,7 +74,7 @@ class Fonts(BaseCollection):
         # order deterministic when different subsets share a family name.
         if indexes is None:
             indexes = range(len(fitz_doc))
-        xrefs = set()
+        xrefs: set[int] = set()
         for index in indexes:
             checkpoint()
             xrefs.update(font[0] for font in fitz_doc[index].get_fonts())
