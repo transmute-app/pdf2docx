@@ -102,3 +102,56 @@ def test_inline_mask_uses_same_composition_as_resource_image():
         raw = ImagesExtractor(pdf.new_page())._block_image(block, fitz.Rect(1, 1, 40, 40))
     with Image.open(BytesIO(raw["image"])) as image:
         assert image.size == (60, 50) and image.getpixel((0, 0))[3] == 127
+
+
+def test_mask_metadata_does_not_require_pixel_decoding(monkeypatch):
+    with fitz.open(stream=picture(repeated=True)) as pdf:
+        page = pdf[0]
+        extractor = ImagesExtractor(page)
+        group = extractor._placements(page.get_images(full=True))
+
+        def forbidden(*args, **kwargs):
+            pytest.fail("computing density should not decode the mask")
+
+        monkeypatch.setattr(fitz, "Pixmap", forbidden)
+        assert extractor._bitmap_clip_ratio(group, fitz.Rect(30, 30, 210, 120), 3) == 2
+
+
+def test_missing_mask_dimensions_use_decoder_for_recovery(monkeypatch):
+    with fitz.open(stream=picture()) as pdf:
+        page = pdf[0]
+        extractor = ImagesExtractor(page)
+        paint, = extractor._placements(page.get_images(full=True))
+        original = pdf.xref_get_key
+        monkeypatch.setattr(pdf, "xref_get_key", lambda x, k: ("null", "null") if k == "Width"
+                            else original(x, k))
+        assert extractor._mask_size(paint) == (360, 180)
+
+
+def test_inline_mask_density_reads_the_header_only(monkeypatch):
+    from types import SimpleNamespace
+
+    out = BytesIO()
+    Image.new("L", (420, 123), 120).save(out, format="PNG")
+    paint = SimpleNamespace(resource=None, block={"mask": out.getvalue()})
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("no pixel data needed")
+
+    monkeypatch.setattr(Image.Image, "load", forbidden)
+    monkeypatch.setattr(fitz, "Pixmap", forbidden)
+    assert ImagesExtractor(None)._mask_size(paint) == (420, 123)
+
+
+@pytest.mark.parametrize("opacity, expected", [(255, True), (254, False)])
+def test_opaque_mask_probe_does_not_copy_sample_bytes(opacity, expected, monkeypatch):
+    with fitz.open(stream=picture(colors=(24, 16), opacity=(24, 16))) as pdf:
+        page = pdf[0]
+        item, = page.get_images(full=True)
+        pdf.update_stream(item[1], bytes([opacity]) * (24 * 16))
+
+        def forbidden(self):
+            pytest.fail("use a view of the live mask")
+
+        monkeypatch.setattr(fitz.Pixmap, "samples", property(forbidden))
+        assert ImagesExtractor(page)._soft_mask_is_opaque(item) is expected

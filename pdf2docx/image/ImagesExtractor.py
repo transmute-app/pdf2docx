@@ -163,6 +163,22 @@ class ImagesExtractor:
         angle_deg = round(math.degrees(angle_rad) / 90) * 90
         return int(angle_deg % 360)
 
+    def _mask_size(self, paint):
+        """Read soft-mask dimensions without decoding the opacity plane."""
+        if paint.resource and paint.resource[1]:
+            doc, xref = self._page.parent, paint.resource[1]
+            width_type, width = doc.xref_get_key(xref, "Width")
+            height_type, height = doc.xref_get_key(xref, "Height")
+            if width_type == height_type == "int" and int(width) > 0 and int(height) > 0:
+                return int(width), int(height)
+            # Keep MuPDF's recovery for incomplete image dictionaries.
+            mask = fitz.Pixmap(doc, xref)
+            return mask.width, mask.height
+        if paint.block and paint.block.get("mask"):
+            with Image.open(BytesIO(paint.block["mask"])) as mask:
+                return mask.size
+        return 0, 0
+
     # Native image handling adapted from RainLib's ArtifexSoftware/pdf2docx#380 (MIT).
     def _bitmap_clip_ratio(self, group, bbox, fallback):
         """Composite at native bitmap density, not an arbitrary high/low DPI.
@@ -176,13 +192,9 @@ class ImagesExtractor:
             width, height = paint.width, paint.height
             # Repeated solid color tiles can have distinct, detailed
             # masks. A composite must retain the painted lettering too.
-            mask = None
-            if paint.resource and paint.resource[1]:
-                mask = fitz.Pixmap(self._page.parent, paint.resource[1])
-            elif paint.block and paint.block.get("mask"):
-                mask = fitz.Pixmap(paint.block["mask"])
-            if mask is not None and mask.width * mask.height > width * height:
-                width, height = mask.width, mask.height
+            mask_width, mask_height = self._mask_size(paint)
+            if mask_width * mask_height > width * height:
+                width, height = mask_width, mask_height
             pixel_budget += width * height
             if paint.rotation % 180:
                 width, height = height, width
@@ -316,8 +328,11 @@ class ImagesExtractor:
         mask = fitz.Pixmap(self._page.parent, item[1])
         if mask.n != 1 or (mask.width, mask.height) != (item[2], item[3]):
             return False
-        samples = mask.samples
-        return samples.count(255) == len(samples)
+        # A copy of a full scan can cost tens of megabytes. Keep the mask
+        # alive while reducing the borrowed buffer to a single value.
+        import numpy as np
+
+        return bool(np.frombuffer(mask.samples_mv, dtype=np.uint8).min(initial=255) == 255)
 
     def _unlisted_blocks(self, placements):
         """Recover inline images and widget appearances missing from get_images.
