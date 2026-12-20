@@ -388,6 +388,24 @@ with Converter("report.pdf") as pdf:
       <p>Run <code>pdf2docx gui</code> on a computer with Tk and a graphical display. On a server, use <code>pdf2docx convert</code> or the Python API.</p>
       <p>On <code>main</code>, choose <strong>Add PDFs</strong> and use <strong>Browse</strong> to change the output folder. The app saves one document per PDF. If <code>report.docx</code> exists, the next copy becomes <code>report (2).docx</code>. This naming rule applies only to the desktop app.</p>
       <p>Select a row to see its path or error. Press Escape or choose <strong>Cancel</strong> to stop at the next checkpoint. Completed documents stay in the output folder.</p>
+      <h3 id="compare">Compare the original and rendered pages</h3>
+      <p>Export the converted DOCX as a PDF in the application your readers use. Compare that PDF against the original locally. Try the <a href="../report.pdf" download>source report</a> and the <a href="../rendered.pdf" download>PDF exported by LibreOffice</a>.</p>
+      <div class="snippet"><code>pdf2docx compare report.pdf rendered.pdf</code></div>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    check = pdf.compare("rendered.pdf")
+    for page in check["pages"]:
+        print(page["page_index"])
+        print(page["ssim"])
+        print(page["character_recall"])</code></pre>
+      <p>The command prints JSON. Check the page counts and sizes in PDF points first. Pages are paired in order. If you converted a selection, pass the same <code>pages</code> or range for the original PDF. A missing or extra page gets a <code>null</code> index on the absent side. Reflow can shift every later pair.</p>
+      <dl>
+        <dt><code>ssim</code></dt><dd>Visual <a href="https://ece.uwaterloo.ca/~z70wang/research/ssim/">structural similarity</a>. Identical rendered pixels score 1. Pages are compared at up to 1,024 pixels on the longest side, resizing the result to match the source. Large blank margins can hide a small change.</dd>
+        <dt><code>character_recall</code></dt><dd>The fraction of source letters and digits accounted for in the result. A low value can point to missing text or text that became a picture.</dd>
+        <dt><code>character_precision</code></dt><dd>The fraction of output letters and digits accounted for in the source. A low value can point to repeated or added text.</dd>
+      </dl>
+      <p>The text checks compare normalized character counts and can include invisible text. They ignore order, case, punctuation and whitespace. A score is <code>null</code> when a page is missing or the text being measured has no letters or digits. Review reading order, formulas, table structure and editability in Word.</p>
       <h3>Missing text or shifted columns</h3>
       <p>Try selecting text in a PDF viewer or <a href="#inspection">inspect the page</a>. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
       <p>The converter looks for consistent gaps between two or three text columns. It can also follow vertical rules between columns. Long vertical labels in a clear page margin stay editable in separate Word frames. Short credits on a narrow strip at the edge of a photo can also stay in a frame over the picture. Check the text against its background after changing fonts. With tightly packed articles, check the reading order in Word and compare the last few lines of each column with the PDF.</p>

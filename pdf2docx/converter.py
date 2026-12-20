@@ -1,5 +1,6 @@
 '''PDF to Docx Converter.'''
 from io import BytesIO
+from itertools import zip_longest
 import json
 import logging
 import os
@@ -99,6 +100,40 @@ class Converter:
                     reports.append(inspect_page(self._fitz_doc[index]))
             checkpoint()
             return {"page_count": self.page_count, "pages": reports}
+
+    def compare(self, rendered_pdf, start=0, end=None, pages=None, *, rendered_password=None,
+                timeout=None, should_cancel=None):
+        """Compare source pages in order with a PDF exported from Word.
+
+        Accepts a path or PDF bytes. The JSON-compatible report measures
+        visual similarity and normalized character frequencies. It cannot
+        verify reading order or whether Word content is editable.
+        """
+        from .page.comparison import compare_pages
+
+        with conversion_limits(timeout, should_cancel):
+            self._authenticate()
+            selected = page_indexes(start, end, pages, self.page_count)
+            data = isinstance(rendered_pdf, (bytes, bytearray))
+            if not data and Path(rendered_pdf).suffix.lower() == ".docx":
+                raise ValueError("Export the Word document to PDF before comparing")
+            source = {"stream": rendered_pdf} if data else {"pdf_file": rendered_pdf}
+            with Converter(password=rendered_password, **source) as rendered:
+                rendered._authenticate()
+                if not self.fitz_doc.is_pdf or not rendered.fitz_doc.is_pdf:
+                    raise ValueError("Comparison requires two PDF documents")
+                settings = self.default_settings
+                pairs = []
+                for i, j in zip_longest(selected, range(rendered.page_count)):
+                    number = i if i is not None else j
+                    with page_operation(Page(id=number), "comparing", settings):
+                        pairs.append(compare_pages(
+                            self.fitz_doc[i] if i is not None else None,
+                            rendered.fitz_doc[j] if j is not None else None,
+                        ))
+                checkpoint()
+                return {"page_count": self.page_count, "selected_page_count": len(selected),
+                        "rendered_page_count": rendered.page_count, "pages": pairs}
 
     @property
     def skipped_pages(self) -> tuple[int, ...]:

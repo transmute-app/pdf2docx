@@ -51,6 +51,10 @@ On the development branch, run `pdf2docx inspect report.pdf` or call
 conversion. The [page report](https://pdf2docx.transmute.sh/reference/#inspection)
 includes fonts and character counts. Use `converter.page_count` for the total.
 
+To review the result, export the Word file as a PDF in your reader and run
+`pdf2docx compare report.pdf rendered.pdf`. The [comparison report](https://pdf2docx.transmute.sh/reference/#compare)
+pairs pages in order and checks visual similarity and text counts.
+
 ### CSV export on the development branch
 
 ```sh

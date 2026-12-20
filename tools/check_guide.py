@@ -21,7 +21,8 @@ SITE = ROOT / "build" / "site"
 
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
-    files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf", "bilingual.pdf")
+    files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf", "bilingual.pdf",
+             "rendered.pdf")
     data = {name: (SITE / name).read_bytes() for name in files}
     with fitz.open(stream=data["photo.pdf"], filetype="pdf") as scan:
         if scan[0].get_text().strip() or not scan[0].get_images():
@@ -153,6 +154,11 @@ def run(code, sources):
         )
         if result.returncode:
             raise RuntimeError(result.stderr.decode(errors="replace"))
+        if code == "pdf2docx compare report.pdf rendered.pdf":
+            report = json.loads(result.stdout)
+            row, = report["pages"]
+            if row["character_recall"] < 0.95 or not 0.5 < row["ssim"] <= 1:
+                raise ValueError("Unexpected differences in the rendered sample")
         if code == "pdf2docx inspect photo.pdf":
             report = json.loads(result.stdout)
             if report["page_count"] != 1 or report["pages"][0]["kind"] != "image":

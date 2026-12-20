@@ -28,19 +28,16 @@ object. Did not convert`, it might be necessary to follow the instructions at:
     password.
 '''
 
-from collections import Counter
 import json
 from pathlib import Path
-import unicodedata
 from zipfile import ZipFile
 
 from docx import Document
 import os
 import io
-import numpy as np
-import cv2 as cv
 import pymupdf as fitz
 from pdf2docx import Converter, parse
+from pdf2docx.page.comparison import character_counts, page_similarity
 import subprocess
 import time
 import shutil
@@ -53,68 +50,6 @@ script_path = os.path.abspath(__file__) # current script path
 test_dir = os.path.dirname(script_path)
 sample_path = os.path.join(test_dir, 'samples')
 output_path = os.path.join(test_dir, 'outputs')
-
-
-def get_page_similarity(page_a, page_b, diff_img_filename='diff.png'):
-    '''Calculate page similarity index: [0, 1].'''
-    # page to opencv image
-    image_a = get_page_image(page_a)
-    image_b = get_page_image(page_b)
-
-    # resize if different shape
-    if image_a.shape != image_b.shape:
-        rows, cols = image_a.shape[:2]
-        image_b = cv.resize(image_b, (cols, rows))
-
-    # write different image
-    if diff_img_filename:
-        diff = cv.absdiff(image_a, image_b)
-        cv.imwrite(diff_img_filename, diff)
-
-    return get_mssism(image_a, image_b)
-
-
-def get_page_image(pdf_page):
-    '''Convert fitz page to opencv image.'''
-    pix = pdf_page.get_pixmap(colorspace=fitz.csRGB, alpha=False)
-    image = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
-    return cv.cvtColor(image, cv.COLOR_RGB2BGR)
-
-
-def get_mssism(i1, i2, kernel=(15,15)):
-    '''Calculate mean Structural Similarity Index (SSIM).
-    https://docs.opencv.org/4.x/d5/dc4/tutorial_video_input_psnr_ssim.html
-    '''
-    C1 = 6.5025
-    C2 = 58.5225
-    # INITS
-    I1 = np.float32(i1) # cannot calculate on one byte large values
-    I2 = np.float32(i2)
-    I2_2 = I2 * I2 # I2^2
-    I1_2 = I1 * I1 # I1^2
-    I1_I2 = I1 * I2 # I1 * I2
-    # END INITS
-    # PRELIMINARY COMPUTING
-    mu1 = cv.GaussianBlur(I1, kernel, 1.5)
-    mu2 = cv.GaussianBlur(I2, kernel, 1.5)
-    mu1_2 = mu1 * mu1
-    mu2_2 = mu2 * mu2
-    mu1_mu2 = mu1 * mu2
-    sigma1_2 = cv.GaussianBlur(I1_2, kernel, 1.5)
-    sigma1_2 -= mu1_2
-    sigma2_2 = cv.GaussianBlur(I2_2, kernel, 1.5)
-    sigma2_2 -= mu2_2
-    sigma12 = cv.GaussianBlur(I1_I2, kernel, 1.5)
-    sigma12 -= mu1_mu2
-    t1 = 2 * mu1_mu2 + C1
-    t2 = 2 * sigma12 + C2
-    t3 = t1 * t2                    # t3 = ((2*mu1_mu2 + C1).*(2*sigma12 + C2))
-    t1 = mu1_2 + mu2_2 + C1
-    t2 = sigma1_2 + sigma2_2 + C2
-    t1 = t1 * t2                    # t1 =((mu1_2 + mu2_2 + C1).*(sigma1_2 + sigma2_2 + C2))
-    ssim_map = cv.divide(t3, t1)    # ssim_map =  t3./t1;
-    mssim = cv.mean(ssim_map)       # mssim = average of ssim map
-    return np.mean(mssim[0:3])
 
 
 def document_to(in_, out):
@@ -158,11 +93,6 @@ def libreoffice_to(in_, out):
             os.remove(out2)
 
 
-def character_counts(text):
-    normalized = unicodedata.normalize("NFKC", text).casefold()
-    return Counter(c for c in normalized if c.isalnum())
-
-
 def compare_pdf(original, rendered, *, page_floor, descriptions=None):
     """Check pagination and individual pages before averaging the document."""
     with fitz.open(original) as source, fitz.open(rendered) as result:
@@ -171,7 +101,7 @@ def compare_pdf(original, rendered, *, page_floor, descriptions=None):
         for before, after in zip(source, result):
             page = before.number + 1
             diff = f"{rendered}.diff.{page}.png"
-            score = get_page_similarity(before, after, diff)
+            score = page_similarity(before, after, diff, max_side=None)
             print(f"Page {page} SSIM {score:.4f}")
             assert score >= page_floor, f"Page {page} SSIM {score:.4f} below {page_floor}"
             scores.append(score)
