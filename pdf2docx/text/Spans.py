@@ -3,7 +3,10 @@
 '''A group of TextSpan and ImageSpan objects.
 '''
 
+from unicodedata import bidirectional
+
 from ..common.Collection import ElementCollection
+from .Char import Char
 from .TextSpan import TextSpan
 from ..image.ImageSpan import ImageSpan
 
@@ -52,22 +55,31 @@ class Spans(ElementCollection[TextSpan | ImageSpan]):
         Only consider space-sized glyphs. A genuine zero-width break must remain
         available to Word, and other ActualText replacements must stay intact.
         """
-        chars = [(char, span.size) for span in spans if isinstance(span, TextSpan)
-                 for char in span.chars]
-        start = None
-        for i, (char, size) in enumerate(chars):
-            if char.c == "\u200b" and char.bbox.width > 0.1 * size and char.origin:
-                if start is None:
-                    start = i
-                char.c = ""
+        previous: Char | None = None
+        marker: Char | None = None
+        threshold = 0.0
+        for span in spans:
+            if not isinstance(span, TextSpan) or not span.chars:
+                previous = marker = None
                 continue
-            if start is None:
-                continue
-            first, font_size = chars[start]
-            if (start and char.origin and not chars[start-1][0].c.isspace()
-                    and not char.c.isspace() and char.origin[0] - first.origin[0] > 0.1 * font_size):
-                first.c = " "
-            start = None
+            for char in span.chars:
+                if char.c == "\u200b" and char.bbox.width > 0.1 * span.size and char.origin:
+                    if marker is None:
+                        marker = char
+                        threshold = 0.1 * span.size
+                    char.c = ""
+                    continue
+                if (marker is not None and marker.origin and char.origin and previous is not None
+                        and not previous.c.isspace() and not char.c.isspace()):
+                    # RTL origins are on the left edge of each glyph. A jump
+                    # to the left includes the width of the following letter.
+                    advance = char.origin[0] - marker.origin[0]
+                    if advance < 0 and any(bidirectional(c) in ("R", "AL") for c in previous.c + char.c):
+                        advance = previous.bbox.x0 - char.bbox.x1
+                    if advance > threshold:
+                        marker.c = " "
+                previous = char
+                marker = None
         for span in spans:
             if isinstance(span, TextSpan) and span.chars:
                 span.chars = [char for char in span.chars if char.c]
