@@ -137,7 +137,7 @@ class Blocks(ElementCollection):
 
         Args:
             float_image_ignorable_gap (float): Regarded as float image if the intersection exceeds this value.
-            line_overlap_threshold (float): remove line if the intersection exceeds this value.
+            line_overlap_threshold (float): minimum overlap for checking duplicate lines.
 
         .. note::
             The block structure extracted from ``PyMuPDF`` might be unreasonable, e.g. 
@@ -521,17 +521,27 @@ class Blocks(ElementCollection):
         '''Delete overlapped lines. 
         NOTE: Don't run this method until floating images are excluded.
         '''
-        # group lines by overlap
-        fun = lambda a, b: a.get_main_bbox(b, threshold=line_overlap_threshold)
-        groups = self._group_neighbors(fun, 1)
-        
-        # delete overlapped lines
-        for group in filter(lambda group: len(group)>1, groups):
-            # keep only the line with largest area
-            sorted_lines = sorted(group, key=lambda line: line.bbox.get_area())
-            for line in sorted_lines[:-1]:
-                logger.warning('Skipping overlapping line at %s', tuple(line.bbox))
-                line.update_bbox((0,0,0,0))
+        def overlaps(a, b):
+            return a.get_main_bbox(b, threshold=line_overlap_threshold)
+
+        for group in self._group_neighbors(overlaps, 1):
+            if len(group) < 2:
+                continue
+            # Connected components can include lines that never overlap each
+            # other. Check each against a surviving line, largest first.
+            kept: list[Line] = []
+            for line in reversed(sorted(group, key=lambda item: item.bbox.get_area())):
+                for other in kept:
+                    if not overlaps(other, line):
+                        continue
+                    if not other.fill_gap(line):
+                        if line.raw_text.strip() not in other.raw_text:
+                            continue
+                        logger.warning('Skipping overlapping line at %s', tuple(line.bbox))
+                    line.update_bbox((0, 0, 0, 0))
+                    break
+                else:
+                    kept.append(line)
 
         return self
 

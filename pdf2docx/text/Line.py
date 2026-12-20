@@ -17,7 +17,7 @@ Data structure of line in text block referring to this
 from collections.abc import Iterable
 from unicodedata import bidirectional
 
-from pymupdf import Point
+from pymupdf import Point, Rect
 
 from .TextSpan import TextSpan
 from ..common.Element import Element
@@ -181,6 +181,31 @@ class Line(Element):
             line.add(contained_span)
 
         return line
+
+
+    def fill_gap(self, value: "Line") -> bool:
+        """Place separately painted text in an interior blank, preserving span styles."""
+        if self.text_direction != value.text_direction:
+            return False
+        start, end, sign = self.inline_axis
+        if (sign * (value.bbox[start] - self.bbox[start]) <= 0
+                or sign * (self.bbox[end] - value.bbox[end]) <= 0):
+            return False
+        if any(line.image_spans or line.first_strong_direction == "rtl" for line in (self, value)):
+            return False
+
+        # Split at glyph boundaries, never at string offsets. A date separator
+        # and an entire form field can each be painted into a run of spaces.
+        leading, trailing = Rect(self.bbox), Rect(self.bbox)
+        leading[end] = value.bbox[start]
+        trailing[start] = value.bbox[end]
+        before, after = self.intersects(leading), self.intersects(trailing)
+        if before.white_space_only or after.white_space_only:
+            return False
+        if "".join((before.raw_text + after.raw_text).split()) != "".join(self.raw_text.split()):
+            return False  # The new text would overwrite visible glyphs.
+        self.spans.reset([*before.spans, *value.spans, *after.spans])
+        return True
 
 
     def make_docx(self, p, *, rtl_paragraph=False):
