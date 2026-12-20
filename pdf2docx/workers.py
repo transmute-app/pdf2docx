@@ -5,8 +5,15 @@ from multiprocessing import get_context
 from multiprocessing.connection import wait
 import os
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from traceback import format_exc, format_exception_only
+from typing import Iterable, TypeVar, cast
+
+if sys.platform == "win32":
+    from multiprocessing.connection import PipeConnection as _Reader
+else:
+    from multiprocessing.connection import Connection as _Reader
 
 from .errors import ConversionException, checkpoint, wait_timeout
 from .page.Page import Page
@@ -64,23 +71,39 @@ def _worker(sender, target, args):
 
 
 def _check_result(reader, pid):
+    missing = f"PDF worker {pid} exited without returning a result"
     try:
-        try:
-            cause = reader.recv()
-        except (OSError, EOFError, MemoryError):
-            raise
-        except Exception:
-            cause = False  # The exception class could not be reconstructed.
-        if cause is None:
-            return
-        summary, details = reader.recv()
+        cause = reader.recv()
     except (EOFError, OSError) as exc:
-        raise ConversionException(
-            f"PDF worker {pid} exited without returning a result"
-        ) from exc
+        raise ConversionException(missing) from exc
+    except MemoryError:
+        raise
+    except Exception:
+        cause = False  # The exception class could not be reconstructed.
+    if cause is None:
+        return
+
+    # The parent was only notified of the first message. A worker can stall
+    # before sending the traceback. Keep checking limits while we wait for it.
+    while True:
+        timeout = wait_timeout()  # A timeout or a hook error is not a pipe failure.
+        try:
+            if reader.poll(timeout):
+                summary, details = reader.recv()
+                break
+        except (EOFError, OSError) as exc:
+            raise ConversionException(missing) from exc
     if not isinstance(cause, Exception):
         cause = ConversionException(summary)
     raise cause from RuntimeError(details)
+
+
+_Handle = TypeVar("_Handle", int, _Reader)
+
+
+def _ready(handles: Iterable[_Handle]) -> list[_Handle]:
+    # wait() returns a subset of its input, either pipes or process sentinels.
+    return cast(list[_Handle], wait(handles, timeout=wait_timeout()))
 
 
 def _run_workers(jobs):
@@ -100,7 +123,7 @@ def _run_workers(jobs):
             processes.append(process)
 
         while pending:
-            for reader in wait(pending, timeout=wait_timeout()):
+            for reader in _ready(pending):
                 process = pending.pop(reader)
                 with reader:
                     _check_result(reader, process.pid)
@@ -108,7 +131,7 @@ def _run_workers(jobs):
         # A worker may still be finalizing after it closes its pipe.
         exiting = {process.sentinel: process for process in processes}
         while exiting:
-            for sentinel in wait(exiting, timeout=wait_timeout()):
+            for sentinel in _ready(exiting):
                 process = exiting.pop(sentinel)
                 process.join()
                 if process.exitcode:
