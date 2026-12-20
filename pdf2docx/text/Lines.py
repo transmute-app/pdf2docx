@@ -5,6 +5,7 @@
 
 
 import string
+from unicodedata import bidirectional
 from .Line import Line, bullet_row
 from .TextSpan import TextSpan
 from ..image.ImageSpan import ImageSpan
@@ -162,6 +163,13 @@ class Lines(ElementCollection):
             # number, or English punctuation (excepting hyphen)
             if is_end_of_english_word(end_char.c) and is_end_of_english_word(next_start_char.c):
                 end_char.c += ' ' # add blank in a tricky way
+            elif end_char.c and next_start_char.c and not line.in_same_row(self._instances[i+1]):
+                # Wrapped Arabic and Hebrew lines also need a separator.
+                end, start = end_char.c[-1], next_start_char.c[0]
+                if start.isalnum() and (bidirectional(end) in ("R", "AL") or
+                                       bidirectional(start) in ("R", "AL")):
+                    if end.isalnum() or bidirectional(end) == "NSM" or end in ".,،؛؟:!?":
+                        end_char.c += " "
 
 
     def parse_text_format(self, shape):

@@ -9,6 +9,7 @@ from math import floor
 import pymupdf as fitz
 from .RawPage import RawPage
 from .ocr import has_text, recognize
+from .rtl import logical_lines
 from .contents import bounds, contents_leaders
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
@@ -167,8 +168,8 @@ class RawPageFitz(RawPage):
                             span["char_spacing"] = spacing
                 lines.append(line)
             if lines:
-                block["lines"] = lines
-                block["bbox"] = bounds(lines)
+                block["lines"] = logical_lines(lines)
+                block["bbox"] = bounds(block["lines"])
                 blocks.append(block)
         return blocks
 
