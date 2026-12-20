@@ -193,6 +193,27 @@ def scan_sample(output):
         doc.save(output / "photo.pdf", deflate=True)
 
 
+def manuscript_sample(output):
+    """A short passage whose printed margin numbers start partway through a review."""
+    lines = (
+        "The morning readings were consistent across all three stations.",
+        "Shadows from nearby trees reached the east panel just after",
+        "noon. The team repeated the measurements on a clear day",
+        "and logged each reading by hand. The figures below show",
+        "the average from both visits.",
+    )
+    source = output / "manuscript.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=184)
+        for i, text in enumerate(lines):
+            y = 52 + 20 * i
+            page.insert_text((32, y), str(58 + i), fontsize=10, color=(0.80, 0.20, 0.16))
+            page.insert_text((64, y), text, fontsize=11, color=(0.08, 0.14, 0.24))
+        doc.save(source, deflate=True)
+    with Converter(source) as pdf:
+        pdf.convert(output / "review.docx", line_numbers="word", raw_exceptions=True)
+
+
 def margin_sample(output):
     """An editable running title, monthly pages and literal page numbers."""
     source = output / "months.pdf"
@@ -327,6 +348,7 @@ def build():
     nested_sample(output)
     continued_sample(output)
     margin_sample(output)
+    manuscript_sample(output)
     equation_sample(output)
     scan_sample(output)
     bilingual_sample(output)

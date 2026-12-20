@@ -6,7 +6,7 @@
 from docx.enum.section import WD_SECTION
 from docx.shared import Pt
 from ..common.Collection import BaseCollection
-from ..common.docx import add_section, first_paragraph_after, reset_paragraph_format
+from ..common.docx import add_section, first_paragraph_after, reset_paragraph_format, current_section
 from .Section import Section
 from ..common import constants
 
@@ -55,7 +55,12 @@ class Sections(BaseCollection):
         # vertical position: add dummy paragraph only if before space is required
         section = self[0]
         if section.before_space > constants.MINOR_DIST:
-            create_dummy_paragraph_for_section(section)
+            if self.parent.line_number_start is not None:
+                # A blank first paragraph can swallow a custom numbering
+                # start in Word readers. Put that space in the margin.
+                current_section(doc).top_margin = Pt(self.parent.margin[2] + section.before_space)
+            else:
+                create_dummy_paragraph_for_section(section)
         
         # create first section
         if section.num_cols > 1 and section.before_space > constants.MINOR_DIST:

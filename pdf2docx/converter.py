@@ -169,6 +169,7 @@ class Converter:
             'tessdata'                       : None,   # optional local language model directory
             'sort'                           : False,  # sort text by reading position during extraction
             'headers_footers'                : 'off',  # move repeated text into Word margins or omit it
+            'line_numbers'                   : 'off',  # native numbering or removal on manuscripts
             'page_bookmarks'                 : False,  # label original PDF page boundaries in Word
             'heading_styles'                 : 'off',  # use 'outline' for Word headings from PDF bookmarks
             'ignore_page_error'              : False,  # opt into partial results on page errors
@@ -486,6 +487,8 @@ class Converter:
             ocr_dpi (int): Resolution for scan recognition, in dots per inch.
             tessdata (path-like): Directory containing local Tesseract language models.
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
+            line_numbers (str): Keep manuscript numbers inline ('off'), let Word number
+                the lines ('word') or strip a consecutive margin sequence ('remove').
             page_bookmarks (bool): Insert PdfPageN bookmarks for all converted source pages.
             join_tables (bool): Let aligned tables across consecutive pages flow as one Word table.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.

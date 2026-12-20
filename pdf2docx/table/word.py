@@ -5,7 +5,7 @@ from copy import copy
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from ..common.docx import resolve_page_links
+from ..common.docx import finish_line_numbering, resolve_page_links
 from ..errors import ConversionException
 from ..layout.Column import Column
 from ..layout.Section import Section
@@ -38,6 +38,7 @@ def finish_document(document, options):
     if options["tables_only"] and not document.tables:
         raise ConversionException("No matching tables on the selected pages.")
     resolve_page_links(document, page_bookmarks=options["page_bookmarks"])
+    finish_line_numbering(document)
 
 
 def _adjacent_table(separator, remove, *, before):

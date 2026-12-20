@@ -144,6 +144,18 @@ with Converter("months.pdf") as pdf:
       <p>To leave those lines out, use <code>headers_footers="remove"</code>. Review the output before relying on it. The default <code>"off"</code> keeps them in the page layout.</p>
       <div class="snippet"><code>pdf2docx convert months.pdf body.docx --headers_footers=remove</code></div>
       <p>Detection looks for an isolated line at a consistent position across at least two selected pages. It can recognize alternating titles and a separate page number. Crowded labels, links and text inside a grid stay in the body. Page numbers keep the PDF’s printed values, so they can repeat if Word adds a page.</p>
+      <h3>Keep line numbers out of the text</h3>
+      <p>The <a href="../manuscript.pdf" download>sample manuscript</a> starts at line 58. In the <a href="../review.docx" download>Word version</a>, you can edit the sentences without moving numbers around by hand. Word numbers the lines again as the text wraps.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("manuscript.pdf") as pdf:
+    pdf.convert(
+        "review.docx",
+        line_numbers="word",
+    )</code></pre>
+      <p>For a clean copy without numbers, use <code>line_numbers="remove"</code>.</p>
+      <div class="snippet"><code>pdf2docx convert manuscript.pdf clean.docx --line_numbers=remove</code></div>
+      <p>The default is <code>"off"</code>. Both options look for at least three consecutive numbers in the left margin, one for each line of single-column prose. Skipped numbers, short excerpts and ruled tables keep their original text. Review the output if you need to cite a specific line.</p>
       <h3>Links between pages</h3>
       <p>Text links with a known destination page jump to the start of that page’s content in Word. This includes links in tables and links across batches. A link to an omitted page keeps its text without a broken jump. Exact positions within a page and PDF zoom levels are not carried over.</p>
       <p>In a linked table of contents, a dotted line between a title and its page number can become a Word tab leader. The dots adjust when you edit the title. The printed page numbers remain text, so check them after editing or reordering pages.</p>

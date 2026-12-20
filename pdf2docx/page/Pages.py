@@ -5,6 +5,7 @@
 import logging
 
 from .RawPageFactory import RawPageFactory
+from .line_numbers import separate_line_numbers
 from .photo_labels import take_photo_labels
 from .running import find_running_text, reserve_margins, separate_running_text
 from .outline import mark_headings, outline_by_page
@@ -71,6 +72,11 @@ class Pages(BaseCollection):
                         separate_running_text(raw, page, running[page.id], settings["headers_footers"])
                     page.margin_labels = take_photo_labels(raw)
                     page.margin_labels.extend(raw.take_margin_labels())
+                    page.line_number_start = None
+                    if settings["line_numbers"] != "off" and not page.margin_labels:
+                        start = separate_line_numbers(raw)
+                        if settings["line_numbers"] == "word":
+                            page.line_number_start = start
                     # Detached labels must not keep the extraction page and all
                     # of its unparsed blocks alive through their parent links.
                     for row in (page.margin_labels, *page.running.values()):
