@@ -48,6 +48,22 @@ class Lines(ElementCollection):
         return spans
 
     
+    @staticmethod
+    def _indent_after_label(rows, index, height, ratio):
+        """A salutation can introduce prose without ending in a full stop."""
+        if not 0 < index < len(rows) - 1:
+            return False
+        previous, first, continuation = rows[index - 1:index + 2]
+        if len(first) != 1 or len(continuation) != 1 or not first[0].is_horizontal_text:
+            return False
+        # Require a real first-line indent, followed by a return to the
+        # label's left edge. A narrower or uniformly inset list is different.
+        left = continuation[0].bbox.x0
+        return (abs(previous[0].bbox.x0 - left) <= 0.25 * height
+                and first[0].bbox.x0 - left >= max(constants.MINOR_DIST, ratio * height)
+                and first[0].bbox.x1 > previous[-1].bbox.x1)
+
+
     def split_vertically_by_text(self, line_break_free_space_ratio:float,
                                  new_paragraph_free_space_ratio:float, list_not_table=True):
         '''Split lines into separate paragraph by checking text. The parent text block consists of 
@@ -75,9 +91,9 @@ class Lines(ElementCollection):
                         for char in span.chars:
                             char.c = char.c.replace("\uf0b7", "•")
 
-        # skip if only one row
         num = len(rows)
-        if num==1: return rows
+        if num < 2:
+            return rows
 
         # standard row width with first row excluded, considering potential indentation of fist line
         W = max(row[-1].bbox[2]-row[0].bbox[0] for row in rows[1:])
@@ -87,14 +103,16 @@ class Lines(ElementCollection):
         res = []
         lines = Lines()
         punc = tuple(constants.SENTENCE_END_PUNC)
+        follows_label = False
         start_of_para = end_of_para = False # start/end of paragraph
         start_of_sen = end_of_sen = False   # start/end of sentence
         for index, row in enumerate(rows):
-            end_of_sen = row[-1].text.strip().endswith(punc)
+            ending = row[-1].text.rstrip()
+            end_of_sen = ending.endswith(punc)
             w =  row[-1].bbox[2]-row[0].bbox[0]
 
-            if index in bullets:
-                # Treat bullet list items as separate paragraphs.
+            if index in bullets or (follows_label and self._indent_after_label(
+                    rows, index, H, new_paragraph_free_space_ratio)):
                 start_of_para = True
             
             # end of a sentense and free space at the end -> end of paragraph
@@ -119,6 +137,7 @@ class Lines(ElementCollection):
                 lines.extend(row)
 
             # for next round
+            follows_label = ending.endswith((":", "："))
             start_of_sen = end_of_sen
             start_of_para = end_of_para = False
         
