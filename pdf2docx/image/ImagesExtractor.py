@@ -636,7 +636,7 @@ class ImagesExtractor:
                 src = doc.xref_stream(xref)
                 if not src:
                     continue
-                stream = hide_paint(src, rm_text, images)
+                stream = hide_paint(src, rm_text, images, hide_inline=rm_image)
                 if stream != src:
                     restore.callback(doc.update_stream, xref, src)
                     # This copy only lives until the display list is built.
