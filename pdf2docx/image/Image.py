@@ -94,9 +94,8 @@ class Image(Element):
         Args: 
             page (fitz.Page): Plotting page.
         '''
-        x0, y0, x1, y1 = self.bbox
-        page.draw_line((x0, y0), (x1, y1), color=color, width=0.5)
-        page.draw_line((x0, y1), (x1, y0), color=color, width=0.5)
+        page.draw_line(self.bbox.tl, self.bbox.br, color=color, width=0.5)
+        page.draw_line(self.bbox.bl, self.bbox.tr, color=color, width=0.5)
         super().plot(page, stroke=color)
 
 

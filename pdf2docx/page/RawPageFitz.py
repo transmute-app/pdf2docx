@@ -18,7 +18,7 @@ from ..image.Equations import extract_equations
 from ..image.Gradients import extract_gradients
 from ..shape.Paths import Paths, displayed_drawings
 from ..common.constants import valid_link_uri
-from ..common.share import (RectType, debug_plot, rgb_value)
+from ..common.share import RectType, debug_plot, rect_coords, rgb_value
 
 
 def _condensed_spacing(span):
@@ -136,7 +136,7 @@ class RawPageFitz(RawPage):
             bounds = fitz.Rect()
             for span in line["spans"]:
                 bounds |= fitz.Rect(span["bbox"])
-            line["bbox"] = tuple(bounds)
+            line["bbox"] = rect_coords(bounds)
 
 
     def _preprocess_text(self, **settings):

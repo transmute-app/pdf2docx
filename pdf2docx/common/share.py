@@ -3,7 +3,17 @@
 from enum import Enum
 import random
 from collections.abc import Iterable, Sequence
+from pymupdf import IRect, Rect
 from pymupdf.utils import getColorList, getColorInfoList
+
+
+def rect_coords(rect: Rect | IRect | Sequence[float]) -> tuple[float, float, float, float]:
+    """Return the four native coordinates in PDF order without normalizing the box."""
+    if isinstance(rect, (Rect, IRect)):
+        return rect.x0, rect.y0, rect.x1, rect.y1
+    # Pixmap.irect is a tuple on some PyMuPDF versions.
+    x0, y0, x1, y1 = rect
+    return x0, y0, x1, y1
 
 
 class BlockType(Enum):

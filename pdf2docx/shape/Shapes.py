@@ -238,7 +238,7 @@ class Shapes(ElementCollection):
             for shape in shapes:
                 if not isinstance(shape, Fill):
                     continue
-                box = list(shape.bbox)
+                box = list(share.rect_coords(shape.bbox))
                 width = box[other + 2] - box[other]
                 if width > max_width or width >= box[axis + 2] - box[axis]:
                     continue

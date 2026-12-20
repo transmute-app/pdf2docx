@@ -8,7 +8,7 @@ import re
 import pymupdf as fitz
 from PIL import Image
 
-from ..common.share import BlockType
+from ..common.share import BlockType, rect_coords
 
 
 # NUL is PDF whitespace too. Scanners often pad image-only content streams with
@@ -163,7 +163,7 @@ def extract_mrc_layers(page, settings, items=None):
             # Scanner page dimensions can be rounded differently from the image
             # transform. Keep sub-point overscan at its original anchor position;
             # the page edge clips it without resampling or stretching any layer.
-            if any(abs(a - b) > 1.0 for a, b in zip(bbox, full_page)):
+            if any(abs(a - b) > 1.0 for a, b in zip(rect_coords(bbox), rect_coords(full_page))):
                 return None
         else:
             if (
@@ -196,13 +196,13 @@ def extract_mrc_layers(page, settings, items=None):
             image = output.getvalue()
         raw = {
             "type": BlockType.IMAGE.value,
-            "bbox": tuple(bbox),
+            "bbox": rect_coords(bbox),
             "width": item[2],
             "height": item[3],
             "image": image,
             "z_order": order,
         }
-        raw = settings.apply(raw, -page.rotation, tuple(bbox * page.rotation_matrix))
+        raw = settings.apply(raw, -page.rotation, rect_coords(bbox * page.rotation_matrix))
         raw["mrc"] = {
             "group": page.number + 1,
             "order": order,

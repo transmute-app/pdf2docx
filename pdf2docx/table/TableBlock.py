@@ -37,7 +37,7 @@ from itertools import accumulate
 from .Row import Row
 from .Rows import Rows
 from ..common.Block import Block
-from ..common.share import BlockType
+from ..common.share import BlockType, rect_coords
 from ..common import docx
 
 
@@ -116,7 +116,7 @@ class TableBlock(Block):
     @property
     def outer_bbox(self):
         '''Outer bbox with border considered.'''
-        x0, y0, x1, y1 = self.bbox
+        x0, y0, x1, y1 = rect_coords(self.bbox)
         w0_top, w0_right, w0_bottom, w0_left = self[0][0].border_width
         w1_top, w1_right, w1_bottom, w1_left = self[-1][-1].border_width
         return (x0-w0_left/2.0, y0-w0_top/2.0, x1+w1_right/2.0, y1+w1_bottom/2.0)
