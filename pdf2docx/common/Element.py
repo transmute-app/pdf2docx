@@ -76,13 +76,15 @@ class Element(IText):
     # bbox operations
     # ------------------------------------------------
     def copy(self):
-        '''make a deep copy.'''
-        # NOTE: can't serialize data because parent is an Object,
-        # so set it None in advance.
-        parent, self.parent = self._parent, None
-        obj = copy.deepcopy(self)
-        self._parent = parent # set back parent
-        return obj
+        """Deep-copy this element and its children, leaving the parent behind."""
+        return self._copy({})
+
+    def _copy(self, memo):
+        # Exclude the surrounding layout without mutating the source, even
+        # temporarily. Descendants still point back to the cloned element.
+        if self._parent is not None:
+            memo[id(self._parent)] = None
+        return copy.deepcopy(self, memo)
 
 
     def get_expand_bbox(self, dt:float):

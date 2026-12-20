@@ -205,6 +205,13 @@ class TextSpan(Element):
     def plot(self, page, color:tuple): super().plot(page, stroke=color, fill=color, width=0)
 
 
+    def _fragment(self, chars, bbox):
+        # The selected characters are already in the new list. Substituting
+        # it during deepcopy avoids cloning and discarding every glyph, while
+        # retaining independent styles and any other attached span metadata.
+        return self._copy({id(self.chars): chars}).update_bbox(bbox)
+
+
     def split(self, rect:Shape, horizontal:bool=True):
         """Split span with the intersection: span-intersection-span.
 
@@ -255,15 +262,12 @@ class TextSpan(Element):
                 bbox = (self.bbox.x0, self.bbox.y0, intsec.x0, self.bbox.y1)
             else:
                 bbox = (self.bbox.x0, intsec.y1, self.bbox.x1, self.bbox.y1)
-            split_span = self.copy().update_bbox(bbox)
-            split_span.chars = self.chars[0:pos]
-            split_spans.append(split_span)
+            split_spans.append(self._fragment(self.chars[:pos], bbox))
 
         # middle intersection part if exists
         if length > 0:
             bbox = (intsec.x0, intsec.y0, intsec.x1, intsec.y1)
-            split_span = self.copy().update_bbox(bbox)
-            split_span.chars = self.chars[pos:pos_end]            
+            split_span = self._fragment(self.chars[pos:pos_end], bbox)
             split_span._parse_text_format(rect, horizontal)  # update style
             split_spans.append(split_span)
 
@@ -273,9 +277,7 @@ class TextSpan(Element):
                 bbox = (intsec.x1, self.bbox.y0, self.bbox.x1, self.bbox.y1)
             else:
                 bbox = (self.bbox.x0, self.bbox.y0, self.bbox.x1, intsec.y0)
-            split_span = self.copy().update_bbox(bbox)
-            split_span.chars = self.chars[pos_end:]
-            split_spans.append(split_span)
+            split_spans.append(self._fragment(self.chars[pos_end:], bbox))
 
         return split_spans
 
@@ -360,17 +362,15 @@ class TextSpan(Element):
         if not rect.intersects(self.bbox):
             return TextSpan()
 
-        # further check chars in span
-        span = self.copy()
-        span.chars.clear()
-        span.update_bbox((0.0,0.0,0.0,0.0))
-
+        # Measure the selected characters once. Rebuilding a rounded
+        # rectangle on every append is expensive on long table rows.
+        bbox = fitz.Rect()
+        chars = []
         for char in self.chars:
-            if char.get_main_bbox(rect, constants.FACTOR_A_HALF): # contains at least a half part
-                span.chars.append(char)
-                span.union_bbox(char)
-
-        return span
+            if char.get_main_bbox(rect, constants.FACTOR_A_HALF):
+                chars.append(char)
+                bbox |= char.bbox
+        return self._fragment(chars, bbox)
 
 
     def make_docx(self, paragraph, *, rtl_paragraph=False):
