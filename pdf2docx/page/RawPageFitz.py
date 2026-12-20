@@ -11,6 +11,7 @@ from .RawPage import RawPage
 from .ocr import has_text, recognize
 from .rtl import logical_lines
 from .contents import bounds, contents_leaders
+from ..font.glyphs import recover_glyphs
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
@@ -61,7 +62,7 @@ class RawPageFitz(RawPage):
     '''A wrapper of ``fitz.Page`` to extract source contents.'''
 
     def extract_raw_dict(self, **settings):
-        raw_dict = {}
+        raw_dict: dict = {}
         if not self.page_engine: return raw_dict
 
         # actual page size
@@ -174,9 +175,12 @@ class RawPageFitz(RawPage):
                             span["char_spacing"] = spacing
                 lines.append(line)
             if lines:
-                block["lines"] = logical_lines(lines)
-                block["bbox"] = bounds(block["lines"])
+                block["lines"] = lines
                 blocks.append(block)
+        recover_glyphs(self.page_engine, blocks, settings.get("_glyph_names"))
+        for block in blocks:
+            block["lines"] = logical_lines(block["lines"])
+            block["bbox"] = bounds(block["lines"])
         return blocks
 
     def _preprocess_images(self, **settings):
@@ -303,7 +307,7 @@ class RawPageFitz(RawPage):
         for picture in pictures:
             strip = fitz.Rect(picture["bbox"])
             # One decorative path can run underneath several adjacent links.
-            covered = 0
+            covered = 0.0
             left = strip.x0
             for rect in links:
                 if cls._underline_overlap(strip, rect):
