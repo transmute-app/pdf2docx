@@ -50,6 +50,21 @@ class ImagesExtractor:
         """
         self._page = page
         self._image_settings = image_settings or ImageSettings()
+        self._display_lists = None
+
+    @contextmanager
+    def reuse_clips(self):
+        """Reuse the filtered drawing instructions during one extraction pass.
+
+        The source streams are restored before the first crop is rendered.
+        Discard the lists when the pass ends so later page edits are visible.
+        """
+        previous = self._display_lists
+        self._display_lists = {}
+        try:
+            yield
+        finally:
+            self._display_lists = previous
 
     def clip_page_to_pixmap(
         self, bbox: fitz.Rect = None, rm_image: bool = False, zoom: float = 3.0
@@ -82,6 +97,13 @@ class ImagesExtractor:
         # - https://pymupdf.readthedocs.io/en/latest/faq.html#how-to-increase-image-resolution
         # - https://github.com/pymupdf/PyMuPDF/issues/181
         matrix = fitz.Matrix(zoom, zoom)
+        if self._display_lists is not None:
+            # Bitmap composites retain images. Vector contours and clips must
+            # omit them. Neither list includes the editable text layer.
+            if rm_image not in self._display_lists:
+                with self._hide_page_text_and_images(self._page, rm_text=True, rm_image=rm_image):
+                    self._display_lists[rm_image] = self._page.get_displaylist()
+            return self._display_lists[rm_image].get_pixmap(clip=clip_bbox, matrix=matrix)
         with self._hide_page_text_and_images(
             self._page, rm_text=True, rm_image=rm_image
         ):
@@ -376,6 +398,10 @@ class ImagesExtractor:
 
     def extract_images(self, clip_image_res_ratio: float = 3.0):
         """Extract placed resources, inline images and widget appearances."""
+        with self.reuse_clips():
+            return self._extract_images(clip_image_res_ratio)
+
+    def _extract_images(self, clip_image_res_ratio):
         items = self._page.get_images(full=True)
         layers = extract_mrc_layers(self._page, self._image_settings, items)
         if layers is not None:
