@@ -134,16 +134,6 @@ class lazyproperty:
 # -------------------------
 # methods
 # -------------------------
-def is_number(str_number):
-    '''Whether can be converted to a float.'''
-    try:
-        float(str_number)
-    except ValueError:
-        return False
-    else:
-        return True
-
-
 def flatten(items, klass):
     '''Yield items from any nested iterable.'''
     for item in items:

@@ -125,11 +125,16 @@ def staged_files(*destinations: Path) -> Iterator[list[Path]]:
             scratch = stack.enter_context(TemporaryDirectory(dir=output.parent))
             paths.append(Path(scratch) / output.name)
         yield paths
-        for staged, output in zip(paths, destinations):
-            if not staged.is_file():
-                raise FileNotFoundError(f"Missing staged output for {output}")
-            if output.is_file():
-                staged.chmod(output.stat().st_mode & 0o777)
-        checkpoint()
-        for staged, output in zip(paths, destinations):
-            staged.replace(output)
+        commit_staged(*zip(paths, destinations))
+
+
+def commit_staged(*pairs: tuple[Path, Path]):
+    """Check all files and cancellation before the first replacement."""
+    for staged, output in pairs:
+        if not staged.is_file():
+            raise FileNotFoundError(f"Missing staged output for {output}")
+        if output.is_file():
+            staged.chmod(output.stat().st_mode & 0o777)
+    checkpoint()
+    for staged, output in pairs:
+        staged.replace(output)

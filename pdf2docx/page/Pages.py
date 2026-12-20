@@ -4,7 +4,7 @@
 
 import logging
 
-from .RawPageFactory import RawPageFactory
+from .RawPageFitz import RawPageFitz
 from .line_numbers import separate_line_numbers
 from .photo_labels import take_photo_labels
 from .running import find_running_text, reserve_margins, separate_running_text
@@ -58,7 +58,7 @@ class Pages(BaseCollection):
             raw = None
             try:
                 with page_operation(page, "extracting", settings):
-                    raw = RawPageFactory.create(page_engine=fitz_doc[page.id], backend="PyMuPDF")
+                    raw = RawPageFitz(page_engine=fitz_doc[page.id])
                     raw.restore(_glyph_names=fonts.glyph_names, _scaled_fonts=fonts.scaled_fonts, **settings)
                     if not words_found and raw.raw_text.strip():
                         words_found = True
