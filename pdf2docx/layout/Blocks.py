@@ -22,7 +22,7 @@ from ..text.Lines import Lines
 from ..table.Cell import Cell
 from ..table.statement import join_statements, starts_statement, statement_label
 from ..image.ImageBlock import ImageBlock
-from ..shape.Shape import Fill
+from ..shape.Shape import Fill, Stroke
 from ..table.TableBlock import TableBlock
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ class Blocks(ElementCollection):
     def __init__(self, instances: list | None = None, parent=None):
         ''' A collection of text based elements, e.g. lines, images or blocks.'''
         super().__init__(instances, parent)
-        self._floating_image_blocks = []
+        self._floating_image_blocks: list[ImageBlock] = []
 
 
     def _update_bbox(self, block:Block):
@@ -145,10 +145,18 @@ class Blocks(ElementCollection):
         if not self._instances: return
 
         # convert to lines
-        instances = []
+        instances: list[Line] = []
         for block in self._instances:
-            if not isinstance(block, (ImageBlock, TextBlock)): continue
-            instances.extend(block.lines)
+            if isinstance(block, ImageBlock):
+                # Mirror restore() for an image supplied directly by a page
+                # backend. Detach floats so they can outlive the raw page.
+                if block.is_float_image_block:
+                    block.parent = None
+                    self._floating_image_blocks.append(block)
+                    continue
+                block = block.to_text_block()
+            if isinstance(block, TextBlock):
+                instances.extend(block.lines)
         
         # delete invalid lines
         page_bbox = self.parent.working_bbox
@@ -166,6 +174,9 @@ class Blocks(ElementCollection):
         self.reset(instances) \
             ._identify_floating_images(float_image_ignorable_gap, line_overlap_threshold) \
             ._remove_overlapped_lines(line_overlap_threshold)
+        # Both passes mark discarded lines by clearing their bounds. Drop
+        # those objects before they reach font and section analysis.
+        self._instances = [line for line in self._instances if line]
 
 
     def assign_to_tables(self, tables:list):
@@ -359,7 +370,7 @@ class Blocks(ElementCollection):
 
     def _separators(self):
         """Find isolated column-wide rules between two text paragraphs."""
-        result = {}
+        result: dict[int, Stroke] = {}
         if isinstance(self.parent, Cell) or len(self) < 2:
             return result
         column = self.parent.working_bbox
@@ -591,7 +602,7 @@ class Blocks(ElementCollection):
             return max(modes, key=support)
 
         # create text block based on lines
-        blocks = [] # type: list[TextBlock]
+        blocks: list[TextBlock | TableBlock] = []
         lines = []  # type: list[Line]
         def close_text_block():
             if not lines: return
@@ -671,7 +682,7 @@ class Blocks(ElementCollection):
             Considered only normal reading direction, from left to right, from top
             to bottom.
         '''
-        blocks = [] # type: list[TextBlock]
+        blocks: list[TextBlock | TableBlock] = []
         for block in instances:
 
             # add block if this isn't a text block
