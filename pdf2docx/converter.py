@@ -16,7 +16,7 @@ from docx import Document
 from .common.docx import save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
-from .output import check_destinations, document_destination, staged_files
+from .output import check_destinations, document_destination, save_docx_stream, staged_files, write_all
 from .page.Page import Page
 from .page.Pages import Pages
 from .page.inspection import inspect_page
@@ -342,7 +342,8 @@ class Converter:
             else:
                 raise ConversionException("Please specify a docx file name or a file-like object to write.")
 
-        self._check_destination(filename_or_stream)
+        destination = document_destination(filename_or_stream)
+        self._check_destination(destination)
 
         docx_file = Document()
         completed = []
@@ -368,11 +369,10 @@ class Converter:
 
         checkpoint()
         finish_document(docx_file, kwargs)
-        if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
-            docx_file.save(filename_or_stream)
+        if not isinstance(destination, Path):
+            save_docx_stream(docx_file, destination)
             return
 
-        destination = Path(os.fsdecode(filename_or_stream))
         with TemporaryDirectory(dir=destination.parent) as scratch:
             save_staged_docx(docx_file, destination, Path(scratch))
 
@@ -439,10 +439,9 @@ class Converter:
             if self._source_path is None:
                 raise ValueError("In-memory input requires a Word output path or stream")
             docx_filename = self._source_path.with_suffix(".docx")
-        file_output = isinstance(docx_filename, (str, bytes, os.PathLike))
-        if not file_output and not callable(getattr(docx_filename, "write", None)):
-            raise TypeError("Provide a Word output path or a writable binary stream")
-        word = Path(os.fsdecode(docx_filename)) if file_output else None
+        docx_filename = document_destination(docx_filename)
+        file_output = isinstance(docx_filename, Path)
+        word = docx_filename if file_output else None
         source = self._source_path or word
         if source is None and (debug_pdf is None or layout_file is None):
             raise ValueError("Provide debug_pdf and layout_file when using two streams")
@@ -475,7 +474,7 @@ class Converter:
 
         # Do not report a late cancellation after writing a caller's stream.
         if not file_output:
-            docx_filename.write(output.getvalue())
+            write_all(docx_filename, output.getbuffer())
 
 
     def convert(self, docx_filename: Union[str, IO[AnyStr]] = None, start: int = 0, end: int = None, pages: list = None,

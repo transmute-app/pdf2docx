@@ -168,7 +168,7 @@ def _convert(cv, output, start=None, end=None, pages=None, batch_size=None, **kw
     if batch_size is None:
         cv.convert(output, start, end, pages, **kwargs)
     else:
-        destination = output or Path(cv.filename_pdf).with_suffix(".docx")
+        destination = Path(cv.filename_pdf).with_suffix(".docx") if output is None else output
         cv.convert_batched(destination, batch_size=batch_size, start=start,
                            end=end, pages=pages, **kwargs)
 

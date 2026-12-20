@@ -67,6 +67,7 @@ output = BytesIO()
 with Converter(stream=source) as pdf:
     pdf.convert(output)
 docx_bytes = output.getvalue()</code></pre>
+      <p>Custom output streams can be write-only. Their <code>write()</code> method must return the number of bytes accepted. The converter retries short writes. If the destination stops accepting data, the error reaches the caller and the stream can contain a partial file.</p>
       <h3 id="types">Check conversion settings in your editor</h3>
       <p>The development package includes type hints. Use <code>ConversionSettings</code> to check option names and values in a shared dictionary with mypy or Pyright.</p>
       <pre><code>from pdf2docx import Converter
