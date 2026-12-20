@@ -592,7 +592,9 @@ class ImagesExtractor:
                 stream = hide_paint(src, rm_text, images)
                 if stream != src:
                     restore.callback(doc.update_stream, xref, src)
-                    doc.update_stream(xref, stream)
+                    # This copy only lives until the display list is built.
+                    # Compressing a large drawing here doubles the deflate work.
+                    doc.update_stream(xref, stream, compress=False)
             yield
 
     @staticmethod

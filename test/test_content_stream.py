@@ -91,3 +91,39 @@ def test_image_name_does_not_disable_direct_placement(name, monkeypatch):
 ])
 def test_only_inline_image_operators_require_an_image_lookup(content, expected):
     assert has_inline_image(content) is expected
+
+
+@pytest.mark.parametrize("separator", [b" ", b"\n", b"\x00", b"% text BT /Pic Do\n"])
+def test_skip_coordinates_without_skipping_operands(separator):
+    """Only operator tokens change, including when comments divide operands."""
+    from pdf2docx.image.ContentStream import painted_resources
+
+    drawing = (b"1.25 0 -18.3 4.5 342 81 c 3.9 11 l h S\n" * 400
+               + b"badBT q2Tr abcBI xTm abcTd /Pic" + separator + b"1 Do "
+               + b"(BT /Pic Do) Tj << /Key <425420446f> >>")
+    assert not has_inline_image(drawing)
+    assert painted_resources(drawing) is None
+    assert hide_paint(drawing, True, {b"Pic"}) == drawing
+    suffix = b"/P#69c" + separator + b"Do[0]BT 1 Tr ET"
+    assert painted_resources(suffix) == [b"Pic"]
+    assert hide_paint(drawing + suffix, True, {b"Pic"}) == drawing + b" [0]BT 3 Tr  1 Tr 3 Tr  ET"
+
+
+def test_drawing_scanner_skips_numeric_runs_but_readers_keep_marked_content():
+    from pdf2docx.image.ContentStream import _tokens, marked_images, painted_resources
+
+    drawing = b"0.5 0.8 0.2 rg 50 61 m 80 90 l S\n" * 1000
+    stream = drawing + b"/Figure << /MCID 10 >> BDC /Map Do EMC"
+    assert len(list(_tokens(stream, paint_only=True))) < 15
+    assert list(marked_images(stream)) == [(b"Map", 10)]
+    assert painted_resources(stream) == [b"Map"]
+
+
+def test_operator_suffixes_inside_names_and_strings_stay_opaque():
+    from pdf2docx.image.ContentStream import painted_resources
+
+    content = (b"(BT (More) /Fake Do) Tj <4249> Tj /BTTest BI "
+               b"/W 3 /H 1 /CS /G ID /Fake Do BT EI 1 0 0 1 20 40 Tm /Logo Do")
+    assert has_inline_image(content)
+    assert painted_resources(content) == [b"Logo"]
+    assert hide_paint(content, True, {b"Logo", b"Fake"}) == content.replace(b"Tm /Logo Do", b"Tm 3 Tr   ")
