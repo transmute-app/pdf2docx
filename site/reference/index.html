@@ -200,7 +200,7 @@ with Converter("borderless.pdf") as pdf:
     for table in tables:
         print(table[0])</code></pre>
       <div class="snippet"><code>pdf2docx table borderless.pdf --extract_stream_table=True --csv=borderless.csv</code></div>
-      <p>Compare the <a href="../borderless.csv" download>CSV output</a> with the PDF. The first row contains three column names. The page number stays out of the grid. In a more complex report, a label or a blank gap can divide one statement into several tables. Check each section before combining rows.</p>
+      <p>Compare the <a href="../borderless.csv" download>CSV output</a> with the PDF. The first row contains three column names. The page number stays out of the grid. In a financial statement, a short heading such as “Expenses” can appear in the first column with empty amount cells. A fresh row of years and currency units after a gap can start another table. Check the headings and totals against the PDF before combining rows.</p>
       <h3 id="tables-only">Save just the tables in Word</h3>
       <p>Compare the <a href="../report.pdf" download>sample report</a> with its <a href="../tables.docx" download>tables-only Word file</a>. The editable grid keeps its borders, header styling and cell contents. The title, chart and surrounding text are omitted.</p>
       <pre><code>from pdf2docx import Converter
