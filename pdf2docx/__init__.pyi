@@ -15,6 +15,7 @@ __version__: str
 
 class _ParseOptions(ConversionSettings, total=False):
     zero_based_index: bool
+    clear_mupdf_cache: bool
     on_progress: ProgressCallback | None
     timeout: float | None
     should_cancel: CancelCallback | None

@@ -33,6 +33,7 @@ class PDF2DOCX:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
+            clear_mupdf_cache (bool, optional): Clear the process-wide cache after each batch.
             line_numbers (str, optional): 'word' or 'remove' for numbered manuscripts.
             page_bookmarks (bool, optional): Mark each source page with a Word bookmark.
             tables_only (bool, optional): Only write pages with tables and omit surrounding text.
@@ -162,6 +163,8 @@ def _convert(cv, output, start=None, end=None, pages=None, batch_size=None, **kw
     start, end, pages = selection(start, end, pages, kwargs.pop("zero_based_index", True))
 
     if batch_size is None:
+        if "clear_mupdf_cache" in kwargs:
+            raise ValueError("clear_mupdf_cache requires batch_size")
         cv.convert(output, start, end, pages, **kwargs)
     else:
         cv.convert_batched(output, batch_size=batch_size, start=start,
