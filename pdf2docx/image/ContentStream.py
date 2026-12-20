@@ -82,3 +82,16 @@ def hide_paint(stream, hide_text, image_names):
         return stream
     output.extend(stream[cursor:])
     return bytes(output)
+
+
+def painted_resources(stream):
+    """Read the direct XObject names in paint order, ignoring string data."""
+    names = []
+    previous = b""
+    for _, _, token in _tokens(stream):
+        if token == b"Do":
+            if not previous.startswith(b"/"):
+                return None
+            names.append(_HEX_ESCAPE.sub(lambda m: bytes([int(m[1], 16)]), previous[1:]))
+        previous = token
+    return names

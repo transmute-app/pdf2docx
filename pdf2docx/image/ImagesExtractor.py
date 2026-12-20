@@ -15,7 +15,7 @@ import math
 from io import BytesIO
 import pymupdf as fitz
 from PIL import Image
-from .ContentStream import has_inline_image, hide_paint
+from .ContentStream import has_inline_image, hide_paint, painted_resources
 from .ImageSettings import ImageSettings
 from .MrcLayers import extract_mrc_layers
 from ..common.Collection import Collection
@@ -222,6 +222,31 @@ class ImagesExtractor:
         except (TypeError, AttributeError):
             return [(bbox, None) for bbox in self._page.get_image_rects(item)]
 
+    def _direct_occurrences(self, items):
+        """Pair each direct image name with the matching placement metadata.
+
+        Pixel hashes ignore soft masks, so two distinct pictures may otherwise
+        be assigned every occurrence of the same flat color plane. Only use
+        content order if every paint and its dimensions can be accounted for.
+        """
+        try:
+            names = painted_resources(self._page.read_contents())
+            if not names:
+                return None
+            resources = {item[7].encode(): item for item in items if item[-1] == 0}
+            infos = self._page.get_image_info(hashes=False, xrefs=False)
+            if len(names) != len(infos):
+                return None
+            occurrences = {item[0]: [] for item in items}
+            for name, info in zip(names, infos):
+                item = resources.get(name)
+                if not item or item[2:4] != (info["width"], info["height"]):
+                    return None
+                occurrences[item[0]].append((fitz.Rect(info["bbox"]), fitz.Matrix(info["transform"])))
+            return occurrences
+        except (TypeError, AttributeError, KeyError, ValueError):
+            return None
+
     def _unambiguous_resource_page(self):
         """Exclude other image sources before using metadata without xref hashes."""
         try:
@@ -351,9 +376,15 @@ class ImagesExtractor:
 
         # One occurrence lookup covers all names for the same resource.
         resources = {item[0]: item for item in items}
-        simple = len(resources) <= 1 and self._unambiguous_resource_page()
+        simple = self._unambiguous_resource_page()
+        direct = None
+        if simple and len(resources) > 1:
+            direct = self._direct_occurrences(items)
+            simple = direct is not None
+        # Keep the established order for unrelated images and repeated paints.
         for item in resources.values():
-            for bbox, matrix in self._image_occurrences(item, simple):
+            positions = direct[item[0]] if direct is not None else self._image_occurrences(item, simple)
+            for bbox, matrix in positions:
                 add(bbox, matrix, item[2], item[3], resource=item)
         if not simple:
             for block in self._unlisted_blocks(placements):
