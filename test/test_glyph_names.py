@@ -9,7 +9,7 @@ import pymupdf as fitz
 import pytest
 
 from pdf2docx import Converter
-from pdf2docx.font.glyphs import _unicode, recover_glyphs
+from pdf2docx.font.glyphs import Glyph, _unicode, recover_glyphs
 
 
 @pytest.mark.parametrize("name, expected", [
@@ -90,7 +90,7 @@ def test_same_names_require_agreement_and_cache_only_labels():
         pytest.fail("all required glyphs should be cached")
 
     page = SimpleNamespace(parent=SimpleNamespace(extract_font=unexpected), get_fonts=fonts, get_texttrace=trace)
-    cache = {(1, 7): "X", (2, 7): "X", (1, 8): "Y", (2, 8): "Z"}
+    cache = {(1, 7): Glyph("X"), (2, 7): Glyph("X"), (1, 8): Glyph("Y"), (2, 8): Glyph("Z")}
     chars = [{"c": c, "origin": (10 * i, 20)} for i, c in enumerate("abcdef", 1)]
     chars[4]["synthetic"] = True
     spans = [{"font": "DemoFace", "chars": chars, "char_flags": fitz.mupdf.FZ_STEXT_UNICODE_IS_CID},
@@ -143,3 +143,77 @@ def test_named_glyphs_are_read_once_across_batches(monkeypatch):
         shared = {font[0] for font in converter.fitz_doc[0].get_fonts()}
     # One metrics lookup and one fallback lookup per shared font.
     assert shared and all(calls.count(xref) == 2 for xref in shared)
+
+
+@pytest.mark.parametrize("name, symbol, height, label", [
+    ("demo.pdf", "∑", 14, "E(L)"), ("demo-issue-340.pdf", "∫", 22, "exp("),
+])
+@pytest.mark.parametrize("mode", ["direct", "batched", "restored", "worker"])
+def test_display_symbols_stay_in_the_equation_row(name, symbol, height, label, mode):
+    source = Path(__file__).parent / "samples" / name
+    output = BytesIO()
+    with Converter(source) as converter:
+        if mode == "batched":
+            converter.convert_batched(output, pages=[4])
+        elif mode == "restored":
+            converter.parse(pages=[4])
+            with Converter(source) as restored:
+                restored.restore(converter.store())
+                restored.make_docx(output)
+        else:
+            converter.convert(output, pages=[4], multi_processing=mode == "worker")
+    body = Document(output).element.body
+    runs = body.xpath(f'.//w:r[w:t="{symbol}"]')
+    assert len(runs) == (1 if symbol == "∫" else 2)
+    for run in runs:
+        assert run.xpath("./w:rPr/w:sz/@w:val") == [str(height * 2)]
+        row, = run.xpath("ancestor::w:tr[1]")
+        assert label in "".join(row.xpath(".//w:t/text()"))
+
+
+@pytest.mark.parametrize("name, top, bottom, expected", [
+    ("summationdisplay", 0.0, -1.4, (0.0, 1.4)),
+    ("integraldisplay", 0.0, -2.2, (0.0, 2.2)),
+    ("integraltext", 0.0, -2.2, None),
+    ("summationdisplay", 0.8, -0.7, None),
+    ("summationdisplay", 0.0, -100, None),
+    ("summationdisplay", 0.0, -1, None),
+    ("integraldisplay", 0.0, float("inf"), None),
+])
+def test_tall_display_outlines_only(name, top, bottom, expected, monkeypatch):
+    from pdf2docx.font.glyphs import _display_bounds
+
+    font = SimpleNamespace(this=SimpleNamespace(fz_outline_glyph=lambda *args: True))
+    monkeypatch.setattr(fitz.mupdf, "fz_bound_path", lambda *_: SimpleNamespace(y0=bottom, y1=top))
+    assert _display_bounds(font, 5, name) == expected
+
+
+def test_missing_outline_is_optional():
+    from pdf2docx.font.glyphs import _display_bounds
+
+    assert _display_bounds(None, 5, "integraldisplay") is None
+    empty = SimpleNamespace(this=SimpleNamespace(fz_outline_glyph=lambda *args: None))
+    assert _display_bounds(empty, 5, "summationdisplay") is None
+
+
+@pytest.mark.parametrize("mode", ["vertical", "rotated", "mixed", "multi", "unknown", "zero"])
+def test_do_not_resize_surrounding_text(mode):
+    from pdf2docx.font.glyphs import _place_operator
+
+    bounds = (0, 0, 7, 10)
+    char = {"bbox": bounds, "origin": (0, 8), "c": "∑"}
+    span = {"bbox": bounds, "size": 10, "chars": [char]}
+    line = {"bbox": bounds, "dir": (1, 0), "spans": [span]}
+    if mode == "vertical":
+        line["wmode"] = 1
+    elif mode == "rotated":
+        line["dir"] = (0, 1)
+    elif mode == "mixed":
+        line["spans"].append({"chars": [{"c": "x"}]})
+    elif mode == "multi":
+        span["chars"].append({"c": "x"})
+    elif mode == "zero":
+        span["size"] = 0
+    _place_operator(line, {} if mode == "unknown" else {id(char): (0, 1.4)})
+    assert line["bbox"] == span["bbox"] == char["bbox"] == bounds
+    assert span["size"] == (0 if mode == "zero" else 10)
