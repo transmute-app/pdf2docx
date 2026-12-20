@@ -1,5 +1,8 @@
 '''Base page with basic properties, e.g. width, height and margin.'''
 
+from ..common import constants
+
+
 class BasePage:
     def __init__(self, width: float = 0.0, height: float = 0.0, margin: tuple | None = None):
         '''Initialize page layout.
@@ -17,6 +20,13 @@ class BasePage:
 
     @property
     def bbox(self): return (0.0, 0.0, self.width, self.height)
+
+
+    def _blank_margin(self) -> tuple[float, float, float, float]:
+        """Leave at least half of each page dimension available for editing."""
+        horizontal = min(constants.ITP, self.width / 4)
+        vertical = min(constants.ITP, self.height / 4)
+        return horizontal, horizontal, vertical, vertical
 
 
     @property
