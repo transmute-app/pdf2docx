@@ -173,10 +173,14 @@ class Page(BasePage):
         return self.sections # for debug plot
 
 
-    def extract_tables(self, *, include_metadata=False, **settings):
+    def extract_tables(self, *, include_metadata: bool = False, extract_stream_table: bool = False, **settings):
         """Extract top-level tables in reading order from a parsed or restored page."""
         from ..table.extract import describe_table
 
+        if not isinstance(include_metadata, bool):
+            raise TypeError("include_metadata must be a boolean")
+        if not isinstance(extract_stream_table, bool):
+            raise TypeError("extract_stream_table must be a boolean")
         tables = []
         previous = []
         for section in self.sections:
@@ -184,7 +188,7 @@ class Page(BasePage):
                 for index, block in enumerate(column.blocks):
                     if not block.is_table_block:
                         continue
-                    if not settings["extract_stream_table"] and not block.is_lattice_table_block:
+                    if not extract_stream_table and not block.is_lattice_table_block:
                         continue
                     if include_metadata:
                         tables.append(describe_table(self.id, column.blocks, index, previous))
