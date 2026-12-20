@@ -270,7 +270,7 @@ class Converter:
             .parse_pages(**kwargs)
 
 
-    def _authenticate(self):
+    def _authenticate(self) -> None:
         # encrypted pdf ?
         if self._fitz_doc.needs_pass:
             if not self.password:

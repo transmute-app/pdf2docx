@@ -157,3 +157,46 @@ def test_no_deadline_by_default_and_nested_callbacks(report):
         with pytest.raises(ConversionCancelled):
             errors.checkpoint()
     assert errors.wait_timeout() is None
+
+
+@pytest.mark.parametrize("limit", ["deadline", "cancel", "failure"])
+def test_worker_wait_for_traceback_observes_limits(monkeypatch, limit):
+    # The exception arrived, but the worker stalled before sending its
+    # traceback. Fail immediately if the parent attempts a blocking recv.
+    now = 0.0
+    monkeypatch.setattr(errors, "monotonic", lambda: now)
+
+    class Stalled:
+        first = True
+
+        def recv(self):
+            assert self.first, "Blocking receive for an unavailable traceback"
+            self.first = False
+            return ValueError("unreadable page")
+
+        def poll(self, timeout):
+            nonlocal now
+            assert 0 < timeout <= 0.1
+            now += timeout
+            return False
+
+    def cancel():
+        if limit == "failure" and now:
+            raise OSError("cancellation hook failed")
+        return limit == "cancel" and now >= 0.2
+
+    error, text = {
+        "deadline": (TimeoutError, "timed out"),
+        "cancel": (ConversionCancelled, "cancelled"),
+        "failure": (OSError, "cancellation hook failed"),
+    }[limit]
+    with pytest.raises(error, match=text), errors.conversion_limits(0.25, cancel):
+        workers._check_result(Stalled(), 2)
+
+
+def test_worker_exit_between_error_and_traceback():
+    reader, writer = multiprocessing.Pipe(duplex=False)
+    with writer:
+        writer.send(ValueError("unreadable page"))
+    with reader, pytest.raises(ConversionException, match="worker 12 exited"):
+        workers._check_result(reader, 12)
