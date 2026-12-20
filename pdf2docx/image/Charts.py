@@ -5,6 +5,7 @@ from collections import defaultdict
 import pymupdf as fitz
 
 from ..common.constants import xml_text
+from .figures import figure_paths, remaining_content
 from .ImageSettings import ImageSettings
 from .ImagesExtractor import ImagesExtractor
 
@@ -49,21 +50,27 @@ def _chart_panels(drawings):
     return panels, backgrounds
 
 
-def _labels(blocks, bounds):
+_LABEL_SIZE = 10
+
+
+def _labels(blocks, bounds, plot):
     """Avoid splitting or duplicating text that crosses a figure boundary."""
+    # Allow tick labels and an axis title outside the bars.
+    gap = 2 * _LABEL_SIZE
+    nearby = plot + (-gap, -gap, gap, gap)
     labels = []
     for block in blocks:
         for line in block.get("lines", []):
             rect = fitz.Rect(line["bbox"])
             if not bounds.intersects(rect):
                 continue
-            if not bounds.contains(rect):
+            if not bounds.contains(rect) or not nearby.intersects(rect):
                 return []
-            if any(span["size"] > 10 for span in line["spans"]):
+            if any(span["size"] > _LABEL_SIZE for span in line["spans"]):
                 return []
             text = "".join(c["c"] for span in line["spans"] for c in span["chars"]).strip()
             if text:
-                labels.append(xml_text(text))
+                labels.append((line, xml_text(text)))
     return labels
 
 
@@ -76,31 +83,38 @@ def extract_charts(page, drawings, blocks, images, links, settings):
         return drawings, blocks, []
 
     pictures: list[dict] = []
-    for bounds in sorted(backgrounds, key=lambda r: -r.get_area()):
-        if not any(bounds.contains(panel) for panel in panels):
-            continue
+    used_paths, used_lines = set(), set()
+    for bounds in sorted(backgrounds, key=lambda r: r.get_area()):
         if not page.rect.contains(bounds) or bounds.get_area() > 0.8 * page.rect.get_area():
             continue
-        if any(bounds.intersects(obj["bbox"]) for group in (pictures, images, links) for obj in group):
+        plot = fitz.Rect()
+        for panel in panels:
+            if bounds.contains(panel):
+                plot |= panel
+        if plot.is_empty:
             continue
-        # Skip full-page backgrounds, large text and ambiguous boundaries.
-        labels = _labels(blocks, bounds)
+        labels = _labels(blocks, bounds, plot)
         if len(labels) < 12:
             continue
-        drawings = [d for d in drawings if not bounds.contains(fitz.Rect(d["rect"]))]
+        paths = figure_paths(bounds, drawings, pictures, images, links)
+        if paths is None:
+            continue
+        # Axis rules and tick marks stay close to the plotted bars. A grid
+        # elsewhere on the same background must remain available as a table.
+        pad = _LABEL_SIZE
+        axes = plot + (-pad, -pad, pad, pad)
+        if any(fitz.Rect(d["rect"]) != bounds and not axes.contains(d["rect"]) for d in paths):
+            continue
+        used_paths.update(id(path) for path in paths)
+        panels = [panel for panel in panels if not bounds.contains(panel)]
         if settings["ignore_images"]:
-            # Remove the bars and background while keeping the original labels.
             continue
         extractor = ImagesExtractor(page, ImageSettings.from_settings(settings))
         chart = extractor.clip_page_to_dict(
             bounds, clip_image_res_ratio=settings["clip_image_res_ratio"], keep_text=True
         )
-        chart["description"] = "Bar chart. " + " | ".join(labels)
+        chart["description"] = "Bar chart. " + " | ".join(text for _, text in labels)
         pictures.append(chart)
-        remaining = []
-        for block in blocks:
-            lines = [line for line in block["lines"] if not bounds.contains(fitz.Rect(line["bbox"]))]
-            if lines:
-                remaining.append({**block, "lines": lines})
-        blocks = remaining
+        used_lines.update(id(line) for line, _ in labels)
+    drawings, blocks = remaining_content(drawings, blocks, used_paths, used_lines)
     return drawings, blocks, pictures

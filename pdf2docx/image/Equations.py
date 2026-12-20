@@ -7,6 +7,7 @@ import pymupdf as fitz
 
 from ..common.algorithm import graph_bfs, rectangle_connections
 from ..page.contents import bounds
+from .figures import figure_paths, remaining_content
 from .ImagesExtractor import ImagesExtractor
 from .ImageSettings import ImageSettings
 
@@ -72,21 +73,6 @@ def _numbers(ink, box, others, size):
     return numbers
 
 
-def _paths_in(box, drawings):
-    """Return the enclosed paths, or None if a drawing crosses the edge."""
-    paths = []
-    for drawing in drawings:
-        path = fitz.Rect(drawing["rect"])
-        # A fraction bar often has zero height before adding the pen width.
-        width = max(0.05, (drawing.get("width") or 0) / 2)
-        ink = path + (-width, -width, width, width)
-        if box.intersects(ink):
-            if not box.contains(ink):
-                return None
-            paths.append(drawing)
-    return paths
-
-
 def extract_equations(page, drawings, blocks, images, links, settings):
     """Remove only the lines and paths fully accounted for by each crop."""
     if page.rotation or settings["ocr"] == 2 or settings["ignore_images"]:
@@ -101,7 +87,7 @@ def extract_equations(page, drawings, blocks, images, links, settings):
     # PDF writers often emit the numerator, denominator and operators as
     # unrelated blocks. Group nearby fragments before interpreting a rule.
     graph = rectangle_connections([line["bbox"] for line, _ in candidates], 0.9 * size, 0.45 * size)
-    used = set()
+    used_paths, used_lines = set(), set()
     pictures: list[dict] = []
     for group in graph_bfs(graph):
         parts = [candidates[i] for i in sorted(group)]
@@ -116,14 +102,12 @@ def extract_equations(page, drawings, blocks, images, links, settings):
         box = content + (-dx, -dy, dx, dy)
         if not page.rect.contains(box) or box.height > page.rect.height / 3:
             continue
-        if any(box.intersects(item["bbox"]) for items in (images, pictures, links) for item in items):
-            continue
         ids = {id(line) for line in members}
         others = ((ln, t) for ln, t in lines if id(ln) not in ids)
         numbers = _numbers(content, box, others, size)
         if numbers is None:
             continue
-        paths = _paths_in(box, drawings)
+        paths = figure_paths(box, drawings, images, pictures, links)
         if paths is None:
             continue
         if not marked and not any(_fraction(fitz.Rect(d["rect"]), members, size) for d in paths):
@@ -138,14 +122,7 @@ def extract_equations(page, drawings, blocks, images, links, settings):
         # editable number to its original baseline alongside the equation.
         for span in numbers:
             span["baseline_shift"] = max(0, box.y1 - span["origin"][1])
-        used.update(ids)
-        consumed = {id(path) for path in paths}
-        drawings = [d for d in drawings if id(d) not in consumed]
-    if not pictures:
-        return drawings, blocks, []
-    remaining = []
-    for block in blocks:
-        keep = [ln for ln in block["lines"] if id(ln) not in used]
-        if keep:
-            remaining.append({**block, "lines": keep, "bbox": bounds(keep)})
-    return drawings, remaining, pictures
+        used_lines.update(ids)
+        used_paths.update(id(path) for path in paths)
+    drawings, blocks = remaining_content(drawings, blocks, used_paths, used_lines)
+    return drawings, blocks, pictures
