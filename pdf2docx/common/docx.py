@@ -143,6 +143,12 @@ def reset_paragraph_format(p, line_spacing:float=1.05):
     return pf
 
 
+def set_rtl_paragraph(paragraph):
+    """Make paragraph indentation and alignment start on the right."""
+    props = paragraph._p.get_or_add_pPr()
+    _property(props, "w:bidi", "w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:jc")
+
+
 def add_margin_label(document, line, page_height):
     """Position an editable vertical paragraph in the page margin."""
     box = line.bbox
@@ -218,6 +224,19 @@ def set_hidden_property(p):
 # ---------------------------------------------------------
 # text properties
 # ---------------------------------------------------------
+def set_complex_script(run, *, rtl):
+    """Match complex-script typography to the source run, including half-points."""
+    props = run._r.get_or_add_rPr()
+    props.rFonts.set(qn("w:cs"), run.font.name)
+    run.font.cs_bold = run.bold
+    run.font.cs_italic = run.italic
+    size = _property(props, "w:szCs", "w:highlight", "w:u", "w:shd", "w:vertAlign", "w:rtl")
+    size.set(qn("w:val"), props.sz.get(qn("w:val")))
+    # Do not force strongly left-to-right characters into a right-to-left run.
+    if rtl:
+        run.font.rtl = True
+
+
 def set_char_scaling(p_run, scale:float=1.0):
     '''Set character spacing: scaling. 
     

@@ -133,6 +133,33 @@ def continued_sample(output):
     )
 
 
+def bilingual_sample(output):
+    """Check editable right-to-left paragraphs with Western numerals."""
+    source = output / "bilingual.pdf"
+    labels = ["דוח 2026", "تقرير 2026"]
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=260)
+        page.insert_text((35, 42), "SOLAR   /   ANNUAL REPORT", fontname="hebo",
+                         fontsize=12, color=(0.92, 0.22, 0.18))
+        for i, label in enumerate(labels):
+            y = 65 + i*80
+            page.insert_htmlbox(
+                pymupdf.Rect(35, y, 385, y+56),
+                f'<div dir="rtl" style="font-size:24pt;color:#15243d">{label}</div>',
+            )
+        doc.save(source, deflate=True)
+    target = output / "bilingual.docx"
+    with Converter(source) as pdf:
+        pdf.convert(target, raw_exceptions=True)
+    paragraphs = [p for p in Document(target).paragraphs if p._p.xpath("./w:pPr/w:bidi")]
+    if [p.text for p in paragraphs] != labels:
+        raise ValueError("Expected two editable right-to-left headings")
+    for paragraph in paragraphs:
+        for run in paragraph.runs:
+            if run._r.xpath("./w:rPr/w:szCs/@w:val") != ["48"]:
+                raise ValueError("The label and its year should use the same 24-point type")
+
+
 def scan_sample(output):
     """Rasterize a short report so the download has no text layer."""
     with pymupdf.open() as source:
@@ -280,6 +307,7 @@ def build():
     continued_sample(output)
     margin_sample(output)
     scan_sample(output)
+    bilingual_sample(output)
     prepare_pages(output)
 
 

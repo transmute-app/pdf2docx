@@ -14,6 +14,8 @@ Data structure of line in text block referring to this
     }
 '''
 
+from unicodedata import bidirectional
+
 from pymupdf import Point
 try:
     # Python <= 3.9
@@ -71,6 +73,19 @@ class Line(Element):
         spans_text = [span.text for span in self.spans if isinstance(span, TextSpan)]
         return ''.join(spans_text)
 
+
+    @property
+    def first_strong_direction(self):
+        """Return the first strong character direction, ignoring numbers and punctuation."""
+        for span in self.spans:
+            if isinstance(span, TextSpan):
+                for char in span.text:
+                    direction = bidirectional(char)
+                    if direction in ("R", "AL"):
+                        return "rtl"
+                    if direction == "L":
+                        return "ltr"
+        return None
 
     @property
     def white_space_only(self):
@@ -172,7 +187,7 @@ class Line(Element):
         return line
 
 
-    def make_docx(self, p):
+    def make_docx(self, p, *, rtl_paragraph=False):
         '''Create docx line, i.e. a run in ``python-docx``.'''
         # tab stop before this line to ensure horizontal position
         # Note it might need more than one tabs if multi-tabs are set for current paragraph
@@ -180,7 +195,11 @@ class Line(Element):
             for _ in range(self.tab_stop): p.add_run().add_tab()
 
         # create span -> run in paragraph
-        for span in self.spans: span.make_docx(p)            
+        for span in self.spans:
+            if rtl_paragraph and isinstance(span, TextSpan):
+                span.make_docx(p, rtl_paragraph=True)
+            else:
+                span.make_docx(p)
 
         # line break
         if self.line_break: p.add_run('\n')

@@ -605,6 +605,13 @@ class Blocks(ElementCollection):
                 elif block.image_spans or ref_line.image_spans:
                     start_new_block = True
                 
+                # Opposite edges can hold consecutive labels with distinct
+                # directions. Reflow would attach one label to the other.
+                elif (block.is_horizontal_text and ref_line.is_horizontal_text
+                      and (block.bbox.x0 > ref_line.bbox.x1 or block.bbox.x1 < ref_line.bbox.x0)
+                      and (block.first_strong_direction == "rtl" or ref_line.first_strong_direction == "rtl")):
+                    start_new_block = True
+
                 # OCR bounds are close to the painted ink. Do not join a
                 # separated title and its body into one widely spaced line.
                 elif (block.recognized and ref_line.recognized

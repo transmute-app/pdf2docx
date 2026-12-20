@@ -52,6 +52,9 @@ class TextBlock(Block):
         self.lines = Lines(parent=self).restore(raw.get('lines', []))
         self.drop_cap = TextSpan(raw["drop_cap"]) if "drop_cap" in raw else None
         self.drop_cap_lines = raw.get("drop_cap_lines", 0)
+        self.right_to_left = raw.get("right_to_left", False)
+        if not isinstance(self.right_to_left, bool):
+            raise ValueError("Invalid paragraph direction")
         self.heading_level = raw.get("heading_level", 0)
         if type(self.heading_level) is not int or not 0 <= self.heading_level <= 9:
             raise ValueError("Invalid Word heading level")
@@ -85,6 +88,20 @@ class TextBlock(Block):
         return self.lines.text_direction
 
     @property
+    def inline_axis(self):
+        if self.right_to_left:
+            return 2, 0, -1
+        return super().inline_axis
+
+    def _starts_rtl(self):
+        """Use the first strong character of a horizontal text paragraph."""
+        for line in self.lines:
+            direction = line.first_strong_direction
+            if direction:
+                return direction == "rtl"
+        return False
+
+    @property
     def average_row_gap(self):
         '''Average distance between adjacent two physical rows.'''
         idx = 1 if self.is_horizontal_text else 0
@@ -112,6 +129,8 @@ class TextBlock(Block):
         res.update({
             'lines': self.lines.store()
         })
+        if self.right_to_left:
+            res["right_to_left"] = True
         if self.heading_level:
             res["heading_level"] = self.heading_level
         if self.drop_cap:
@@ -192,8 +211,15 @@ class TextBlock(Block):
         from ``PyMuPDF``), e.g. some lines align left, and others right. In this case,
         **LEFT** alignment is set, and use ``TAB`` to position each line.
         '''
+        row_count = self.row_count
+        # Multi-fragment rows use physical tab stops. Keep those positions
+        # and only mirror the inline axis of ordinary text paragraphs.
+        self.right_to_left = (
+            row_count == len(self.lines) and self.is_horizontal_text and self._starts_rtl()
+            and not self.drop_cap and not any(line.tab_leader or line.image_spans for line in self.lines)
+        )
         idx0, idx1, f = self.inline_axis
-        
+
         if self.lines and self.lines[0].tab_leader:
             self.left_space = max(0, self.bbox.x0 - bbox.x0)
             self.right_space = self.first_line_space = 0
@@ -225,7 +251,6 @@ class TextBlock(Block):
         # adjust left/right indentation:
         # - set single side indentation if single line
         # - add minor space if multi-lines
-        row_count = self.row_count
         if row_count==1 and self.alignment == TextAlignment.LEFT:
             self.right_space = 0
 
@@ -332,6 +357,8 @@ class TextBlock(Block):
         if self.heading_level:
             p.style = f"Heading {self.heading_level}"
         pf = docx.reset_paragraph_format(p)
+        if self.right_to_left:
+            docx.set_rtl_paragraph(p)
         if self.heading_level:
             # Avoid inheriting the template's keep-with-next pagination.
             pf.keep_with_next = False
@@ -412,7 +439,8 @@ class TextBlock(Block):
         # ------------------------------------
         # add lines
         # ------------------------------------
-        for line in self.lines: line.make_docx(p)
+        for line in self.lines:
+            line.make_docx(p, rtl_paragraph=self.right_to_left)
 
         return p
 
@@ -516,5 +544,7 @@ class TextBlock(Block):
         # set first line space in case left/justify
         if alignment==TextAlignment.LEFT or alignment==TextAlignment.JUSTIFY:
             self.first_line_space = rows[0][0].bbox[idx0] - rows[1][0].bbox[idx0]
+            if self.right_to_left:
+                self.first_line_space *= -1
         
         return alignment
