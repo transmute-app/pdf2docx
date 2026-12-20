@@ -216,8 +216,7 @@ class Element(IText):
         L2 = e.bbox[idx+2]-e.bbox[idx]
         L = max(self.bbox[idx+2], e.bbox[idx+2]) - min(self.bbox[idx], e.bbox[idx])
 
-        eps = 1e-3 # tolerant
-        return L1+L2-L+eps >= factor*min(L1,L2)
+        return L1+L2-L+constants.ALIGNMENT_EPSILON >= factor*min(L1,L2)
 
 
     def horizontally_align_with(self, e, factor:float=0.0, text_direction:bool=True):
@@ -250,8 +249,7 @@ class Element(IText):
         L2 = e.bbox[idx+2]-e.bbox[idx]
         L = max(self.bbox[idx+2], e.bbox[idx+2]) - min(self.bbox[idx], e.bbox[idx])
 
-        eps = 1e-3 # tolerant
-        return L1+L2-L+eps >= factor*min(L1,L2)
+        return L1+L2-L+constants.ALIGNMENT_EPSILON >= factor*min(L1,L2)
 
 
     def in_same_row(self, e):

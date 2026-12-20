@@ -14,6 +14,8 @@ MAJOR_DIST = 5.0 * PT   # significant distance exists between two block lines
 MINOR_DIST = 1.0 * PT   # small distance
 TINY_DIST  = 0.5 * PT   # very small distance
 
+ALIGNMENT_EPSILON = 1e-3  # tolerate almost touching row or column edges
+
 FACTOR_SAME = 0.99
 FACTOR_ALMOST = 0.95
 FACTOR_MOST = 0.90
