@@ -110,7 +110,7 @@ def verify(folder, sources, code):
                 raise ValueError(f"Unexpected sample headings: {titles}")
         if path.name == "bilingual.docx":
             labels = [p.text for p in doc.paragraphs if p._p.xpath("./w:pPr/w:bidi")]
-            if labels != ["דוח 2026", "تقرير 2026"]:
+            if labels != ["דוח 2026", "تقرير ٢٠٢٦"]:
                 raise ValueError("Unexpected labels in the bilingual example")
         if path.name == "mean.docx":
             body = doc.element.body

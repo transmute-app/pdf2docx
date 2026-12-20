@@ -119,3 +119,75 @@ def test_unrelated_lines_do_not_merge(changes):
     else:
         del second["spans"][0]["origin"]
     assert len(logical_lines([first, second])) == 2
+
+
+@pytest.mark.parametrize("label", [
+    "١٢٣٤٥٦٧٨٩٠", "سنة ٢٠٢٦", "عدد ١٢٬٥٠٠ جنيه", "عام ١٢٣٫٤٥",
+    "مصر ١٢/٠٢/٢٠٢٦", "مصر ٠٩:٣٠", "مصر ١٢٣ جنيه", "رقم ۱۲۳۴۵ سنة",
+    "سنة ١٢٣/٤٥/٦٧", "١٢/٣/٤ سنة", "رقم ١٢ ٣٤ مصر",
+])
+def test_arabic_indic_numbers_are_editable_in_printed_order(label):
+    out = BytesIO()
+    with Converter(stream=source(label)) as pdf:
+        pdf.convert(out)
+    assert words(Document(out)) == label
+
+
+@pytest.mark.parametrize("mode", ["batched", "worker", "stored"])
+def test_arabic_indic_date_survives_layout_boundaries(mode):
+    out = BytesIO()
+    label = "مصر ١٢/٠٢/٢٠٢٦"
+    data = source(label)
+    with Converter(stream=data) as pdf:
+        if mode == "batched":
+            pdf.convert_batched(out)
+        elif mode == "stored":
+            pdf.parse()
+            with Converter(stream=data) as restored:
+                restored.restore(pdf.store())
+                restored.make_docx(out)
+        else:
+            pdf.convert(out, multi_processing=True)
+    result = Document(out)
+    assert words(result) == label
+    assert result.element.body.xpath(".//w:bidi")
+    assert not result.element.body.xpath(".//w:drawing")
+
+
+@pytest.mark.parametrize("value,positions,expected", [
+    ("٣٢١", [30, 25, 20], "١٢٣"), ("۳۲۱", [30, 25, 20], "۱۲۳"),
+    ("١٢٣", [20, 25, 30], "١٢٣"), ("٣٢١", [30, 30, 20], "٣٢١"),
+    ("٣٢١", [30, 20, 25], "٣٢١"), ("٣٢١", [130, 25, 20], "٣٢١"),
+    ("٥٤٫٣٢١٪", [60, 55, 50, 45, 40, 35, 30], "١٢٣٫٤٥٪"),
+    ("321", [30, 25, 20], "321"),
+])
+def test_numeric_repair_needs_consistent_geometry(value, positions, expected):
+    result, = logical_lines([line(value, positions)])
+    assert text(result) == expected
+
+
+@pytest.mark.parametrize("change", ["rotated", "vertical", "missing", "raised"])
+def test_do_not_guess_the_order_of_ambiguous_numbers(change):
+    original = line("٣٢١", [30, 25, 20])
+    if change == "rotated":
+        original["dir"] = (0, 1)
+    elif change == "vertical":
+        original["wmode"] = 1
+    elif change == "raised":
+        original["spans"][0]["chars"][1]["origin"] = (25, 23)
+    else:
+        del original["spans"][0]["chars"][1]["origin"]
+    result, = logical_lines([original])
+    assert text(result) == "٣٢١"
+
+
+def test_reordering_keeps_style_attached_to_the_correct_digits():
+    original = line("٤٣", [40, 35])
+    for value, positions in (("/", [30]), ("٢١", [25, 20])):
+        original["spans"].extend(line(value, positions)["spans"])
+    for span, style in zip(original["spans"], ["year", "slash", "month"]):
+        span["font"] = style
+    result, = logical_lines([original])
+    assert text(result) == "١٢/٣٤"
+    assert [span["font"] for span in result["spans"]] == ["month", "slash", "year"]
+    assert [span["origin"] for span in result["spans"]] == [(20, 30), (30, 30), (35, 30)]

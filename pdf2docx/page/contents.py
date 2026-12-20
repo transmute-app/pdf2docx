@@ -37,12 +37,14 @@ def _dotted_path(drawing, left, right, baseline):
     return 0 <= ink <= 3 and 0 < gap <= 8
 
 
-def _runs(chars):
-    """Slice the original font runs at the leader without changing the PDF text."""
+def glyph_runs(chars):
+    """Group consecutive glyphs by their source span, retaining font and style."""
     for _, group in groupby(chars, key=lambda pair: id(pair[0])):
         items = list(group)
         glyphs = [char for _, char in items]
-        yield {**items[0][0], "chars": glyphs, "bbox": bounds(glyphs), "origin": glyphs[0]["origin"]}
+        span = items[0][0]
+        box = bounds(glyphs) if all("bbox" in c for c in glyphs) else span["bbox"]
+        yield {**span, "chars": glyphs, "bbox": box, "origin": glyphs[0]["origin"]}
 
 
 def _entry(lines, drawings):
@@ -78,8 +80,8 @@ def _entry(lines, drawings):
     # A tab is a separate run so a link on the title or number keeps its own bounds.
     tab = {**before, "c": "\t", "origin": (left, baseline),
            "bbox": (left, before["bbox"][1], right, before["bbox"][3])}
-    runs = [*_runs(chars[:len(label)]), *_runs([(chars[len(label)-1][0], tab)]),
-            *_runs(chars[start:end])]
+    runs = [*glyph_runs(chars[:len(label)]), *glyph_runs([(chars[len(label)-1][0], tab)]),
+            *glyph_runs(chars[start:end])]
     return runs, path
 
 
@@ -89,7 +91,8 @@ def contents_leaders(blocks, drawings, links):
     if not links:
         return blocks, drawings
     lines = [line for block in blocks for line in block["lines"]]
-    entries, replaced = {}, set()
+    entries: dict[int, dict | None] = {}
+    replaced: set[int] = set()
     for link in links:
         x0, y0, x1, y1 = link["bbox"]
         row = [line for line in lines if id(line) not in entries
