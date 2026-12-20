@@ -33,7 +33,8 @@ from ..common.Collection import BaseCollection
 class Border:
     '''Border for stream table.'''
 
-    def __init__(self, border_type='hi', border_range:tuple=None, borders:tuple=None, reference:bool=False):
+    def __init__(self, border_type='hi', border_range: tuple | None = None,
+                 borders: tuple | None = None, reference: bool = False):
         '''Border for stream table.
         
         Args:
@@ -66,7 +67,7 @@ class Border:
         self.set_boundary_borders(borders)
 
         # the position to be finalized, e.g. y-coordinate for horizontal border
-        self._value = None
+        self._value: float | None = None
         
         # border style
         self.width = constants.HIDDEN_W_BORDER
@@ -125,7 +126,7 @@ class Border:
         return (self.LRange-constants.MINOR_DIST) <= value <= (self.URange+constants.MINOR_DIST) 
 
 
-    def set_border_range(self, border_range:tuple=None):
+    def set_border_range(self, border_range: tuple | None = None):
         """Set border valid ranges.
 
         Args:
@@ -143,7 +144,7 @@ class Border:
         return self
 
 
-    def set_boundary_borders(self, borders:tuple=None):
+    def set_boundary_borders(self, borders: tuple | None = None):
         """Set boundary borders.
 
         Args:

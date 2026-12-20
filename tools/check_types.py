@@ -7,7 +7,17 @@ from typing_extensions import assert_type
 
 from pdf2docx import Converter, Page, __version__, parse
 from pdf2docx.api_types import ConversionSettings, TableRows
+from pdf2docx.common.share import rgb_value
+from pdf2docx.table.Cell import Cell
 from pdf2docx.table.extract import ExtractedTable
+
+
+def check_layout_defaults() -> None:
+    assert_type(Page(margin=None).id, int)
+    assert_type(Cell(raw=None).bg_color, int | None)
+    assert_type(Cell().border_width[3], float)
+    assert_type(rgb_value((0.2, 0.3, 0.4)), int)
+    assert_type(rgb_value([1, 1, 1]), int)
 
 
 def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:

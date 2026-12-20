@@ -1,5 +1,7 @@
 '''Table Cell object.'''
 
+from collections.abc import Sequence
+
 import pymupdf as fitz
 from docx.shared import Pt
 from ..common.Element import Element
@@ -10,16 +12,16 @@ from ..common import docx
 
 class Cell(Layout):
     '''Cell object.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         raw = raw or {}
         super().__init__()
         self.restore(raw) # restore blocks and shapes
 
         # more cell properties
-        self.bg_color     = raw.get('bg_color', None) # type: int
-        self.border_color = raw.get('border_color', (0,0,0,0)) # type: tuple [int]
-        self.border_width = raw.get('border_width', (0,0,0,0)) # type: tuple [float]
-        self.merged_cells = raw.get('merged_cells', (1,1)) # type: tuple [int]
+        self.bg_color: int | None = raw.get('bg_color')
+        self.border_color: Sequence[int] = raw.get('border_color', (0, 0, 0, 0))
+        self.border_width: Sequence[float] = raw.get('border_width', (0, 0, 0, 0))
+        self.merged_cells: Sequence[int] = raw.get('merged_cells', (1, 1))
 
     def _block_text(self, block):
         '''Get text from a block, always returning a str (for join).'''

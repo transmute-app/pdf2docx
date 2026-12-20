@@ -1,7 +1,7 @@
 '''Base page with basic properties, e.g. width, height and margin.'''
 
 class BasePage:
-    def __init__(self, width:float=0.0, height:float=0.0, margin:tuple=None):
+    def __init__(self, width: float = 0.0, height: float = 0.0, margin: tuple | None = None):
         '''Initialize page layout.
 
         Args:

@@ -65,7 +65,7 @@ class ImagesExtractor:
             self._display_lists = previous
 
     def clip_page_to_pixmap(
-        self, bbox: fitz.Rect = None, rm_image: bool = False, zoom: float = 3.0
+        self, bbox: fitz.Rect | None = None, rm_image: bool = False, zoom: float = 3.0
     ):
         """Clip page pixmap according to ``bbox``.
 
@@ -109,7 +109,7 @@ class ImagesExtractor:
 
     def clip_page_to_dict(
         self,
-        bbox: fitz.Rect = None,
+        bbox: fitz.Rect | None = None,
         rm_image: bool = False,
         clip_image_res_ratio: float = 3.0,
         *, keep_text: bool = False,

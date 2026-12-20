@@ -14,7 +14,7 @@ class Block(Element):
         raw (dict): initialize object from raw properties.
         parent (optional): parent object that this block belongs to.
     '''
-    def __init__(self, raw:dict=None, parent=None):        
+    def __init__(self, raw: dict | None = None, parent=None):
         self._type = BlockType.UNDEFINED
 
         # horizontal spacing

@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 class Blocks(ElementCollection):
     '''Block collections.'''
-    def __init__(self, instances:list=None, parent=None):
+    def __init__(self, instances: list | None = None, parent=None):
         ''' A collection of text based elements, e.g. lines, images or blocks.'''
         super().__init__(instances, parent)
         self._floating_image_blocks = []
