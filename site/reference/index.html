@@ -515,6 +515,7 @@ with Converter("report.pdf") as pdf:
     )</code></pre>
       <div class="snippet"><code>pdf2docx convert report.pdf compact.docx --text_scale=0.98 --page_margin_factor_bottom=0.1</code></div>
       <p><code>text_scale</code> defaults to <code>1.0</code>. Word stores percentages in whole numbers. The bottom margin normally uses half of the detected gap. This example uses a tenth to give the last paragraph more room. Check the printed margins and page count in your target editor.</p>
+      <p>For reports with repeated titles or page numbers, try <code>headers_footers="word"</code> alongside these settings. Check a spread with both left and right pages. If a heading spans two columns, confirm that the next page uses its own number and margins.</p>
       <h3>Reproduce one page</h3>
       <p>Run a single page through the debugger to inspect the layout PDF and JSON. These files can contain private text and images. Share only a minimal, non-sensitive example with your <a href="https://github.com/transmute-app/pdf2docx/issues">issue report</a>.</p>
       <div class="snippet"><code>pdf2docx debug report.pdf --page=0</code></div>
