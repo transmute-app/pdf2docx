@@ -25,7 +25,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE
 from .constants import MIN_LINE_SPACING
 from .share import rgb24, rgb_value
 from ..errors import checkpoint
-from ..output import commit_staged, write_all
+from ..output import check_stream_position, commit_staged, write_all
 
 
 def save_staged_docx(document, output: Path | BinaryIO, directory: Path):
@@ -36,6 +36,7 @@ def save_staged_docx(document, output: Path | BinaryIO, directory: Path):
         # Once a caller's stream accepts a byte we cannot roll it back.
         # Check cancellation before starting the final copy, as for replace().
         checkpoint()
+        check_stream_position(output)
         with staged.open("rb") as package:
             while chunk := package.read(256 * 1024):
                 write_all(output, chunk)

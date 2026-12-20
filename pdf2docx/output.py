@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager, ExitStack
-from io import TextIOBase
+from io import TextIOBase, UnsupportedOperation
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,6 +28,25 @@ def document_destination(output):
     if callable(writable) and not writable():
         raise ValueError("The DOCX output stream is not writable")
     return output
+
+
+def check_stream_position(output):
+    """An old ZIP directory after the new DOCX would make the package unreadable."""
+    if not callable(getattr(output, "tell", None)) or not callable(getattr(output, "seek", None)):
+        return
+    seekable = getattr(output, "seekable", None)
+    if callable(seekable) and not seekable():
+        return
+    try:
+        position = output.tell()
+        output.seek(0, os.SEEK_END)
+    except UnsupportedOperation:
+        return  # Sequential writer without seekable().
+    try:
+        if position < output.tell():
+            raise ValueError("DOCX output stream must be at the end. Use a fresh or truncated buffer.")
+    finally:
+        output.seek(position)
 
 
 def write_all(output, data):
@@ -69,6 +88,7 @@ class _PackageStream:
 
 def save_docx_stream(document, output):
     """Never let deferred archive cleanup write to an abandoned stream."""
+    check_stream_position(output)
     package = _PackageStream(output)
     try:
         document.save(package)
