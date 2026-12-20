@@ -33,6 +33,42 @@ def write_all(output, data):
         pending = pending[written:]
 
 
+class _PackageStream:
+    """Let zipfile write to a binary stream with short or sequential writes."""
+
+    def __init__(self, output):
+        self.output = output
+
+    def tell(self):
+        # An absent tell/seek raises AttributeError, which selects zipfile's
+        # sequential mode. Once detached, only archive cleanup can call here.
+        return self.output.tell() if self.output is not None else 0
+
+    def seek(self, *args):
+        return self.output.seek(*args) if self.output is not None else 0
+
+    def write(self, data):
+        if self.output is not None:
+            write_all(self.output, data)
+        return len(data)
+
+    def flush(self):
+        flush = getattr(self.output, "flush", None)
+        if flush is not None:
+            flush()
+
+
+def save_docx_stream(document, output):
+    """Never let deferred archive cleanup write to an abandoned stream."""
+    package = _PackageStream(output)
+    try:
+        document.save(package)
+    finally:
+        # On an exception zipfile may attempt to write the central directory
+        # during garbage collection, even after the caller handles the error.
+        package.output = None
+
+
 def _identity(value):
     """Compare both path aliases and open descriptors, including hard links."""
     path = None
