@@ -70,15 +70,19 @@ def test_section_boundary_titles_survive_serialization():
     assert [t["title"] for t in tables] == ["A table in column one:", "Nested explicit table:"]
     with Converter(path) as pdf:
         pdf.restore(layout)
-        assert pdf.pages[0].extract_tables(
-            include_metadata=True, extract_stream_table=False
-        ) == tables
+        assert pdf.pages[0].extract_tables(include_metadata=True) == tables
+        assert pdf.pages[0].extract_tables() == [t["rows"] for t in tables]
 
 
 def test_stream_detection_is_still_opt_in():
     with Converter(SAMPLES / "demo-table.pdf") as pdf:
         regular = pdf.extract_tables(include_metadata=True)
         stream = pdf.extract_tables(extract_stream_table=True, include_metadata=True)
+        assert [t for page in pdf.pages for t in page.extract_tables(include_metadata=True)] == regular
+        assert [
+            t for page in pdf.pages
+            for t in page.extract_tables(extract_stream_table=True, include_metadata=True)
+        ] == stream
     assert all(t["kind"] == "lattice" for t in regular)
     assert any(t["kind"] == "stream" for t in stream)
     assert [t for t in stream if t["kind"] == "lattice"] == regular
@@ -87,3 +91,11 @@ def test_stream_detection_is_still_opt_in():
 def test_invalid_metadata_setting():
     with Converter(stream=report()) as pdf, pytest.raises(TypeError, match="include_metadata"):
         pdf.extract_tables(include_metadata="yes")
+
+
+@pytest.mark.parametrize("setting", ["include_metadata", "extract_stream_table"])
+def test_invalid_page_setting_on_empty_page(setting):
+    with Converter(stream=report()) as pdf:
+        pdf.parse(pages=[0])
+        with pytest.raises(TypeError, match=setting):
+            pdf.pages[0].extract_tables(**{setting: "no"})
