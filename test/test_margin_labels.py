@@ -47,6 +47,7 @@ def test_preserve_vertical_identifier_outside_the_body(tmp_path, rotation, side,
             converter.convert_batched(target)
         else:
             converter.convert(target, multi_processing=mode == "worker", cpu_count=1)
+            assert converter.pages[0].margin_labels[0].parent is None
             assert not converter.pages[0].margin_labels[0].spans[0].chars
         assert not converter.extract_tables(extract_stream_table=True)
     document = Document(target)

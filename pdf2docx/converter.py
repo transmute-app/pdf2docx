@@ -107,6 +107,7 @@ class Converter:
             'debug'                          : False,  # plot layout if True
             'ocr'                            : 0,      # 0 for visible text, 2 for an existing hidden text layer
             'sort'                           : False,  # sort text by reading position during extraction
+            'headers_footers'                : 'off',  # move repeated text into Word margins or omit it
             'heading_styles'                 : 'off',  # use 'outline' for Word headings from PDF bookmarks
             'ignore_page_error'              : False,  # opt into partial results on page errors
             'multi_processing'               : False,  # convert pages with multi-processing if True
@@ -412,6 +413,8 @@ class Converter:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
             font_substitutions (dict): Map PDF font faces or families to Word font names.
+            headers_footers (str): Keep repeated labels inline ('off'), use Word margins
+                ('word') or leave them out ('remove').
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
             join_tables (bool): Let aligned tables across consecutive pages flow as one Word table.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.

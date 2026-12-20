@@ -6,6 +6,7 @@ from pathlib import Path
 import runpy
 from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
+from zipfile import ZipFile
 
 import pytest
 
@@ -58,3 +59,18 @@ def test_never_cache_mismatched_download(tmp_path, loader):
         fetch(SOURCE, tmp_path)
     assert request.call_count == 1
     assert not list(tmp_path.iterdir())
+
+
+def test_validate_every_header_and_footer_but_skip_relationships(tmp_path):
+    validate = runpy.run_path(str(Path(__file__).parents[1] / "tools" / "validate_docx.py"))["validate"]
+    example = tmp_path / "output.docx"
+    with ZipFile(example, "w") as archive:
+        archive.writestr("word/document.xml", "<body/>")
+        archive.writestr("word/header14.xml", "<head/>")
+        archive.writestr("word/_rels/header14.xml.rels", "<relationships/>")
+        archive.writestr("word/footer2.xml", "<foot/>")
+    schema = Mock()
+    schema.validate.side_effect = [True, True, False]
+    schema.error_log = []
+    assert not validate(example, schema)
+    assert [args[0][0].tag for args in schema.validate.call_args_list] == ["body", "head", "foot"]

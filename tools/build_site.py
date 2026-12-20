@@ -133,6 +133,34 @@ def continued_sample(output):
     )
 
 
+def margin_sample(output):
+    """An editable running title, monthly pages and literal page numbers."""
+    source = output / "months.pdf"
+    ink = (0.08, 0.14, 0.24)
+    coral = (0.92, 0.22, 0.18)
+    with pymupdf.open() as doc:
+        for number, (month, total, peak) in enumerate(ROWS[1:], 1):
+            page = doc.new_page(width=420, height=360)
+            page.insert_text((36, 30), "SOLAR   /   FIELD REPORT", fontsize=10,
+                             color=coral, fontname="hebo")
+            page.draw_line((36, 36), (384, 36), color=ink, width=0.6)
+            page.insert_text((36, 109), month, fontsize=32, color=ink, fontname="hebo")
+            page.insert_text((36, 158), f"Total output     {total}", fontsize=16, color=ink)
+            page.insert_text((36, 190), f"Peak week       {peak}", fontsize=16, color=ink)
+            page.insert_text((326, 332), f"Page {number} of 3", fontsize=10, color=ink)
+        doc.save(source, deflate=True)
+    target = output / "months.docx"
+    with Converter(source) as pdf:
+        pdf.convert(target, headers_footers="word", raw_exceptions=True)
+    sections = Document(target).sections
+    if len(sections) != 3 or any(
+        "FIELD REPORT" not in section.header.paragraphs[0].text
+        or section.footer.paragraphs[0].text != f"Page {i} of 3"
+        for i, section in enumerate(sections, 1)
+    ):
+        raise ValueError("The monthly report needs native headers and footers")
+
+
 def nested_sample(output):
     source = output / "arrays.pdf"
     sample(source, nested=True)
@@ -236,6 +264,7 @@ def build():
         preview(root / "report.pdf", output / "converted.png")
     nested_sample(output)
     continued_sample(output)
+    margin_sample(output)
     prepare_pages(output)
 
 

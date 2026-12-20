@@ -9,6 +9,7 @@ from hashlib import sha256
 from http.client import IncompleteRead
 from io import BytesIO
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from time import sleep
 from urllib.error import HTTPError
@@ -81,14 +82,16 @@ def load_schema(cache):
 def validate(path, schema):
     with ZipFile(path) as archive:
         parser = etree.XMLParser(no_network=True, resolve_entities=False)
-        document = etree.fromstring(archive.read("word/document.xml"), parser)
-    # python-docx declares extensions on the root. Only remove the compatibility
-    # declaration from this in-memory copy, leaving all actual content intact.
-    document.attrib.pop(IGNORABLE, None)
-    if not schema.validate(document):
-        for error in list(schema.error_log)[:5]:
-            print(f"{path.name} {error.path} {error.message}")
-        return False
+        parts = ["word/document.xml", *(name for name in archive.namelist()
+                                      if re.fullmatch(r"word/(?:header|footer)\d+\.xml", name))]
+        for name in parts:
+            document = etree.fromstring(archive.read(name), parser)
+            # Remove the compatibility declaration from this in-memory copy only.
+            document.attrib.pop(IGNORABLE, None)
+            if not schema.validate(document):
+                for error in list(schema.error_log)[:5]:
+                    print(f"{path.name} {name} {error.path} {error.message}")
+                return False
     return True
 
 
@@ -105,7 +108,7 @@ def main():
     failures = [p for p in paths if not validate(p, schema)]
     if failures:
         raise SystemExit(f"Invalid document markup in {len(failures)} of {len(paths)} files")
-    print(f"Validated word/document.xml in {len(paths)} files")
+    print(f"Validated document, header and footer XML in {len(paths)} files")
 
 
 if __name__ == "__main__":

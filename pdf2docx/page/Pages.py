@@ -5,6 +5,7 @@
 import logging
 
 from .RawPageFactory import RawPageFactory
+from .running import find_running_text, reserve_margins, separate_running_text
 from .outline import mark_headings, outline_by_page
 from ..common.Collection import BaseCollection
 from ..font.Fonts import Fonts
@@ -16,13 +17,14 @@ logger = logging.getLogger(__name__)
 class Pages(BaseCollection):
     '''A collection of ``Page``.'''
 
-    def parse(self, fitz_doc, *, fonts=None, outline=None, finalize=False, **settings):
+    def parse(self, fitz_doc, *, fonts=None, outline=None, running=None, finalize=False, **settings):
         '''Analyze document structure, e.g. page section, header, footer.
 
         Args:
             fitz_doc (fitz.Document): ``PyMuPDF`` Document instance.
             fonts (Fonts): Precomputed document font map shared by batches.
             outline (dict): Optional PDF outline shared by batches.
+            running (dict): Optional repeated labels from the full selection.
             finalize (bool): Finish each page and release glyph geometry before the next.
             settings (dict): Parsing parameters.
         '''
@@ -34,6 +36,9 @@ class Pages(BaseCollection):
 
         if outline is None:
             outline = outline_by_page(fitz_doc, settings['heading_styles'])
+
+        if running is None:
+            running = find_running_text(fitz_doc, (p.id for p in self if not p.skip_parsing), settings)
 
         extracted = False
         words_found = False
@@ -58,8 +63,18 @@ class Pages(BaseCollection):
                 if page.failed:
                     continue
                 with page_operation(page, "analyzing", settings):
+                    page.header = page.footer = ""
+                    page.running = {}
+                    page.running_rules = {}
+                    if running.get(page.id):
+                        separate_running_text(raw, page, running[page.id], settings["headers_footers"])
                     page.margin_labels = raw.take_margin_labels()
-                    raw.margin = page.margin = raw.calculate_margin(**settings)
+                    # Detached labels must not keep the extraction page and all
+                    # of its unparsed blocks alive through their parent links.
+                    for row in (page.margin_labels, *page.running.values()):
+                        for line in row:
+                            line.parent = None
+                    raw.margin = page.margin = reserve_margins(page, raw.calculate_margin(**settings))
                     page.sections.extend(raw.parse_section(**settings))
                     if page.id in outline:
                         mark_headings(page, outline[page.id])

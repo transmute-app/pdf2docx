@@ -19,6 +19,7 @@ from .errors import page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 from .page.outline import outline_by_page
+from .page.running import find_running_text
 from .table.word import render_page
 
 
@@ -61,9 +62,10 @@ def _spool_images(document, directory: Path) -> None:
     part.get_or_add_image = get_or_add_image
 
 
-def _append_batch(pdf, document, indexes, fonts: Fonts, outline, options: dict, start, total, on_progress):
+def _append_batch(pdf, document, indexes, fonts: Fonts, outline, running, options: dict,
+                  start, total, on_progress):
     pages = Pages([Page(id=i, skip_parsing=False) for i in indexes])
-    pages.parse(pdf, fonts=fonts, outline=outline, finalize=True, **options)
+    pages.parse(pdf, fonts=fonts, outline=outline, running=running, finalize=True, **options)
     for completed, page in enumerate(pages, start + 1):
         with page_operation(page, "rendering", options):
             render_page(page, document, options)
@@ -74,6 +76,7 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, outline, options: dict, 
 def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
     fonts = Fonts.extract(pdf, indexes)
     outline = outline_by_page(pdf, options["heading_styles"])
+    running = find_running_text(pdf, indexes, options)
     options["ignore_page_error"] = False
     with TemporaryDirectory(dir=output.parent) as scratch:
         directory = Path(scratch)
@@ -82,7 +85,8 @@ def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, 
         total = len(indexes)
         for start in range(0, total, batch_size):
             batch = indexes[start:start + batch_size]
-            _append_batch(pdf, document, batch, fonts, outline, options, start, total, on_progress)
+            _append_batch(pdf, document, batch, fonts, outline, running, options,
+                          start, total, on_progress)
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 
