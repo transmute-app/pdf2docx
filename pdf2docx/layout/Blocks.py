@@ -534,7 +534,7 @@ class Blocks(ElementCollection):
                 for other in kept:
                     if not overlaps(other, line):
                         continue
-                    if not other.fill_gap(line):
+                    if not other._fill_gap(line):
                         if line.raw_text.strip() not in other.raw_text:
                             continue
                         logger.warning('Skipping overlapping line at %s', tuple(line.bbox))

@@ -48,7 +48,8 @@ def test_duplicate_text_on_a_picture_is_still_removed():
     with Converter(
         stream=overlay("1", 5, (26, 46, 44, 64), duplicate=True)
     ) as converter:
-        converter.convert(out, float_image_ignorable_gap=15)
+        with pytest.warns(DeprecationWarning, match="float_image_ignorable_gap"):
+            converter.convert(out, float_image_ignorable_gap=15)
     doc = Document(out)
     assert len(doc.element.body.xpath(".//wp:anchor")) == 1
     assert [node.text for node in doc.element.body.iter(qn("w:t"))] == ["1"]

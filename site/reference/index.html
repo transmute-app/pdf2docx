@@ -88,21 +88,22 @@ with Converter("report.pdf") as pdf:
       <h3>Choose options for each step</h3>
       <p>The shortcut <code>pdf2docx.parse()</code> writes a Word file. <code>Converter.parse()</code> builds a layout you can inspect or save. Set OCR, fonts and image options when building that layout. Choose bookmarks and table filtering when writing the Word file.</p>
       <pre><code>from pdf2docx import Converter
-from pdf2docx.api_types import ParseSettings
+from pdf2docx.api_types import (
+    ParseSettings,
+)
 
 with Converter("report.pdf") as pdf:
     shared = pdf.default_settings
     shared["sort"] = True
-    shared["page_bookmarks"] = True
     layout: ParseSettings = {
         "sort": shared["sort"],
     }
     pdf.parse(**layout)
     pdf.make_docx(
         "indexed.docx",
-        page_bookmarks=shared["page_bookmarks"],
+        page_bookmarks=True,
     )</code></pre>
-      <p>When you unpack a shared dictionary, select the keys each step uses. A step that ignores a nondefault option emits a <code>DeprecationWarning</code>. Misspelled options raise <code>TypeError</code>.</p>
+      <p>When you unpack a shared dictionary, select the keys each step uses. Python emits a <code>DeprecationWarning</code> when a step ignores a nondefault option. Misspelled options raise <code>TypeError</code>.</p>
       <dl>
         <dt><code>make_docx()</code></dt><dd>Accepts <code>page_bookmarks</code>, <code>tables_only</code>, <code>extract_stream_table</code> and <code>join_tables</code>, plus progress and error handling. Parse again to change how the PDF is read.</dd>
         <dt><code>extract_tables()</code> and <code>export_tables_csv()</code></dt><dd>Choose layout and table options. These methods run serially. For a page you already parsed, <code>Page.extract_tables()</code> takes only <code>include_metadata</code> and <code>extract_stream_table</code>.</dd>
