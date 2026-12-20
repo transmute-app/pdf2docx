@@ -83,15 +83,16 @@ def extract_gradients(page, drawings, settings):
     visible = dict(_visible_bounds(page, seqnos))
     extractor = ImagesExtractor(page, ImageSettings.from_settings(settings))
     pictures = []
-    for group in bands:
-        bounds = fitz.Rect()
-        for drawing in group:
-            bounds |= visible[drawing["seqno"]]
-        if bounds.is_empty:
-            continue
-        picture = extractor.clip_page_to_dict(
-            bounds, rm_image=True, clip_image_res_ratio=settings["clip_image_res_ratio"]
-        )
-        picture["type"] = BlockType.FLOAT_IMAGE.value
-        pictures.append(picture)
+    with extractor.reuse_clips():
+        for group in bands:
+            bounds = fitz.Rect()
+            for drawing in group:
+                bounds |= visible[drawing["seqno"]]
+            if bounds.is_empty:
+                continue
+            picture = extractor.clip_page_to_dict(
+                bounds, rm_image=True, clip_image_res_ratio=settings["clip_image_res_ratio"]
+            )
+            picture["type"] = BlockType.FLOAT_IMAGE.value
+            pictures.append(picture)
     return remaining, pictures

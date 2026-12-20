@@ -194,8 +194,12 @@ class Paths(Collection):
         Returns:
             tuple: (list of shape raw dict, list of image raw dict).
         '''
-        iso_shapes, images = [], []
         ie = ImagesExtractor(self.parent.page_engine, image_settings)
+        with ie.reuse_clips():
+            return self._convert_paths(ie, min_svg_gap_dx, min_svg_gap_dy, min_w, min_h, clip_image_res_ratio)
+
+    def _convert_paths(self, ie, min_svg_gap_dx, min_svg_gap_dy, min_w, min_h, clip_image_res_ratio):
+        iso_shapes, images = [], []
 
         def add_shapes(paths):
             # Word table borders cannot represent a line in the whitespace
