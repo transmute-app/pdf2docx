@@ -8,6 +8,7 @@ from functools import wraps
 from pathlib import Path
 from .converter import Converter
 from .errors import ConversionException
+from .output import absolute_output
 from .selection import selection
 
 logger = logging.getLogger(__name__)
@@ -163,13 +164,15 @@ class PDF2DOCX:
 
 
 def _convert(cv, output, start=None, end=None, pages=None, batch_size=None, **kwargs):
+    if batch_size is not None and output is None:
+        output = Path(cv.filename_pdf).with_suffix(".docx")
+    output = absolute_output(output)
     start, end, pages = selection(start, end, pages, kwargs.pop("zero_based_index", True))
 
     if batch_size is None:
         cv.convert(output, start, end, pages, **kwargs)
     else:
-        destination = Path(cv.filename_pdf).with_suffix(".docx") if output is None else output
-        cv.convert_batched(destination, batch_size=batch_size, start=start,
+        cv.convert_batched(output, batch_size=batch_size, start=start,
                            end=end, pages=pages, **kwargs)
 
 

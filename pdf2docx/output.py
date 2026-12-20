@@ -1,5 +1,6 @@
 """Protect input files and stage completed conversion outputs beside their targets."""
 
+from collections.abc import Iterator
 from contextlib import contextmanager, ExitStack
 from io import TextIOBase
 import os
@@ -9,10 +10,18 @@ from tempfile import TemporaryDirectory
 from .errors import checkpoint
 
 
-def document_destination(output):
-    """Accept a filesystem target or a writable binary stream."""
+def absolute_output(output):
+    """Anchor a path before caller callbacks run. Leave streams and defaults alone."""
     if isinstance(output, (str, bytes, os.PathLike)):
         return Path(os.fsdecode(output)).absolute()
+    return output
+
+
+def document_destination(output):
+    """Accept a filesystem target or a writable binary stream."""
+    output = absolute_output(output)
+    if isinstance(output, Path):
+        return output
     if isinstance(output, TextIOBase) or not callable(getattr(output, "write", None)):
         raise TypeError("The DOCX destination must be a path or a writable binary stream")
     writable = getattr(output, "writable", None)
@@ -105,9 +114,9 @@ def check_destinations(source, *destinations):
 
 
 @contextmanager
-def staged_files(*destinations: Path):
+def staged_files(*destinations: Path) -> Iterator[list[Path]]:
     """Finish writing all files before replacing each destination atomically."""
-    destinations = [path.absolute() for path in destinations]
+    destinations = tuple(path.absolute() for path in destinations)
     with ExitStack() as stack:
         paths = []
         for output in destinations:
