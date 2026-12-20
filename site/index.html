@@ -142,7 +142,7 @@ with Converter("report.pdf") as converter:
       <dt><code>convert(output)</code></dt>
       <dd>Write to a path or a binary stream. Pass <code>pages=[0, 2]</code> for the first and third pages. On <code>main</code>, conversion <a href="reference/#progress">stops on page errors</a> by default.</dd>
       <dt><code>convert_batched(output)</code></dt>
-      <dd>Use a filesystem destination and a positive integer <code>batch_size</code>. Select pages with the same range or list options. Batched conversion stops on page errors and runs without multiprocessing.</dd>
+      <dd>Write to a path or, on <code>main</code>, a binary stream. Use a positive integer <code>batch_size</code>. Select pages with the same range or list options. Batched conversion stops on page errors and runs without multiprocessing.</dd>
       <dt><code>extract_tables()</code></dt>
       <dd>Return detected tables in page order. Pass <code>extract_stream_table=True</code> to include tables inferred from whitespace.</dd>
     </dl>

@@ -1,11 +1,36 @@
 """Protect input files and stage completed conversion outputs beside their targets."""
 
 from contextlib import contextmanager, ExitStack
+from io import TextIOBase
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .errors import checkpoint
+
+
+def document_destination(output):
+    """Accept a filesystem target or a writable binary stream."""
+    if isinstance(output, (str, bytes, os.PathLike)):
+        return Path(os.fsdecode(output)).absolute()
+    if isinstance(output, TextIOBase) or not callable(getattr(output, "write", None)):
+        raise TypeError("The DOCX destination must be a path or a writable binary stream")
+    writable = getattr(output, "writable", None)
+    if callable(writable) and not writable():
+        raise ValueError("The DOCX output stream is not writable")
+    return output
+
+
+def write_all(output, data):
+    """A raw binary stream can accept only part of one write."""
+    pending = memoryview(data)
+    while pending:
+        written = output.write(pending)
+        if written is None:
+            raise BlockingIOError("The DOCX output stream would block")
+        if type(written) is not int or not 0 < written <= len(pending):
+            raise OSError("Invalid byte count from the DOCX output stream")
+        pending = pending[written:]
 
 
 def _identity(value):

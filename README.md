@@ -120,8 +120,14 @@ stops on a page error and cannot be combined with multiprocessing or debug mode.
 This processes selected pages in document order, scans fonts once and stages unique images
 on disk beside the destination. The Word document structure stays in memory.
 Choose a smaller batch to retain fewer page layouts at once. The destination
-is replaced only after the document saves successfully. This method requires
-a filesystem path and leaves the parsed page collection unpopulated.
+is replaced only after the document saves successfully. The parsed page
+collection stays empty.
+
+On the development branch, you can also pass a writable binary stream
+such as `io.BytesIO()` to `convert_batched()`. The converter stages images
+and the completed DOCX in the system temporary directory, writes at the
+current stream position and leaves it open. A stream write error can leave
+a partial copy. [See the stream example](https://pdf2docx.transmute.sh/reference/#memory).
 
 Regular conversion and table extraction keep the finished layout, dropping
 individual character boxes as each page finishes. Call `parse()` directly

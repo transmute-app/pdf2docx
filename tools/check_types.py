@@ -1,6 +1,6 @@
 """Example client checked against an installed wheel with mypy --strict."""
 
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 
 from typing_extensions import assert_type
@@ -17,6 +17,7 @@ def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
 
     with Converter(stream=pdf) as converter:
         converter.convert(BytesIO(), pages=(idx for idx in range(3)), **options)
+        converter.convert_batched(BytesIO(), batch_size=2)
         converter.convert_batched("report.docx", on_progress=lambda done, total: print(done, total))
         assert_type(converter.skipped_pages, tuple[int, ...])
         assert_type(converter.inspect()["pages"][0]["fonts"], list[str])
@@ -42,5 +43,5 @@ def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
         converter.convert("report.docx", ignroe_images=True)  # type: ignore[call-arg]
         converter.convert("report.docx", headers_footers="yes")  # type: ignore[arg-type]
         converter.convert("report.docx", pages=["first"])  # type: ignore[list-item]
-        converter.convert_batched(BytesIO())  # type: ignore[arg-type]
+        converter.convert_batched(StringIO())  # type: ignore[arg-type]
         parse(path, ocr="yes")  # type: ignore[arg-type]

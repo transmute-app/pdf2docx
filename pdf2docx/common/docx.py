@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import BinaryIO
 
 from docx.shared import Pt
 from docx.section import Section
@@ -24,12 +25,21 @@ from docx.opc.constants import RELATIONSHIP_TYPE
 from .constants import MIN_LINE_SPACING
 from .share import rgb24, rgb_value
 from ..errors import checkpoint
+from ..output import write_all
 
 
-def save_staged_docx(document, output: Path, directory: Path):
-    """Replace a filesystem destination only after saving and preserving its mode."""
+def save_staged_docx(document, output: Path | BinaryIO, directory: Path):
+    """Finish the package before replacing a path or starting a stream copy."""
     staged = directory / "result.docx"
     document.save(str(staged))
+    if not isinstance(output, Path):
+        # Once a caller's stream accepts a byte we cannot roll it back.
+        # Check cancellation before starting the final copy, as for replace().
+        checkpoint()
+        with staged.open("rb") as package:
+            while chunk := package.read(256 * 1024):
+                write_all(output, chunk)
+        return
     if output.is_file():
         staged.chmod(output.stat().st_mode & 0o777)
     checkpoint()
