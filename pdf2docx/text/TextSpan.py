@@ -34,7 +34,7 @@ from docx.shared import Pt, RGBColor
 from docx.oxml.ns import qn
 from .Char import Char
 from ..common.Element import Element
-from ..common.share import (RectType, rgb_value, rgb_component, decode)
+from ..common.share import (RectType, rgb_value, rgb_component, rgb24, decode)
 from ..common import constants
 from ..common import docx
 from ..shape.Shape import Shape
@@ -44,7 +44,7 @@ class TextSpan(Element):
     '''Object representing text span.'''
     def __init__(self, raw:dict=None):
         raw = raw or {}
-        self.color = raw.get('color', 0)
+        self.color = rgb24(raw.get('color', 0))
         self.flags = raw.get('flags', 0)
 
         # filter empty chars

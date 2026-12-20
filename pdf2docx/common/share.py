@@ -166,24 +166,26 @@ def rgb_component_from_name(name:str=''):
     return (c[1] / 255.0, c[2] / 255.0, c[3] / 255.0)
 
 
-def rgb_component(srgb:int):
-    '''srgb value to R,G,B components, e.g. 16711680 -> (255, 0, 0).
+def rgb24(color: int) -> int:
+    """Read the RGB channels of a packed RGB or signed/unsigned ARGB color.
 
-    Equal to PyMuPDF built-in method::
-
-        [int(255*x) for x in fitz.sRGB_to_pdf(x)]
-    '''
-    # decimal to hex: 0x...
-    s = hex(srgb)[2:].zfill(6)
-    return [int(s[i:i+2], 16) for i in [0, 2, 4]]
+    Some MuPDF releases exposed opaque black as -16777216 (0xff000000).
+    Opacity is handled separately when filtering the PDF text layer.
+    """
+    return color & 0xFFFFFF
 
 
-def rgb_to_value(rgb:list):
-    '''RGB components to decimal value, e.g. (1,0,0) -> 16711680.'''
-    res = 0
-    for (i,x) in enumerate(rgb):
-        res += int(x*(16**2-1)) * 16**(4-2*i)
-    return int(res)
+def rgb_component(srgb: int):
+    """Split a packed PDF color into red, green and blue byte values."""
+    return [(srgb >> shift) & 255 for shift in (16, 8, 0)]
+
+
+def rgb_to_value(rgb: list):
+    """Pack normalized channels without letting out-of-gamut values spill into a neighbor."""
+    result = 0
+    for channel in rgb:
+        result = (result << 8) | max(0, min(255, int(channel * 255)))
+    return result
 
 
 def cmyk_to_rgb(c:float, m:float, y:float, k:float, cmyk_scale:float=100):

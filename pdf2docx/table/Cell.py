@@ -2,7 +2,7 @@
 
 from docx.shared import Pt
 from ..common.Element import Element
-from ..common.share import TextDirection
+from ..common.share import TextDirection, rgb24
 from ..layout.Layout import Layout
 from ..common import docx
 
@@ -116,7 +116,7 @@ class Cell(Layout):
             if not w: continue
 
             kwargs[k] = {
-                'sz': 8*w, 'val': 'single', 'color': f"{c:06X}"
+                'sz': 8*w, 'val': 'single', 'color': f"{rgb24(c):06X}"
             }
 
         # merged cells are assumed to have same borders with the main cell

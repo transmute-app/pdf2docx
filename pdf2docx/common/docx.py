@@ -22,7 +22,7 @@ from docx.parts.image import ImagePart
 from docx.opc.packuri import PackURI
 from docx.opc.constants import RELATIONSHIP_TYPE
 from .constants import MIN_LINE_SPACING
-from .share import rgb_value
+from .share import rgb24, rgb_value
 from ..errors import checkpoint
 
 
@@ -290,12 +290,13 @@ def set_char_shading(p_run, srgb:int):
         rgb_value((1,0,1)): WD_COLOR_INDEX.PINK,
         rgb_value((0,1,1)): WD_COLOR_INDEX.TURQUOISE
     }
+    srgb = rgb24(srgb)
     if srgb in color_map:
         p_run.font.highlight_color = color_map[srgb]
 
     # set char shading
     else:
-        c = hex(srgb)[2:].zfill(6)
+        c = f"{srgb:06x}"
         xml = r'<w:shd {} w:val="clear" w:color="auto" w:fill="{}"/>'.format(nsdecls('w'), c)
         p_run._r.get_or_add_rPr().insert(0, parse_xml(xml))
 
@@ -307,7 +308,7 @@ def set_char_underline(p_run, srgb:int):
         p_run (docx.text.run.Run): Proxy object wrapping <w:r> element.
         srgb (int): Color value.
     '''
-    c = hex(srgb)[2:].zfill(6)
+    c = f"{rgb24(srgb):06x}"
     xml = r'<w:u {} w:val="single" w:color="{}"/>'.format(nsdecls('w'), c)
     p_run._r.get_or_add_rPr().insert(0, parse_xml(xml))
 
@@ -638,7 +639,7 @@ def set_cell_shading(cell:_Cell, srgb:int):
     shading = _property(cell._tc.get_or_add_tcPr(), "w:shd", "w:noWrap", "w:tcMar",
                         "w:textDirection", "w:tcFitText", "w:vAlign", "w:hideMark")
     shading.set(qn("w:val"), "clear")
-    shading.set(qn("w:fill"), f"{srgb:06X}")
+    shading.set(qn("w:fill"), f"{rgb24(srgb):06X}")
 
 
 def set_cell_border(cell:_Cell, **kwargs):
