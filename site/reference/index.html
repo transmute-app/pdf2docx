@@ -67,6 +67,22 @@ output = BytesIO()
 with Converter(stream=source) as pdf:
     pdf.convert(output)
 docx_bytes = output.getvalue()</code></pre>
+      <h3 id="types">Check conversion settings in your editor</h3>
+      <p>The development package includes type hints. Use <code>ConversionSettings</code> to check option names and values in a shared dictionary with mypy or Pyright.</p>
+      <pre><code>from pdf2docx import Converter
+from pdf2docx.api_types import (
+    ConversionSettings,
+)
+
+settings: ConversionSettings = {
+    "image_format": "jpeg",
+    "image_jpeg_quality": 90,
+}
+with Converter("report.pdf") as pdf:
+    pdf.convert(
+        "compact.docx", **settings
+    )</code></pre>
+      <p>By default, <code>extract_tables()</code> returns rows of cells. With <code>include_metadata=True</code>, your editor can suggest fields such as <code>title</code> and <code>bbox</code> for each table. Conversion still checks numeric limits at runtime.</p>
       <h3>Reuse a saved layout</h3>
       <p>Save the parsed pages to JSON to create a Word document later without analyzing the PDF again. Reopen the same source PDF and use a layout you trust. The JSON can contain text, links and images from the document.</p>
       <pre><code>from pdf2docx import Converter

@@ -116,3 +116,11 @@ jobs:
           PDF2DOCX_TEST_TK: ${{ runner.os == 'Linux' && matrix.python == '3.13' && '1' || '0' }}
           PDF2DOCX_TEST_OCR: ${{ runner.os == 'Linux' && matrix.python == '3.13' && '1' || '0' }}
         run: python -I tools/test_wheel.py
+      - name: Check public types from the installed wheel
+        if: runner.os == 'Linux' && matrix.python == '3.13'
+        run: |
+          python -m pip install 'mypy==2.5.0'
+          cp tools/check_types.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          python -I -m mypy --strict --python-version 3.10 check_types.py
+          python -I -m mypy.stubtest pdf2docx.converter pdf2docx.page.Pages pdf2docx.api_types
