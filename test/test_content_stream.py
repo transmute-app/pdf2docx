@@ -3,7 +3,7 @@
 import pymupdf as fitz
 import pytest
 
-from pdf2docx.image.ContentStream import hide_paint
+from pdf2docx.image.ContentStream import has_inline_image, hide_paint
 from pdf2docx.image.ImagesExtractor import ImagesExtractor
 
 
@@ -56,3 +56,38 @@ def test_inline_data_and_subsequent_text_in_one_stream():
     assert hidden.count(b"3 Tr") == 3
     assert hide_paint(text, False, set()) == text
     assert hide_paint(b"q 1 0 0 rg Q", True, set()) == b"q 1 0 0 rg Q"
+
+
+@pytest.mark.parametrize("name", ["BI", "fzImg-PBI-k9", "logo-BITMAP"])
+def test_image_name_does_not_disable_direct_placement(name, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("the image name is not a BI operator")
+
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=200, height=180)
+        picture = fitz.Pixmap(fitz.csRGB, (0, 0, 60, 40), False)
+        picture.clear_with(87)
+        image = page.insert_image((20, 20, 80, 60), pixmap=picture)
+        pdf.xref_set_key(page.xref, "Resources", f"<< /XObject << /{name} {image} 0 R >> >>")
+        content = f"q 60 0 0 40 20 120 cm /{name} Do Q".encode()
+        pdf.update_stream(page.get_contents()[0], content)
+        monkeypatch.setattr(fitz.Page, "get_image_rects", unexpected)
+        raw, = ImagesExtractor(page).extract_images()
+        assert tuple(raw["bbox"]) == (20, 20, 80, 60)
+        assert (raw["width"], raw["height"]) == (60, 40)
+
+
+@pytest.mark.parametrize("content, expected", [
+    (b"q BI /W 1 /H 1 /BPC 8 /CS /G ID x EI Q", True),
+    (b"BI/W 1/H 1", True),
+    (b"% comment\nBI\t/CS /RGB", True),
+    (b"/BI Do", False),
+    (b"/fzImg-BIabc Do", False),
+    (b"BT (BI) Tj ET", False),
+    (rb"BT (escaped \(BI\)) Tj ET", False),
+    (b"q % BI /W 1\n Q", False),
+    (b"q /F0 12 Tf Q", False),
+    (b"/Bitmap Do BI /W 1", True),
+])
+def test_only_inline_image_operators_require_an_image_lookup(content, expected):
+    assert has_inline_image(content) is expected

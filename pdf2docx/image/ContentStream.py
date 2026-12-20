@@ -47,8 +47,13 @@ def _tokens(stream):
                 return
             offset = end.end()
             inline = False
-        if not inline:
+        if not inline or token == b"BI":
             yield match.start(), offset, token
+
+
+def has_inline_image(stream):
+    """Recognize a BI operator without decoding images or matching resource names."""
+    return b"BI" in stream and any(token == b"BI" for _, _, token in _tokens(stream))
 
 
 def hide_paint(stream, hide_text, image_names):
