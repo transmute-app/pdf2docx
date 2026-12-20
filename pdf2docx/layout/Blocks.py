@@ -5,8 +5,9 @@ and a combination of ``Line`` and ``TableBlock`` during parsing process.
 '''
 
 import logging
+from bisect import bisect_left, bisect_right
 from itertools import pairwise
-from statistics import mode
+from statistics import multimode
 from docx.shared import Pt
 from ..common import constants
 from ..common.Collection import ElementCollection
@@ -563,8 +564,23 @@ class Blocks(ElementCollection):
             """A frequent overlap is not a negative paragraph gap."""
             if len(self) < 2:
                 return 0.0
-            gaps = (vertical_distance(first, second) for first, second in pairwise(self))
-            return max(0.0, mode(gaps))
+            gaps = [vertical_distance(first, second) for first, second in pairwise(self)]
+            modes = multimode(gaps)
+            if len(modes) == 1 or len(modes) == len(gaps) or modes[0] <= 0:
+                return max(0.0, modes[0])
+
+            # Line boxes vary by a few tenths of a point with the glyphs.
+            # When repeated gaps tie, favor the one with more neighbors.
+            # Sorting once bounds the work even if many gaps have two votes.
+            gaps.sort()
+
+            def support(gap):
+                if gap <= 0:
+                    return 0
+                start = bisect_left(gaps, round(gap - 0.3, 2))
+                return bisect_right(gaps, round(gap + 0.3, 2)) - start
+
+            return max(modes, key=support)
 
         # create text block based on lines
         blocks = [] # type: list[TextBlock]
