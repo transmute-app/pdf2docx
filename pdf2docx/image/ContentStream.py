@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 import re
+import zlib
 
 
 _SPACE = b"\x00\t\n\f\r "
@@ -15,6 +16,13 @@ _PAINT_START = re.compile(rb"[%(</BTD]")
 _DELIMITERS = _SPACE + b"()<>{}[]/%"
 _STRING_SPECIAL = re.compile(rb"\\[\s\S]|[()]")
 _INLINE_END = re.compile(rb"[\x00\t\n\f\r ]EI(?=[\x00\t\n\f\r /%]|$)")
+_AFTER_PIXELS = re.compile(rb"[\x00\t\n\f\r ]*EI(?=[\x00\t\n\f\r ()<>{}\[\]/%]|$)")
+_JPEG_END = re.compile(rb"\xff\xd9" + _AFTER_PIXELS.pattern)
+_INLINE_KEYS = {b"W", b"Width", b"H", b"Height", b"F", b"Filter", b"IM", b"ImageMask",
+                b"BPC", b"BitsPerComponent", b"CS", b"ColorSpace"}
+_COMPONENTS = {b"G": 1, b"DeviceGray": 1, b"RGB": 3, b"DeviceRGB": 3,
+               b"CMYK": 4, b"DeviceCMYK": 4, b"I": 1, b"Indexed": 1}
+_ASCII_END = {b"AHx": b">", b"ASCIIHexDecode": b">", b"A85": b"~>", b"ASCII85Decode": b"~>"}
 _HEX_ESCAPE = re.compile(rb"#([A-Fa-f0-9]{2})")
 
 
@@ -31,16 +39,75 @@ def _string_end(stream, start):
     return len(stream)
 
 
+def _flate_end(stream: bytes, offset: int) -> re.Match[bytes] | None:
+    """Locate the encoded end without retaining the decoded image."""
+    decoder = zlib.decompressobj()
+    data = memoryview(stream)
+    while offset < len(stream):
+        end = min(offset + 16384, len(stream))
+        try:
+            decoder.decompress(data[offset:end], max_length=65536)
+        except zlib.error:
+            break
+        if decoder.eof:
+            return _AFTER_PIXELS.match(stream, end - len(decoder.unused_data))
+        offset = end - len(decoder.unconsumed_tail)
+    return None
+
+
+def _inline_end(stream: bytes, offset: int, fields: dict[bytes, bytes]) -> re.Match[bytes] | None:
+    """Skip inline samples even when their bytes contain a space-delimited EI."""
+    encoding = fields.get(b"F", fields.get(b"Filter"))
+    if encoding in (b"Fl", b"FlateDecode"):
+        if offset >= len(stream) or stream[offset] not in _SPACE:
+            return None
+        return _flate_end(stream, offset + (2 if stream.startswith(b"\r\n", offset) else 1))
+    if encoding in (b"DCT", b"DCTDecode"):
+        return _JPEG_END.search(stream, offset)
+    if encoding in _ASCII_END:
+        marker = _ASCII_END[encoding]
+        end = stream.find(marker, offset)
+        return None if end < 0 else _AFTER_PIXELS.match(stream, end + len(marker))
+
+    def number(short: bytes, full: bytes) -> int:
+        value = fields.get(short, fields.get(full, b"")).lstrip(b"+")
+        return int(value) if len(value) <= 9 and value.isdigit() else 0
+
+    if encoding is None:
+        width, height = number(b"W", b"Width"), number(b"H", b"Height")
+        if fields.get(b"IM", fields.get(b"ImageMask")) == b"true":
+            depth = components = 1
+        else:
+            depth = number(b"BPC", b"BitsPerComponent")
+            space = fields.get(b"CS", fields.get(b"ColorSpace", b""))
+            components = _COMPONENTS.get(space, 0)
+        if width and height and depth in (1, 2, 4, 8, 16) and components:
+            # ISO 32000-1 §8.9.7. One delimiter follows ID. Each row is
+            # independently padded to a whole byte, including stencil masks.
+            length = height * ((width * depth * components + 7) // 8)
+            if length > len(stream) - offset - 1 or stream[offset] not in _SPACE:
+                return None
+            end = offset + 1 + length
+            match = _AFTER_PIXELS.match(stream, end)
+            if match is None and stream.startswith(b"\r\n", offset):
+                match = _AFTER_PIXELS.match(stream, end + 1)
+            return match
+
+    # Preserve the delimiter fallback for other filters and named color spaces.
+    return _INLINE_END.search(stream, offset)
+
+
 _Token = tuple[int, int, bytes]
 
 
 def _tokens(stream: bytes, *, paint_only: bool = False) -> Iterator[_Token]:
     offset = 0
-    inline = False
+    inline: dict[bytes, bytes] | None = None
+    key = b""
     after_name = False
     while offset < len(stream):
         suffix = False
-        if paint_only and not inline and not after_name:
+        if paint_only and inline is None and not after_name:
             event = _PAINT_START.search(stream, offset)
             if event is None:
                 return
@@ -62,18 +129,28 @@ def _tokens(stream: bytes, *, paint_only: bool = False) -> Iterator[_Token]:
         after_name = token.startswith(b"/")
         if token == b"(":
             offset = _string_end(stream, offset)
+        if inline is not None:
+            if token == b"ID":
+                end = _inline_end(stream, offset, inline)
+                if end is None:
+                    return
+                offset = end.end()
+                inline = None
+            else:
+                # Only the first filter or color space name in an array
+                # determines how to find the end of the inline data.
+                if key and token != b"[":
+                    inline[key] = decode_name(token) if after_name else token
+                    key = b""
+                elif not key and after_name:
+                    field = decode_name(token)
+                    if field in _INLINE_KEYS:
+                        key = field
+                continue
         elif token == b"BI":
-            inline = True
-        elif inline and token == b"ID":
-            # Never search binary sample data for text operators. Stop on an
-            # incomplete image rather than attempting to rewrite its bytes.
-            end = _INLINE_END.search(stream, offset)
-            if end is None:
-                return
-            offset = end.end()
-            inline = False
-        if not inline or token == b"BI":
-            yield match.start(), offset, token
+            inline = {}
+            key = b""
+        yield match.start(), offset, token
 
 
 def decode_name(token: bytes) -> bytes:
@@ -161,20 +238,27 @@ def has_inline_image(stream):
     return b"BI" in stream and any(token == b"BI" for _, _, token in _tokens(stream, paint_only=True))
 
 
-def hide_paint(stream, hide_text, image_names):
-    """Temporarily suppress text rendering and selected image Do operations."""
+def hide_paint(stream, hide_text, image_names, *, hide_inline=False):
+    """Temporarily suppress text, selected XObjects and optionally inline images."""
     has_text = hide_text and any(op in stream for op in (b"BT", b"Tr", b"Tm", b"Td"))
-    if not has_text and not (image_names and b"Do" in stream):
+    if not has_text and not (image_names and b"Do" in stream) and not (hide_inline and b"BI" in stream):
         return stream
     output = bytearray()
     cursor = 0
-    name_start = None
+    name_start = inline_start = None
     for start, end, token in _tokens(stream, paint_only=True):
         if image_names and token.startswith(b"/"):
             name = decode_name(token)
             name_start = start if name in image_names else None
             continue
-        if name_start is not None and token == b"Do":
+        if hide_inline and token == b"BI":
+            inline_start = start
+        elif inline_start is not None and token == b"ID":
+            output.extend(stream[cursor:inline_start])
+            output.extend(b" ")
+            cursor = end
+            inline_start = None
+        elif name_start is not None and token == b"Do":
             output.extend(stream[cursor:name_start])
             output.extend(b" ")
             cursor = end

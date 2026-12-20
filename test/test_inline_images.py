@@ -139,3 +139,22 @@ def test_skip_duplicate_extraction_on_text_and_ordinary_pages(monkeypatch):
         image.clear_with(120)
         page.insert_image((30, 110, 60, 140), stream=image.tobytes())
         assert len(ImagesExtractor(page).extract_images()) == 1
+
+
+@pytest.mark.parametrize("form", [False, True])
+def test_exclude_inline_and_named_images_from_vector_clips(form):
+    with fitz.open(stream=inline_pdf(ordinary=True)) as source, fitz.open() as pdf:
+        if form:
+            page = pdf.new_page(width=300, height=400)
+            page.show_pdf_page(page.rect, source, 0)
+        else:
+            page = source[0]
+        page.draw_rect((240, 180, 265, 200), fill=(0, 0, 0))
+        original = page.get_pixmap().samples
+        renderer = ImagesExtractor(page)
+        with renderer.reuse_clips():
+            hidden = renderer.clip_page_to_pixmap(zoom=1, rm_image=True)
+            assert hidden.pixel(46, 170) == hidden.pixel(183, 170) == (255, 255, 255)
+            assert hidden.pixel(245, 190) == (0, 0, 0)
+            assert renderer.clip_page_to_pixmap(zoom=1).samples == original
+        assert page.get_pixmap().samples == original
