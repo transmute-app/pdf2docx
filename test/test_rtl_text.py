@@ -191,3 +191,59 @@ def test_reordering_keeps_style_attached_to_the_correct_digits():
     assert text(result) == "١٢/٣٤"
     assert [span["font"] for span in result["spans"]] == ["month", "slash", "year"]
     assert [span["origin"] for span in result["spans"]] == [(20, 30), (30, 30), (35, 30)]
+
+
+@pytest.mark.parametrize("label", [
+    "שנה (2026) טובה", "צפון (א) דרום", "שנה [2026] טובה", "ספר {כאן} שם",
+    "מספר (א) ועוד (ב) היום", "א (2026 [15]) סוף", "שלום (PDF) סוף",
+    "דו״ח (A-12) תאריך", "ספר (ABC 2026) כתוב", "עברית (עם 2026) כאן",
+    "שנה (א) ו[ב] ו{ג}", "(שלום) עולם", "שלום (שנה)", "سنة (2026)",
+    "مصر (سنة) مصر", "رقم (١٢٣٤) مصر", "ABC (שלום) world",
+])
+def test_mirrored_brackets_in_mixed_script_pdf(label):
+    output = BytesIO()
+    with Converter(stream=source(label)) as pdf:
+        pdf.convert(output)
+    assert words(Document(output)) == label
+
+
+@pytest.mark.parametrize("value", [
+    "אב(ג)ד", "אב)ג", "אב)ג(ד]", "אב)ג[ד", "אב)(ד", "אב) ג(ד",
+    "אב)ג (ד", "אב(ג)ד]ה[", "A)B(C", "אב<ג>ד",
+])
+def test_correct_or_ambiguous_pairs_stay_unchanged(value):
+    row = line(value, [200 - 5*i for i in range(len(value))])
+    result, = logical_lines([row])
+    assert text(result) == value
+
+
+@pytest.mark.parametrize("case", ["different row", "no origin", "coincident", "vertical", "rotated"])
+def test_brackets_need_horizontal_evidence(case):
+    row = line("א)ב(ג", [40, 35, 30, 25, 20])
+    chars = row["spans"][0]["chars"]
+    if case == "different row":
+        chars[1]["origin"] = (35, 35)
+    elif case == "no origin":
+        del chars[3]["origin"]
+    elif case == "coincident":
+        chars[3]["origin"] = chars[1]["origin"]
+        chars[2]["origin"] = chars[1]["origin"]
+    elif case == "vertical":
+        row["wmode"] = 1
+    else:
+        row["dir"] = (0, 1)
+    result, = logical_lines([row])
+    assert text(result) == "א)ב(ג"
+
+
+def test_paired_brackets_keep_positions_and_styles_across_fragments():
+    first = line("א)ב", [35, 30, 25])
+    second = line("(ג", [20, 15])
+    second["spans"][0]["flags"] = 16
+    other = line("ד]ה[ו", [55, 50, 45, 40, 35], baseline=55)
+    row, following = logical_lines([first, second, other])
+    assert text(row) == "א(ב)ג"
+    assert text(following) == "ד[ה]ו"
+    before, after = row["spans"]
+    assert before["chars"][1]["origin"] == (30, 30)
+    assert after["chars"][0]["origin"] == (20, 30) and after["flags"] == 16
