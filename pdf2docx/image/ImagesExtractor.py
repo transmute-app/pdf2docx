@@ -11,7 +11,6 @@ Both raster images and vector graphics are considered:
 from collections import Counter
 from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager
-import logging
 import math
 from io import BytesIO
 import pymupdf as fitz
@@ -22,8 +21,6 @@ from .MrcLayers import extract_mrc_layers
 from ..common.Collection import Collection
 from ..common.share import BlockType
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -176,6 +173,15 @@ class ImagesExtractor:
         for paint in group:
             rect = paint.bbox
             width, height = paint.width, paint.height
+            # Repeated solid color tiles can have distinct, detailed
+            # masks. A composite must retain the painted lettering too.
+            mask = None
+            if paint.resource and paint.resource[1]:
+                mask = fitz.Pixmap(self._page.parent, paint.resource[1])
+            elif paint.block and paint.block.get("mask"):
+                mask = fitz.Pixmap(paint.block["mask"])
+            if mask is not None and mask.width * mask.height > width * height:
+                width, height = mask.width, mask.height
             pixel_budget += width * height
             if paint.rotation % 180:
                 width, height = height, width
@@ -365,9 +371,9 @@ class ImagesExtractor:
         pix = fitz.Pixmap(block["image"])
         if block.get("mask"):
             mask = fitz.Pixmap(block["mask"])
-            if mask.n != 1 or (pix.width, pix.height) != (mask.width, mask.height):
+            if mask.n != 1:
                 return None
-            pix = fitz.Pixmap(fitz.Pixmap(pix, 0) if pix.alpha else pix, mask)
+            pix = self._compose_mask(pix, mask)
         return self._to_raw_dict(pix, bbox)
 
     def _resource_image(self, item, bbox):
@@ -555,6 +561,22 @@ class ImagesExtractor:
             yield
 
     @staticmethod
+    def _compose_mask(pix, mask):
+        """Map soft mask and color samples onto the same painted rectangle."""
+        if pix.alpha:
+            pix = fitz.Pixmap(pix, 0)
+        if (pix.width, pix.height) != (mask.width, mask.height):
+            # A tiny solid color can be painted through a page-sized mask.
+            # Use the more detailed grid, never the product of unrelated
+            # maximum widths and heights from two different aspect ratios.
+            if mask.width * mask.height > pix.width * pix.height:
+                pix = fitz.Pixmap(pix, mask.width, mask.height)
+            else:
+                mask = fitz.Pixmap(mask, pix.width, pix.height)
+        return fitz.Pixmap(pix, mask)
+
+
+    @staticmethod
     def _recover_pixmap(doc: fitz.Document, item: list):
         """Restore pixmap with soft mask considered.
 
@@ -582,19 +604,7 @@ class ImagesExtractor:
         # reconstruct the alpha channel with the smask if exists
         if s > 0:
             mask = fitz.Pixmap(doc, s)
-            if pix.alpha:
-                temp = fitz.Pixmap(pix, 0)  # make temp pixmap w/o the alpha
-                pix = None  # release storage
-                pix = temp
-
-            # check dimension
-            if pix.width == mask.width and pix.height == mask.height:
-                pix = fitz.Pixmap(pix, mask)  # now compose final pixmap
-            else:
-                logger.warning(
-                    "Ignore image due to inconsistent size of color and mask pixmaps: %s",
-                    item,
-                )
+            pix = ImagesExtractor._compose_mask(pix, mask)
 
         # we may need to adjust something for CMYK pixmaps here ->
         # recreate pixmap in RGB color space if necessary
