@@ -48,6 +48,7 @@ class Sections(BaseCollection):
             line_height = min(section.before_space, 11)
             pf = reset_paragraph_format(p, line_spacing=Pt(line_height))
             pf.space_after = Pt(section.before_space-line_height)
+            return p
 
         # ---------------------------------------------------
         # first section
@@ -60,7 +61,14 @@ class Sections(BaseCollection):
                 # start in Word readers. Put that space in the margin.
                 current_section(doc).top_margin = Pt(self.parent.margin[2] + section.before_space)
             else:
-                create_dummy_paragraph_for_section(section)
+                spacer = create_dummy_paragraph_for_section(section)
+                # An empty spacer carrying floating artwork before columns
+                # can make Writer reuse this page's footer on the next page.
+                # Keep page-relative coordinates and attach to the title.
+                if (self.parent.float_images and self.parent.running and len(self) > 1
+                        and section.num_cols == 1 and section[0].blocks
+                        and section[0].blocks[0].is_text_block):
+                    previous = spacer._p
         
         # create first section
         if section.num_cols > 1 and section.before_space > constants.MINOR_DIST:
