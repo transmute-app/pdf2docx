@@ -225,10 +225,22 @@ with Converter("report.pdf") as pdf:
     </section>
     <section id="scans">
       <h2>Scanned documents</h2>
-      <p>Image-only pages remain pictures in Word. For editable text, run optical character recognition (OCR) first. If a scan already contains an invisible text layer, use <code>ocr=2</code> to extract that layer and omit the scanned pictures.</p>
+      <p>The default <code>ocr=0</code> keeps pictures and visible text. On simple layered scans, the JPEG background and binary stencils stay separate. More complex pages may become a single picture.</p>
+      <h3>Recognize an image-only page</h3>
+      <p>On <a href="#install">the development branch</a>, use <code>ocr=1</code> for local optical character recognition (OCR). Install Tesseract with the English language data and try <a href="../photo.pdf" download>photo.pdf</a>, a one-page scan with three lines of text.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("photo.pdf") as pdf:
+    pdf.convert(
+        "recognized.docx", ocr=1,
+        ocr_language="eng", ocr_dpi=240,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert photo.pdf recognized.docx --ocr=1 --ocr_language=eng</code></div>
+      <p>Pages with visible text, even a single caption, use normal conversion. On a page with pictures and no visible text, <a href="https://pymupdf.readthedocs.io/en/latest/classes/pixmap.html#Pixmap.pdfocr_tobytes">PyMuPDF runs Tesseract</a> locally. Recognized words replace the scan as editable text. Illustrations and original styling may be lost. If no words are found, the default image settings keep the scan.</p>
+      <p>Install a model for each language. For English and Spanish use <code>ocr_language="eng+spa"</code>. If discovery fails, point <code>tessdata</code> or the <code>TESSDATA_PREFIX</code> environment variable to the folder containing the <code>.traineddata</code> files. The default is English at 240 DPI. Reduce <code>ocr_dpi</code> for large originals. Each page is limited to 50 million pixels and 32,767 pixels per side. Check names and numbers against the source.</p>
+      <h3>Read an existing text layer</h3>
+      <p>Use <code>ocr=2</code> to extract invisible text without running recognition. This omits the scan and visible captions. Hidden text can include material beyond the OCR transcript, so review it before sharing.</p>
       <div class="snippet"><code>pdf2docx convert scan.pdf text.docx --ocr=2</code></div>
-      <p>For simple layered scans, the default image settings keep a JPEG background and each binary stencil as separate Word pictures. More complex compositions may be rendered as a single image.</p>
-      <p>Keep the default <code>ocr=0</code> to retain visible text, even when it shares a line with hidden OCR text. With <code>ocr=2</code>, visible captions are omitted. Zero-opacity text can include material other than OCR, so review the extracted text before sharing it. The converter does not run an OCR engine.</p>
     </section>
     <section id="memory">
       <h2>Large files</h2>

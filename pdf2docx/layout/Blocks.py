@@ -605,6 +605,12 @@ class Blocks(ElementCollection):
                 elif block.image_spans or ref_line.image_spans:
                     start_new_block = True
                 
+                # OCR bounds are close to the painted ink. Do not join a
+                # separated title and its body into one widely spaced line.
+                elif (block.recognized and ref_line.recognized
+                      and vertical_distance(ref_line, block) > 0.75 * line_height(ref_line)):
+                    start_new_block = True
+
                 elif display_size_change(ref_line, block):
                     start_new_block = True
 

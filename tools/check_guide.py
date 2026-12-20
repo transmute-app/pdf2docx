@@ -21,7 +21,11 @@ SITE = ROOT / "build" / "site"
 
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
-    data = {name: (SITE / name).read_bytes() for name in ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf")}
+    files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf")
+    data = {name: (SITE / name).read_bytes() for name in files}
+    with fitz.open(stream=data["photo.pdf"], filetype="pdf") as scan:
+        if scan[0].get_text().strip() or not scan[0].get_images():
+            raise ValueError("The OCR example requires an image-only page")
     with fitz.open() as pdf:
         for i in range(22):
             pdf.new_page().insert_text((55, 55), f"Page {i + 1}")
@@ -87,6 +91,10 @@ def verify(folder, sources, code):
             titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
             if titles != ["Energy production"]:
                 raise ValueError(f"Unexpected sample headings: {titles}")
+        if path.name == "recognized.docx":
+            lines = [" ".join(p.text.split()) for p in doc.paragraphs if p.text.strip()]
+            if lines != ["Monthly report", "Total output 371 kWh", "North station 2026"]:
+                raise ValueError(f"Unexpected OCR results: {lines}")
         if path.name == "text.docx":
             if [p.text for p in doc.paragraphs if p.text] != ["Existing OCR layer"]:
                 raise ValueError("The OCR example lost text or included the visible caption")

@@ -105,7 +105,10 @@ class Converter:
         '''Default parsing parameters.'''
         return {
             'debug'                          : False,  # plot layout if True
-            'ocr'                            : 0,      # 0 for visible text, 2 for an existing hidden text layer
+            'ocr'                            : 0,      # 1 recognizes scans, 2 reads existing hidden text
+            'ocr_language'                   : 'eng',  # Tesseract language names joined with +
+            'ocr_dpi'                        : 240,    # resolution for full-page OCR
+            'tessdata'                       : None,   # optional local language model directory
             'sort'                           : False,  # sort text by reading position during extraction
             'headers_footers'                : 'off',  # move repeated text into Word margins or omit it
             'heading_styles'                 : 'off',  # use 'outline' for Word headings from PDF bookmarks
@@ -415,6 +418,10 @@ class Converter:
             font_substitutions (dict): Map PDF font faces or families to Word font names.
             headers_footers (str): Keep repeated labels inline ('off'), use Word margins
                 ('word') or leave them out ('remove').
+            ocr (int): Use 1 for local recognition of textless scans or 2 for existing hidden text.
+            ocr_language (str): Tesseract languages, e.g. 'eng' or 'eng+spa'.
+            ocr_dpi (int): Resolution for scan recognition, in dots per inch.
+            tessdata (path-like): Directory containing local Tesseract language models.
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
             join_tables (bool): Let aligned tables across consecutive pages flow as one Word table.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.

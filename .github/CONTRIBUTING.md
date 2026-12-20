@@ -25,6 +25,12 @@ With Tk and Xvfb installed, run
 `PDF2DOCX_TEST_TK=1 xvfb-run -a python -m pytest test/test_gui_window.py`.
 The batch and startup tests run on every platform without a display.
 
+The OCR integration tests use Tesseract with the English language model.
+Install `tesseract-ocr` and `tesseract-ocr-eng` on Ubuntu. Run
+`PDF2DOCX_TEST_OCR=1 python -m pytest test/test_scan_ocr.py` to require
+the model as in the Python 3.13 Linux wheel job. Otherwise, tests that
+require recognition skip when the model is unavailable.
+
 Run `make visual` with LibreOffice on Linux or macOS. The Ubuntu CI runner
 uses `fonts-liberation`, `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
 Carlito and Caladea provide compatible metrics for Calibri and Cambria.
@@ -56,13 +62,14 @@ python tools/validate_docx.py --cache "$work/schemas" "$work/rendered"
 
 The checker also accepts a single DOCX file. It downloads two checksum-verified
 schema files from Ecma and W3C on first use. Reuse the same cache for offline runs.
-Only the main document part is validated. Keep the visual and content tests for
+The main document, headers and footers are validated. Keep the visual and content tests for
 layout, media and readability.
 
 ## Website
 
 The [guide](https://pdf2docx.transmute.sh/) lives in `site/`. With the project
-dependencies and LibreOffice installed, run the following from the repository root.
+dependencies, LibreOffice and English Tesseract data installed, run the following
+from the repository root.
 
 ```sh
 python -m tools.build_site

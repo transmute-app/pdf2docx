@@ -8,6 +8,7 @@ from math import floor
 
 import pymupdf as fitz
 from .RawPage import RawPage
+from .ocr import has_text, recognize
 from .contents import bounds, contents_leaders
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
@@ -69,6 +70,13 @@ class RawPageFitz(RawPage):
 
         # pre-processing layout elements. e.g. text, images and shapes
         text_blocks = self._preprocess_text(**settings)
+        if settings["ocr"] == 1 and not has_text(text_blocks):
+            recognized = recognize(self.page_engine, settings)
+            if recognized:
+                # The full-page scan would otherwise cover its editable words.
+                raw_dict["blocks"] = recognized
+                raw_dict["shapes"] = self._preprocess_hyperlinks([])
+                return raw_dict
         image_blocks = self._preprocess_images(**settings)
         drawings = self.page_engine.get_cdrawings()
         hyperlinks = self._preprocess_hyperlinks(drawings)

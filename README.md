@@ -140,8 +140,14 @@ The CLI accepts the same options with `--`. Choose `image_format="preserve"`
 `image_max_dpi=0` keeps native dimensions. A positive value only downsamples.
 The default `clip_image_res_ratio=4` renders vector graphics at 288 DPI.
 
+On the development branch, use `ocr=1` to recognize image-only pages locally.
+Install Tesseract and the language data first. The default language is English.
+Use `ocr=2` to read an existing hidden text layer. The default `ocr=0` keeps
+visible text and images. See the [scan example](https://pdf2docx.transmute.sh/reference/#scans)
+for language settings and limitations.
+
 PDF layout reconstruction is approximate. Fonts, rotation and complex tables
-can affect the result. Scans need a text layer for editable text. On the
+can affect the result. On the
 development branch, set `font_substitutions={"Helvetica": "Arial"}` to
 choose a font available to the recipient. The converter preserves small,
 repeated reductions in letter spacing. If lines still wrap, try

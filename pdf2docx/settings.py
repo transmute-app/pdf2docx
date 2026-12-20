@@ -2,6 +2,8 @@
 
 from collections.abc import Mapping
 from math import isfinite
+from os import fspath
+import re
 
 from .image.ImageSettings import ImageSettings
 
@@ -57,11 +59,25 @@ def conversion_settings(defaults: dict, overrides: dict) -> dict:
             if type(value) is not int or value < 0:
                 raise ValueError("cpu_count must be a non-negative integer")
         elif name == "ocr":
-            if type(value) is not int or value not in (0, 2):
-                raise ValueError(
-                    "ocr must be 0 (visible text) or 2 (existing hidden text). "
-                    "This converter does not perform OCR."
-                )
+            if type(value) is not int or value not in (0, 1, 2):
+                raise ValueError("ocr must be 0 (visible text), 1 (recognize scans) "
+                                 "or 2 (existing hidden text)")
+        elif name == "ocr_language":
+            if not isinstance(value, str) or not re.fullmatch(
+                r"(?:script/)?[a-zA-Z0-9_-]+(?:\+(?:script/)?[a-zA-Z0-9_-]+)*", value
+            ):
+                raise ValueError("ocr_language must name one or more languages, e.g. 'eng+spa'")
+        elif name == "ocr_dpi":
+            if type(value) is not int or not 1 <= value <= 1200:
+                raise ValueError("ocr_dpi must be an integer between 1 and 1200")
+        elif name == "tessdata" and value is not None:
+            try:
+                value = fspath(value)
+            except TypeError as error:
+                raise TypeError("tessdata must be a folder path") from error
+            if not isinstance(value, str) or not value.strip() or "\0" in value:
+                raise ValueError("tessdata must be a nonempty folder path")
+            settings[name] = value
         elif isinstance(default, float):
             if isinstance(value, bool) or not isinstance(value, (float, int)):
                 raise TypeError(f"{name} must be a number")
