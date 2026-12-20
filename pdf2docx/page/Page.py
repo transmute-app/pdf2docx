@@ -43,7 +43,9 @@ from docx.shared import Pt
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
-from ..common.docx import add_section, current_section, record_page_start, set_columns
+from ..common.docx import (add_margin_label, add_section, current_section, record_page_start,
+                           set_columns)
+from ..text.Line import Line
 from .BasePage import BasePage
 from ..layout.Sections import Sections
 from ..image.ImageBlock import ImageBlock
@@ -93,6 +95,7 @@ class Page(BasePage):
         
         # floating images are separate node under page
         self.float_images = float_images or BaseCollection()
+        self.margin_labels = []
 
         self._finalized = False
 
@@ -113,6 +116,8 @@ class Page(BasePage):
             'footer'  : self.footer,
             'floats'  : self.float_images.store()
         }
+        if self.margin_labels:
+            res["margin_labels"] = [line.store() for line in self.margin_labels]
         return res
 
 
@@ -133,6 +138,7 @@ class Page(BasePage):
 
         # float images
         self._restore_float_images(data.get('floats', []))
+        self.margin_labels = [Line(line) for line in data.get("margin_labels", [])]
 
         # Suppose layout is finalized when restored; otherwise, set False explicitly
         # out of this method.
@@ -145,6 +151,10 @@ class Page(BasePage):
     def parse(self, **settings):
         '''Parse page layout.'''
         self.sections.parse(**settings)
+        if settings.get("_compact"):
+            for line in self.margin_labels:
+                for span in line.spans:
+                    span.compact()
         self._finalized = True
         return self.sections # for debug plot
 
@@ -200,6 +210,9 @@ class Page(BasePage):
         section.right_margin = Pt(right)
         section.top_margin = Pt(top)
         section.bottom_margin = Pt(bottom)
+
+        for line in self.margin_labels:
+            add_margin_label(doc, line, self.height)
 
         # create flow layout: sections
         record_page_start(doc, self.id)

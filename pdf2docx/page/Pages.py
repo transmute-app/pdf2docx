@@ -58,6 +58,7 @@ class Pages(BaseCollection):
                 if page.failed:
                     continue
                 with page_operation(page, "analyzing", settings):
+                    page.margin_labels = raw.take_margin_labels()
                     raw.margin = page.margin = raw.calculate_margin(**settings)
                     page.sections.extend(raw.parse_section(**settings))
                     if page.id in outline:

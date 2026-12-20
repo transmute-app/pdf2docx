@@ -17,7 +17,7 @@ def _page(raw, index):
     margin = raw.get("margin", (0,) * 4)
     if not isinstance(margin, (list, tuple)) or len(margin) != 4 or not all(map(_dimension, margin)):
         raise ValueError(f"Invalid margin on layout page {index}")
-    for key in ("sections", "floats"):
+    for key in ("sections", "floats", "margin_labels"):
         if not isinstance(raw.get(key, []), list):
             raise ValueError(f"Invalid {key} on layout page {index}")
     try:

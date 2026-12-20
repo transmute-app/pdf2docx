@@ -8,6 +8,7 @@
 
 from abc import (ABC, abstractmethod)
 from bisect import bisect_left
+from itertools import chain
 from .BasePage import BasePage
 from ..layout.Section import Section
 from ..layout.Column import Column
@@ -120,6 +121,36 @@ class RawPage(BasePage, ABC):
                 span.font = (font_substitutions.get(original.casefold())
                              or font_substitutions.get(span.font.casefold())
                              or span.font)
+
+
+    def take_margin_labels(self):
+        """Separate isolated vertical identifiers from the article reading order."""
+        labels = []
+        for line in self.blocks:
+            box = line.bbox
+            if (not line.is_vertical_text or line.image_spans
+                    or box.height < max(6 * box.width, self.height / 5)):
+                continue
+            # Require a clear strip all the way along the page. This rules
+            # out vertical headings inside a ruled grid or a figure.
+            others = (b.bbox for b in chain(self.blocks, self.shapes) if b is not line)
+            if box.x1 < self.width / 8:
+                isolated = all(other.x0 >= box.x1 + 5 for other in others)
+            elif box.x0 > 7 * self.width / 8:
+                isolated = all(other.x1 <= box.x0 - 5 for other in others)
+            else:
+                continue
+            if not isolated:
+                continue
+            body = sum(b.is_horizontal_text and b.bbox.y0 < box.y1
+                       and b.bbox.y1 > box.y0 and bool(b.raw_text.strip())
+                       for b in self.blocks)
+            if body >= 5:
+                labels.append(line)
+
+        if labels:
+            self.blocks.reset([b for b in self.blocks if b not in labels])
+        return labels
 
 
     def calculate_margin(self, **settings):
