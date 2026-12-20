@@ -73,7 +73,8 @@ def main():
             "--import-mode=importlib",
             f"--cov={package}",
             "--cov-report=term",
-            "--cov-fail-under=80",
+            "--cov-precision=2",
+            "--cov-fail-under=96" if display else "--cov-fail-under=93",
         )
         expected_version = "transmute-pdf2docx " + wheel.name.split("-")[1]
         for command in (["pdf2docx"], [*python, "-m", "pdf2docx"]):
