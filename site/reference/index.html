@@ -243,6 +243,7 @@ with Converter("report.pdf") as pdf:
     </section>
     <section id="images">
       <h2>Image quality</h2>
+      <p>Some PDFs draw lettering by using a detailed transparency mask over a tiny patch of color. The converter combines the two at the higher pixel count before applying your resolution limit. The letters in these pictures remain part of the image.</p>
       <p>The default keeps compatible image data at its original resolution. Quarter turns and reflections can use Word picture transforms. For smaller documents, try a resolution limit before lowering JPEG quality.</p>
       <pre><code>from pdf2docx import Converter
 
