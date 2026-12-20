@@ -143,7 +143,7 @@ with Converter("months.pdf") as pdf:
     )</code></pre>
       <p>To leave those lines out, use <code>headers_footers="remove"</code>. Review the output before relying on it. The default <code>"off"</code> keeps them in the page layout.</p>
       <div class="snippet"><code>pdf2docx convert months.pdf body.docx --headers_footers=remove</code></div>
-      <p>Detection looks for an isolated line at a consistent position across at least two selected pages. It can recognize alternating titles and a separate page number. Crowded labels, links and text inside a grid stay in the body. Page numbers keep the PDF’s printed values, so they can repeat if Word adds a page.</p>
+      <p>Detection looks for an isolated line at a consistent position across at least two selected pages. It can recognize alternating titles and a separate page number, including numbers centered in a corner. Word output may narrow a long English title to preserve the gap before its page number when fonts change. Crowded labels, links and text inside a grid stay in the body. Page numbers keep the PDF’s printed values, so they can repeat if Word adds a page.</p>
       <h3>Keep line numbers out of the text</h3>
       <p>The <a href="../manuscript.pdf" download>sample manuscript</a> starts at line 58. In the <a href="../review.docx" download>Word version</a>, you can edit the sentences without moving numbers around by hand. Word numbers the lines again as the text wraps.</p>
       <pre><code>from pdf2docx import Converter
