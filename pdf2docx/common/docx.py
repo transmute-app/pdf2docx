@@ -143,6 +143,27 @@ def reset_paragraph_format(p, line_spacing:float=1.05):
     return pf
 
 
+def add_margin_label(document, line, page_height):
+    """Position an editable vertical paragraph in the page margin."""
+    box = line.bbox
+    upward = line.dir[1] < 0
+    # Allow a little extra room at the trailing edge for rounded advances.
+    extra = min(0.03 * box.height, max(0, box.y0 if upward else page_height - box.y1))
+    top = box.y0 - extra if upward else box.y0
+    paragraph = document.add_paragraph()
+    reset_paragraph_format(paragraph, line_spacing=Pt(box.width))
+    props = paragraph._p.get_or_add_pPr()
+    frame = _property(props, "w:framePr", "w:widowControl", "w:autoSpaceDE", "w:spacing")
+    for name, value in (("x", box.x0), ("y", top), ("w", box.width), ("h", box.height + extra)):
+        frame.set(qn(f"w:{name}"), str(round(20 * value)))
+    frame.set(qn("w:vAnchor"), "page")
+    frame.set(qn("w:hAnchor"), "page")
+    frame.set(qn("w:wrap"), "none")
+    frame.set(qn("w:hRule"), "exact")
+    _property(props, "w:textDirection").set(qn("w:val"), "btLr" if upward else "tbRl")
+    line.make_docx(paragraph)
+
+
 def add_drop_cap(paragraph, lines, gap, size):
     """Create the separate framed paragraph Word uses for a dropped initial."""
     cap = paragraph.insert_paragraph_before()
