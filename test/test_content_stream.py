@@ -127,3 +127,13 @@ def test_operator_suffixes_inside_names_and_strings_stay_opaque():
     assert has_inline_image(content)
     assert painted_resources(content) == [b"Logo"]
     assert hide_paint(content, True, {b"Logo", b"Fake"}) == content.replace(b"Tm /Logo Do", b"Tm 3 Tr   ")
+
+
+@pytest.mark.parametrize("paint_only", [False, True])
+def test_all_single_bytes_advance_or_terminate_the_scanner(paint_only):
+    from pdf2docx.image.ContentStream import _tokens
+
+    for i in range(256):
+        stream = bytes([i])
+        for start, end, token in _tokens(stream, paint_only=paint_only):
+            assert (start, end, token) == (0, 1, stream)

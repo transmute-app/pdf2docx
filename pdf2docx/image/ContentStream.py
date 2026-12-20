@@ -1,5 +1,6 @@
 """Read PDF painting operators without rewriting names, strings or image data."""
 
+from collections.abc import Iterator
 import re
 
 
@@ -30,24 +31,30 @@ def _string_end(stream, start):
     return len(stream)
 
 
-def _tokens(stream, *, paint_only=False):
+_Token = tuple[int, int, bytes]
+
+
+def _tokens(stream: bytes, *, paint_only: bool = False) -> Iterator[_Token]:
     offset = 0
     inline = False
     after_name = False
     while offset < len(stream):
+        suffix = False
         if paint_only and not inline and not after_name:
             event = _PAINT_START.search(stream, offset)
             if event is None:
                 return
             offset = event.start()
-            if (offset and stream[offset] in b"BTD"
-                    and stream[offset - 1] not in _DELIMITERS):
-                # A suffix inside a regular token cannot be an operator.
-                offset = _TOKEN.match(stream, offset).end()
-                continue
+            # A suffix inside a regular token cannot be an operator.
+            suffix = (offset > 0 and stream[offset] in b"BTD"
+                      and stream[offset - 1] not in _DELIMITERS)
         match = _TOKEN.match(stream, offset)
-        token = match[0]
+        # Every byte is either whitespace, a delimiter or a regular character.
+        assert match is not None
         offset = match.end()
+        if suffix:
+            continue
+        token = match[0]
         if token[0] in _SPACE or token.startswith(b"%"):
             continue
         # Keep the next operand after a name. /Photo 1 Do must not be
@@ -74,18 +81,62 @@ def decode_name(token: bytes) -> bytes:
     return _HEX_ESCAPE.sub(lambda m: bytes([int(m[1], 16)]), token[1:])
 
 
-def marked_images(stream):
-    """Yield (resource name, MCID) only for closed, single-picture spans."""
-    previous = pending = active = image = None
-    for _, _, token in _tokens(stream):
+def _property_mcid(tokens: Iterator[_Token]) -> int | None:
+    """Read a direct MCID key, skipping composite values in the property list."""
+    nested: list[bytes] = []
+    key = None
+    mcid = None
+    valid = True
+    for _, _, token in tokens:
+        if not nested:
+            if token == b">>":
+                return mcid if valid and key is None else None
+            if key is None:
+                if token.startswith(b"/"):
+                    key = decode_name(token)
+                else:
+                    valid = False
+            else:
+                if key == b"MCID":
+                    if mcid is None and len(token) <= 9 and token.isdigit():
+                        mcid = int(token)
+                    else:
+                        valid = False
+                key = None
         if token == b"<<":
-            pending = None
-        elif previous == b"/MCID" and len(token) <= 9 and token.isdigit():
-            pending = int(token)
-        elif token in (b"BDC", b"BMC"):
+            nested.append(b">>")
+        elif token == b"[":
+            nested.append(b"]")
+        elif token in (b">>", b"]"):
+            if not nested or nested.pop() != token:
+                valid = False
+    return None
+
+
+def marked_images(stream: bytes) -> Iterator[tuple[bytes, int]]:
+    """Yield one picture per unambiguous, closed marked-content identifier."""
+    previous = b""
+    pending: int | None = None
+    active: int | None = None
+    image: bytes | None = None
+    candidates: dict[int, bytes | None] = {}
+    tokens = _tokens(stream)
+    for _, _, token in tokens:
+        if token == b"<<":
+            pending = _property_mcid(tokens)
+            previous = b">>"
+            continue
+        if token in (b"BDC", b"BMC"):
             # Starting a nested span also disqualifies the outer one. Its
             # description may cover a group of images or an entire section.
             active = pending if token == b"BDC" and previous == b">>" else None
+            if active is not None:
+                # A repeated identifier cannot be mapped to a single paint,
+                # even if the second occurrence is text or is incomplete.
+                repeated = active in candidates
+                candidates[active] = None
+                if repeated:
+                    active = None
             pending = image = None
         elif token in (b"BT", b"BI"):
             active = None
@@ -96,9 +147,13 @@ def marked_images(stream):
                 active = None
         elif token == b"EMC":
             if active is not None and image is not None:
-                yield image, active
+                candidates[active] = image
             active = None
         previous = token
+
+    for mcid, name in candidates.items():
+        if name is not None:
+            yield name, mcid
 
 
 def has_inline_image(stream):
@@ -155,7 +210,7 @@ def form_paints(page, items, limit):
     """
     pictures = {(item[-1], item[7].encode()): item[0] for item in items}
     forms = {(owner, name.encode()): xref for xref, name, owner, _ in page.get_xobjects()}
-    cache = {}
+    cache: dict[int, list[int] | None] = {}
 
     def expand(owner, depth):
         if owner in cache:

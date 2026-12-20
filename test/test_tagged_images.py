@@ -95,3 +95,66 @@ def test_missing_or_invalid_number_tree_does_not_drop_picture(new_tree):
         pdf.xref_set_key(root, "ParentTree", new_tree)
         raw, = ImagesExtractor(pdf[0]).extract_images()
         assert raw["image"] and not raw.get("description")
+
+
+@pytest.mark.parametrize("properties", [
+    b"/MCID 2 /Layout << /BBox [1 2 3 4] >>",
+    b"/MCID 2 /Other [<< /MCID 8 >> (not >> a key)]",
+    b"/Lang (en) /MC#49D 2 /Layout << /MCID 3 >>",
+    b"/Nested << /MCID 7 >> /MCID 2",
+])
+def test_direct_tag_survives_composite_values(properties):
+    body = b"/Figure << " + properties + b" >> BDC " + PAINT + b" EMC"
+    data = tagged(alt="Tagged correctly", body=body)
+    output = BytesIO()
+    with Converter(stream=data) as converter:
+        converter.convert(output)
+    assert Document(output).element.body.xpath(".//wp:docPr/@descr") == ["Tagged correctly"]
+
+
+@pytest.mark.parametrize("properties", [
+    b"/Nested << /MCID 2 >>",
+    b"/Layout [<< /MCID 2 >>]",
+    b"/Wrong /MCID 2",
+    b"/MCID 2 /MCID 2",
+    b"/MCID 2 /UnfinishedKey",
+    b"/MCID [2]",
+    b"/MCID 2.0",
+    b"/MCID 2 /Other [ 3 >> ]",
+])
+def test_ambiguous_or_indirect_keys_leave_description_unset(properties):
+    from pdf2docx.image.ContentStream import marked_images
+
+    stream = b"/Figure << " + properties + b" >> BDC " + PAINT + b" EMC"
+    assert not list(marked_images(stream))
+
+
+@pytest.mark.parametrize("extra", [
+    b"/Figure << /MCID 2 >> BDC /Other Do EMC",
+    b"/P << /MCID 2 >> BDC BT (Words) Tj ET EMC",
+    b"/P << /MCID 2 >> BDC",
+])
+def test_reused_identifier_does_not_attach_shared_description(extra):
+    from pdf2docx.image.ContentStream import marked_images
+
+    first = b"/Figure << /MCID 2 >> BDC " + PAINT + b" EMC "
+    other = b"/Figure << /MCID 7 >> BDC /Independent Do EMC "
+    assert list(marked_images(first + other + extra)) == [(b"Independent", 7)]
+    assert not list(marked_images(first + extra + b" EMC " + first))
+
+
+def test_unclosed_properties_never_supply_a_description():
+    from pdf2docx.image.ContentStream import marked_images
+
+    assert not list(marked_images(b"/Figure << /MCID 2 BDC /Photo Do EMC"))
+
+
+def test_nested_identifier_cannot_replace_a_different_direct_identifier():
+    from pdf2docx.image.ContentStream import marked_images
+
+    stream = b"/Figure << /MCID 1 /Other << /MCID 2 >> >> BDC " + PAINT + b" EMC"
+    assert list(marked_images(stream)) == [(b"Photo", 1)]
+    data = tagged(alt="Belongs to identifier two", body=stream)
+    with fitz.open(stream=data, filetype="pdf") as pdf:
+        raw, = ImagesExtractor(pdf[0]).extract_images()
+        assert not raw.get("description")
