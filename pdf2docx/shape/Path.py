@@ -28,9 +28,28 @@ References:
     class. PyMuPDF returns original page coordinates for drawing commands.
 '''
 
+from functools import cached_property
+
 import pymupdf as fitz
 from ..common.share import rgb_value
 from ..common import constants
+
+
+def _point_bounds(points):
+    """Bounds of the vertices and control points of one subpath."""
+    vertices = iter(points)
+    left, top = next(vertices)
+    right, bottom = left, top
+    for x, y in vertices:
+        if x < left:
+            left = x
+        elif x > right:
+            right = x
+        if y < top:
+            top = y
+        elif y > bottom:
+            bottom = y
+    return round(left, 2), round(top, 2), round(right, 2), round(bottom, 2)
 
 
 class Segment:
@@ -186,15 +205,7 @@ class Segments:
     @property
     def bbox(self):
         '''Calculate segments bbox. '''
-        points = self.points
-        x0 = min(points, key=lambda point: point[0])[0]
-        y0 = min(points, key=lambda point: point[1])[1]
-        x1 = max(points, key=lambda point: point[0])[0]
-        y1 = max(points, key=lambda point: point[1])[1]
-
-        # bbox: `round()` is required to avoid float error
-        return fitz.Rect(
-            round(x0, 2), round(y0, 2), round(x1, 2), round(y1, 2))
+        return fitz.Rect(_point_bounds(self.points))
 
 
     def to_strokes(self, width:float, color:list):
@@ -241,66 +252,68 @@ class Path:
         self.raw = raw
         self.path_type = raw['type'] # s, f, or fs
 
-        # always close path if fill, otherwise, depends on property 'closePath'
-        close_path = True if self.is_fill else raw.get('closePath', False)
-
-        # path segments
-        self.items = [] # type: list[Segments]
-        self.bbox = fitz.Rect()
-        w = raw.get('width', 0.0)
-        for segments in self._group_segments(raw['items']):
-            S = Segments(segments, close_path)
-            self.items.append(S)
-
-            # update bbox: note iso-oriented line segments -> S.bbox.get_area()==0
-            rect = S.bbox
-            if rect.get_area()==0: rect += (-w, -w, w, w)
-            self.bbox |= rect
+        self._commands = tuple(raw["items"])
+        self._close_path = self.is_fill or raw.get("closePath", False)
+        self.bbox = self._bounds(raw.get("width") or 0.0)
 
 
     @staticmethod
     def _group_segments(items):
-        """Group connected segments.
-
-        Args:
-            items (dict): Raw dict extracted from ``page.get_drawings()``.
-
-        Returns:
-            list: A list of segments list.
-        """
-        segments, segments_list = [], []
+        """Yield connected lines and curves, with each rectangle or quad on its own."""
+        segments: list[tuple] = []
         cursor = None
         for item in items:
-            # line or curve segment
-            if item[0] in ('l', 'c'):
-                start, end = item[1], item[-1]
-                # add to segments if:
-                # - first point of segments, or
-                # - connected to previous segment
-                if not segments or start==cursor:
-                    segments.append(item)
-
-                # otherwise, close current segments and start a new one
-                else:
-                    segments_list.append(segments)
-                    segments = [item]
-
-                # update current point
-                cursor = end
-
-            # rectangle / quad as a separate segments group
-            elif item[0] in ('re', 'qu'):
-                # close current segments
-                if segments:
-                    segments_list.append(segments)
+            if item[0] in ("l", "c"):
+                if segments and item[1] != cursor:
+                    yield segments
                     segments = []
-                # add this segment
-                segments_list.append([item])
+                segments.append(item)
+                cursor = item[-1]
+            elif item[0] in ("re", "qu"):
+                if segments:
+                    yield segments
+                    segments = []
+                yield [item]
+        if segments:
+            yield segments
 
-        # add last segments if exists
-        if segments: segments_list.append(segments)
 
-        return segments_list
+    def _segments(self):
+        for group in self._group_segments(self._commands):
+            yield Segments(group, self._close_path)
+
+
+    @cached_property
+    def items(self) -> list[Segments]:
+        """Build the editable segments only when needed."""
+        return list(self._segments())
+
+
+    def _bounds(self, width):
+        # Technical drawings can contain tens of thousands of disconnected
+        # subpaths. Measure these directly, including the control points.
+        # The implicit closing edge cannot change a subpath's bounds.
+        bounds = fitz.Rect()
+        count = 0
+        for group in self._group_segments(self._commands):
+            if group[0][0] in ("re", "qu"):
+                points = Segments(group).points
+            elif len(group) == 1:
+                points = group[0][1:]
+            else:
+                points = (p for item in group for p in item[1:])
+            x0, y0, x1, y1 = _point_bounds(points)
+            if x0 == x1 or y0 == y1:
+                x0, y0, x1, y1 = x0 - width, y0 - width, x1 + width, y1 + width
+            if x0 >= x1 or y0 >= y1:
+                continue
+            # Use native unions when extending the bounds or establishing
+            # MuPDF's coordinate precision on the second nonempty subpath.
+            if (count < 2 or x0 < bounds.x0 or y0 < bounds.y0
+                    or x1 > bounds.x1 or y1 > bounds.y1):
+                bounds.include_rect((x0, y0, x1, y1))
+            count += 1
+        return bounds
 
 
     @property
@@ -309,12 +322,11 @@ class Path:
     @property
     def is_fill(self): return 'f' in self.path_type
 
-    @property
+    @cached_property
     def is_iso_oriented(self):
-        '''It is iso-oriented when all contained segments are iso-oriented.'''
-        for segments in self.items:
-            if not segments.is_iso_oriented: return False
-        return True
+        """Stop at the first non-rectangular component of a vector drawing."""
+        parts = self.items if len(self._commands) <= 1 else self._segments()
+        return all(part.is_iso_oriented for part in parts)
 
 
     def to_shapes(self):
@@ -378,7 +390,7 @@ class Path:
             https://pymupdf.readthedocs.io/en/latest/faq.html#extracting-drawings
         '''
         # draw each entry of the 'items' list
-        for item in self.raw.get('items', []):
+        for item in self._commands:
             if item[0] == "l":  # line
                 canvas.draw_line(item[1], item[2])
             elif item[0] == "re":  # rectangle
