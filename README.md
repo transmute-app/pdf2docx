@@ -44,7 +44,9 @@ To select specific pages, pass zero-based indexes such as `pages=[0, 2]`.
 Ranges use an exclusive end, so `start=1, end=3` selects pages two and three.
 An empty selection such as `pages=[]` or `end=0` raises `ConversionException`
 during conversion and returns an empty list during table extraction.
-To extract tables as nested lists, call `converter.extract_tables()`.
+To extract ruled tables as nested lists, call `converter.extract_tables()`.
+For [tables without grid lines](https://pdf2docx.transmute.sh/reference/#borderless),
+try `converter.extract_tables(extract_stream_table=True)`.
 
 On the development branch, run `pdf2docx inspect report.pdf` or call
 `converter.inspect()` to check for scanned pages and hidden text before

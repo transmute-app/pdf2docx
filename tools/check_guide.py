@@ -22,7 +22,7 @@ SITE = ROOT / "build" / "site"
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
     files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf", "bilingual.pdf",
-             "rendered.pdf", "mean.pdf", "manuscript.pdf")
+             "rendered.pdf", "mean.pdf", "manuscript.pdf", "borderless.pdf")
     data = {name: (SITE / name).read_bytes() for name in files}
     with fitz.open(stream=data["photo.pdf"], filetype="pdf") as scan:
         if scan[0].get_text().strip() or not scan[0].get_images():
@@ -143,6 +143,11 @@ def verify(folder, sources, code):
     for path in folder.glob("*.csv"):
         with path.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.reader(stream))
+            if path.name == "borderless.csv" and (
+                len(rows) != 4 or rows[0] != ["Month", "Output", "Peak week"]
+                or any(len(row) != 3 for row in rows)
+            ):
+                raise ValueError("Unexpected heading, footer or column in the borderless table")
             if path.name == "readings.csv" and (len(rows) != 6 or rows[-1][0] != "August"):
                 raise ValueError("Expected one combined CSV with all readings")
             if ["June", "371 kWh", "106 kWh"] not in rows:
