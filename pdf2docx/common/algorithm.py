@@ -300,8 +300,10 @@ def _split_projection_profile(arr_values:np.array, min_value:float, min_gap:floa
     # find zero intervals between adjacent projections
     # |  |                    ||
     # ||||<- zero-interval -> |||||
-    arr_diff = arr_index[1:] - arr_index[0:-1]
-    arr_diff_index = np.where(arr_diff>min_gap)[0]
+    # A cut requires at least one blank row or column. The distance
+    # between adjacent occupied pixels is one, but the gap is zero.
+    empty_pixels = np.diff(arr_index) - 1
+    arr_diff_index = np.where(empty_pixels >= max(1, min_gap))[0]
     arr_zero_intvl_start = arr_index[arr_diff_index]
     arr_zero_intvl_end = arr_index[arr_diff_index+1]
 
