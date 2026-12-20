@@ -484,6 +484,7 @@ with Converter("report.pdf") as pdf:
       <p>When a PDF embeds a compact PostScript font (CFF), the converter looks for a family name in the font itself. This can help Word match a short name such as <code>NimbusRomNo9L</code> to <code>Nimbus Roman No9 L</code>.</p>
       <p>Names match without regard to case. An exact PDF face such as <code>Helvetica-Bold</code> takes precedence over the family name. Other fonts keep their normal settings. The converter does not install or embed fonts.</p>
       <h3>Extra pages after conversion</h3>
+      <p>A wider substitute font can push the last word or digit of a table cell onto a hidden second line. For short, single-line labels the converter can reduce the indent or narrow the text. Check amounts and footnotes in the editor you use to print.</p>
       <p>Some PDFs fit more text on a line by placing letters closer together. By default, the converter measures repeated small reductions in horizontal letter spacing and applies them to editable Word text. Setting <code>text_scale</code> to a value other than <code>1.0</code> overrides that adjustment.</p>
       <p>If a substitute font wraps a few words onto an extra line, try a small reduction in text width. The example uses 98% of the normal width. Font height and image size stay the same.</p>
       <pre><code>from pdf2docx import Converter

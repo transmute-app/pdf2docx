@@ -1,5 +1,6 @@
 '''Table Cell object.'''
 
+import pymupdf as fitz
 from docx.shared import Pt
 from ..common.Element import Element
 from ..common.share import TextDirection, rgb24
@@ -45,6 +46,49 @@ class Cell(Layout):
         w_top, w_right, w_bottom, w_left = self.border_width
         bbox = (x0+w_left/2.0, y0+w_top/2.0, x1-w_right/2.0, y1-w_bottom/2.0)
         return Element().update_bbox(bbox).bbox # convert to fitz.Rect
+
+
+    def fit_label(self, block, width):
+        """Keep the last word or digit visible when a fallback font is wider.
+
+        In a fixed-height row Word can wrap a label onto an invisible
+        second line. Reclaim a little indentation for a single label before
+        adjusting text width. Leave body paragraphs and tab stops alone.
+        """
+        if (not block.is_text_block or len(block.lines) != 1 or not block.is_horizontal_text
+                or block.right_to_left or block.first_line_space):
+            return
+        line = block.lines[0]
+        if len(line.spans) != 1 or line.image_spans or line.tab_leader:
+            return
+        span = line.spans[0]
+        label = span.text.rstrip().replace("’", "'").replace("−", "-").replace("–", "-")
+        if (len(label) < 4 or len(label) > 40 or not label.isascii()
+                or not label.isprintable() or span.char_spacing or span.text_scale > 1 or span.flags & 1):
+            return
+        # Use a common substitute for short Latin labels in condensed fonts.
+        # Some embedded sans faces also set the serif flag. Use the known
+        # metric-compatible families for Times and Courier instead.
+        family = span.font.replace(" ", "").casefold()
+        if family.startswith(("times", "nimbusrom", "liberationserif")):
+            face = "tibo" if span.flags & 16 else "tiro"
+        elif family.startswith(("courier", "nimbusmon", "liberationmono")):
+            face = "cour"
+        else:
+            face = "hebo" if span.flags & 16 else "helv"
+        estimated = fitz.get_text_length(label, fontname=face, fontsize=span.size) * span.text_scale
+        if estimated <= 0 or estimated < block.bbox.width + 0.5:
+            return
+        available = width - block.left_space - block.right_space
+        if estimated <= available:
+            return
+        reserve = 0.5  # Word rounds character scaling to whole percentages.
+        space = max(0, width - estimated - reserve)
+        block.left_space = min(block.left_space, space)
+        block.right_space = min(block.right_space, space)
+        if width - reserve < estimated:
+            fitted = span.text_scale * (width - reserve) / estimated
+            span.text_scale = min(span.text_scale, max(0.75, fitted))
 
 
     def store(self):
