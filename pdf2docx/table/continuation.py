@@ -3,8 +3,6 @@
 from dataclasses import dataclass
 from itertools import accumulate
 
-from ..errors import checkpoint
-
 
 @dataclass(frozen=True)
 class TableEdge:
@@ -108,7 +106,6 @@ class TableCollector:
         self.header = None
 
     def add(self, page, records):
-        checkpoint()
         if not records:
             self.previous = self.header = None
             return

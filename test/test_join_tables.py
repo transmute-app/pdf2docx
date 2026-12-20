@@ -54,6 +54,27 @@ def split_report(*, repeated=False, blank=False, third=False, top=34, middle=211
 ALL_ROWS = [HEADER, NORTH, EAST, WEST, SOUTH]
 
 
+@pytest.mark.parametrize("recover", [True, False])
+def test_cancellation_after_extracting_rows_stops_the_operation(monkeypatch, recover):
+    from pdf2docx import ConversionCancelled, Page
+
+    stopped = False
+    original = Page.extract_tables
+
+    def extract(page, **settings):
+        nonlocal stopped
+        result = original(page, **settings)
+        stopped = True
+        return result
+
+    monkeypatch.setattr(Page, "extract_tables", extract)
+    with Converter(stream=split_report()) as pdf:
+        with pytest.raises(ConversionCancelled):
+            pdf.extract_tables(join_tables=True, ignore_page_error=recover,
+                               should_cancel=lambda: stopped)
+        assert not pdf.skipped_pages
+
+
 @pytest.mark.parametrize("repeated", [False, True])
 def test_join_retains_source_pages_rows_and_bounds(repeated):
     with Converter(stream=split_report(repeated=repeated)) as pdf:
