@@ -17,6 +17,7 @@ from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
 from ..image.Equations import extract_equations
 from ..image.Gradients import extract_gradients
+from ..image.PrinterMarks import extract_printer_marks
 from ..shape.Paths import Paths, displayed_drawings
 from ..common.constants import valid_link_uri
 from ..common.share import RectType, debug_plot, rect_coords, rgb_value, snap_direction
@@ -85,6 +86,9 @@ class RawPageFitz(RawPage):
         hyperlinks = self._preprocess_hyperlinks(drawings)
         if hyperlinks and not self.page_engine.rotation:
             text_blocks, drawings = contents_leaders(text_blocks, drawings, hyperlinks)
+        drawings, printer_marks = extract_printer_marks(
+            self.page_engine, drawings, text_blocks, image_blocks, hyperlinks, settings
+        )
         drawings, text_blocks, figures = extract_charts(
             self.page_engine, drawings, text_blocks, image_blocks, hyperlinks, settings
         )
@@ -96,6 +100,7 @@ class RawPageFitz(RawPage):
         drawings, gradients = extract_gradients(self.page_engine, drawings, settings)
         shapes, images = self._preprocess_shapes(drawings, **settings)
         images.extend(figures)
+        images.extend(printer_marks)
         pictures = self._order_pictures(image_blocks, gradients + images)
         if hyperlinks and pictures and not self.page_engine.rotation:
             pictures = self._remove_link_strips(pictures, hyperlinks, text_blocks)
