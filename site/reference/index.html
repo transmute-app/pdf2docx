@@ -97,6 +97,7 @@ with Converter("report.pdf") as pdf:
     pdf.deserialize("report.json")
     pdf.make_docx("restored.docx")</code></pre>
       <p>Use <code>store()</code> and <code>restore(data)</code> for a dictionary in memory. Loading a layout replaces the current page selection. Use <code>merge=True</code> on <code>restore()</code> or <code>deserialize()</code> to combine selections. The most recently loaded copy of each page wins.</p>
+      <p>After editing <code>pdf.fitz_doc</code>, parse again before saving or combining layouts. The page count follows the live PDF, but an existing layout still describes the pages as they were when parsed. A page count check cannot detect reordered pages or a different document of the same length.</p>
       <h3>Password-protected documents</h3>
       <p>Pass <code>password=</code> when opening the PDF. In an interactive program, use <code>getpass.getpass()</code> to read it without displaying it on screen.</p>
     </section>
@@ -420,7 +421,7 @@ if __name__ == "__main__":
       <div class="snippet"><code>pdf2docx convert catalog.pdf sections.docx --pages=0,2,4 --multi_processing=True --cpu_count=2</code></div>
       <p>The default <code>cpu_count=0</code> uses up to eight workers. An explicit count is limited by the available CPUs and the number of selected pages. Each worker needs memory for its own PDF reader. For short documents the startup cost can outweigh the savings.</p>
       <p>Workers use pipes and a private temporary directory. Shared-memory semaphores are unnecessary. In a hosted runtime, check that child processes can start and the temporary directory has space for the selected page layouts. If the host restricts child processes, use the single-process default or <code>convert_batched()</code>.</p>
-      <p>Keep the source file unchanged while the converter is open. Workers reopen that file. If its identity, size or modification time changes, conversion stops before writing the output. When PyMuPDF reports unsaved edits, the converter parses the open document in the calling process so those edits are included.</p>
+      <p>Keep the source file unchanged while the converter is open. Workers reopen that file. If its identity, size or modification time changes, conversion stops before writing the output. If PyMuPDF reports unsaved edits or a changed revision or page count, conversion uses the live document in the calling process. After rewriting or optimizing the PDF, reopen the saved version before using workers. A rewrite can reset those signals.</p>
       <p>Parallel conversion uses a temporary directory for layouts. For input from memory, it also writes one temporary copy of the PDF. Use regular conversion if the input must stay in memory.</p>
     </section>
     <section id="progress">

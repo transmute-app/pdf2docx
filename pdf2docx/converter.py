@@ -96,6 +96,7 @@ class Converter:
         # initialize empty pages container
         self._pages = Pages()
         self._source_page_count = len(self._fitz_doc)
+        self._source_version = self._fitz_doc.version_count
 
 
     @property
@@ -107,8 +108,8 @@ class Converter:
 
     @property
     def page_count(self) -> int:
-        """Total number of pages in the source, independent of page selection."""
-        return self._source_page_count
+        """Current source page count, or its last known value after close()."""
+        return self._source_page_count if self._fitz_doc.is_closed else len(self._fitz_doc)
 
     def inspect(self, start: int | None = 0, end: int | None = None,
                 pages: PageSelection | None = None, *, timeout: float | None = None,
@@ -187,6 +188,7 @@ class Converter:
     def close(self):
         """Close the PDF. Parsed pages remain available until clear_layout() or reuse."""
         if not self._fitz_doc.is_closed:
+            self._source_page_count = len(self._fitz_doc)
             self._fitz_doc.close()
 
 
@@ -294,7 +296,7 @@ class Converter:
 
         self._authenticate()
 
-        num = len(self._fitz_doc)
+        num = self.page_count
         selected = page_indexes(start, end, pages, num)
         self._pages.reset([Page(id=i, skip_parsing=True) for i in range(num)])
         for i in selected:
@@ -434,7 +436,7 @@ class Converter:
         if not isinstance(merge, bool):
             raise TypeError("merge must be a boolean")
         previous = self._pages if merge else ()
-        pages = restore_layout((data,), self._source_page_count, previous=previous)
+        pages = restore_layout((data,), self.page_count, previous=previous)
         self._pages.reset(pages)
 
 
@@ -577,7 +579,7 @@ class Converter:
 
                 self._check_destination(docx_filename)
                 self._authenticate()
-                indexes = page_indexes(start, end, pages, len(self.fitz_doc))
+                indexes = page_indexes(start, end, pages, self.page_count)
                 self._pages.reset()
                 if indexes:
                     parse_in_workers(self, indexes, settings)
@@ -624,8 +626,7 @@ class Converter:
             if kwargs.get("multi_processing") or kwargs.get("debug") or kwargs.get("cpu_count"):
                 raise ValueError("Batched conversion does not support multiprocessing or debug mode")
 
-            count = len(self.fitz_doc)
-            indexes = page_indexes(start, end, pages, count)
+            indexes = page_indexes(start, end, pages, self.page_count)
             if not indexes:
                 raise ConversionException("No pages selected.")
             self._pages.reset()

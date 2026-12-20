@@ -43,7 +43,7 @@ def _parse_segment(source, password, indexes, settings, running, destination):
         converter.pages.reset([Page(id=i, skip_parsing=False) for i in indexes])
         converter.pages.parse(converter.fitz_doc, running=running, finalize=True, **settings)
         data = converter.store()
-        data["page_cnt"] = len(converter.fitz_doc)
+        data["page_cnt"] = converter.page_count
         with destination.open("w", encoding="utf-8") as stream:
             json.dump(data, stream, ensure_ascii=False, separators=(",", ":"))
 
@@ -153,7 +153,11 @@ def parse_in_workers(converter, indexes, settings):
     if settings["debug"]:
         raise ValueError("Debug mode cannot run with multiprocessing")
     converter._check_worker_source()
-    if converter.fitz_doc.is_dirty:
+    document = converter.fitz_doc
+    # Serializing an edited PDF can clear is_dirty without changing the
+    # original bytes or path that a worker would reopen.
+    if (document.is_dirty or converter.page_count != converter._source_page_count
+            or document.version_count != converter._source_version):
         # Reopening a path or the original bytes would silently discard edits.
         # Keep the live document and avoid saving it or resetting its dirty flag.
         converter._parse_for_output(0, None, indexes, settings)
@@ -184,5 +188,5 @@ def parse_in_workers(converter, indexes, settings):
                 with path.open(encoding="utf-8") as stream:
                     yield json.load(stream)
 
-        pages = restore_layout(results(), len(converter.fitz_doc), selected=indexes)
+        pages = restore_layout(results(), converter.page_count, selected=indexes)
         converter.pages.reset(pages)
