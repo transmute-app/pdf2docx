@@ -16,7 +16,10 @@ from docx import Document
 from .common.docx import save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
-from .output import check_destinations, document_destination, save_docx_stream, staged_files, write_all
+from .output import (
+    absolute_output, check_destinations, document_destination, save_docx_stream,
+    staged_files, write_all,
+)
 from .page.Page import Page
 from .page.Pages import Pages
 from .page.inspection import inspect_page
@@ -132,11 +135,13 @@ class Converter:
         """
         from .page.comparison import compare_pages
 
+        data = isinstance(rendered_pdf, (bytes, bytearray))
+        if not data:
+            rendered_pdf = Path(rendered_pdf).absolute()
         with conversion_limits(timeout, should_cancel):
             self._authenticate()
             selected = page_indexes(start, end, pages, self.page_count)
-            data = isinstance(rendered_pdf, (bytes, bytearray))
-            if not data and Path(rendered_pdf).suffix.lower() == ".docx":
+            if not data and rendered_pdf.suffix.lower() == ".docx":
                 raise ValueError("Export the Word document to PDF before comparing")
             source = {"stream": rendered_pdf} if data else {"pdf_file": rendered_pdf}
             with Converter(password=rendered_password, **source) as rendered:
@@ -460,17 +465,20 @@ class Converter:
                 raise ValueError("In-memory input requires a Word output path or stream")
             docx_filename = self._source_path.with_suffix(".docx")
         docx_filename = document_destination(docx_filename)
-        file_output = isinstance(docx_filename, Path)
-        word = docx_filename if file_output else None
+        word = docx_filename if isinstance(docx_filename, Path) else None
         source = self._source_path or word
-        if source is None and (debug_pdf is None or layout_file is None):
-            raise ValueError("Provide debug_pdf and layout_file when using two streams")
-        plots = (Path(debug_pdf) if debug_pdf is not None else
-                 source.with_name(f"debug_{source.stem}.pdf"))
-        layout = Path(layout_file) if layout_file is not None else source.with_name("layout.json")
+        if debug_pdf is None or layout_file is None:
+            if source is None:
+                raise ValueError("Provide debug_pdf and layout_file when using two streams")
+            if debug_pdf is None:
+                debug_pdf = source.with_name(f"debug_{source.stem}.pdf")
+            if layout_file is None:
+                layout_file = source.with_name("layout.json")
+        plots = Path(debug_pdf).absolute()
+        layout = Path(layout_file).absolute()
         self._check_destination(docx_filename, plots, layout)
         targets = [plots, layout]
-        if file_output:
+        if word is not None:
             targets.append(word)
 
         with conversion_limits(timeout, should_cancel), staged_files(*targets) as files:
@@ -480,7 +488,7 @@ class Converter:
                 if settings["multi_processing"]:
                     raise ValueError("Debug mode cannot run with multiprocessing")
                 self.parse(pages=[i], **settings)
-                output = files[2] if file_output else BytesIO()
+                output = files[2] if word is not None else BytesIO()
                 self.make_docx(output, on_progress=on_progress, **settings)
                 checkpoint()
                 if not len(debug_doc):
@@ -493,7 +501,7 @@ class Converter:
             self._write_layout(files[1])
 
         # Do not report a late cancellation after writing a caller's stream.
-        if not file_output:
+        if isinstance(output, BytesIO):
             write_all(docx_filename, output.getbuffer())
 
 
@@ -545,6 +553,7 @@ class Converter:
             Workers parse selected pages in independent processes. Python scripts
             using multiprocessing must guard their entry point with __main__.
         """
+        docx_filename = absolute_output(docx_filename)
         with conversion_limits(timeout, should_cancel):
             t0 = perf_counter()
             logger.info('Start to convert %s', self.filename_pdf)
@@ -583,6 +592,7 @@ class Converter:
         """
         from .batches import convert_batches
 
+        output = absolute_output(output)
         with conversion_limits(timeout, should_cancel):
             if type(batch_size) is not int or batch_size < 1:
                 raise ValueError("batch_size must be a positive integer")
@@ -662,8 +672,8 @@ class Converter:
         separate tables. Missing cells are empty strings. Formula-like values
         are prefixed with an apostrophe. No tables produces an empty file.
         """
+        destination = Path(output).absolute()
         with conversion_limits(timeout, should_cancel):
-            destination = Path(output)
             self._check_destination(destination)
             tables = self._extract_tables(start, end, pages, kwargs, join_tables=join_tables)
             write_tables_csv(tables, destination)

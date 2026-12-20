@@ -51,6 +51,7 @@
     <section id="files">
       <h2>Files and streams</h2>
       <p>Pass a string or a <code>Path</code> to <code>Converter</code>. The context manager closes the PDF on exit. If you omit the output path, <code>convert()</code> writes a sibling file with a <code>.docx</code> extension. A relative input path refers to the directory where you opened the PDF, even if you change directories before starting conversion or launching workers.</p>
+      <p>An explicit relative output path uses the working directory at the start of the call. A page iterator or callback that changes directories cannot redirect the output.</p>
       <pre><code>from pdf2docx import Converter
 
 with Converter("report.pdf") as pdf:
