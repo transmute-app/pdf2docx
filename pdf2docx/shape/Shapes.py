@@ -268,6 +268,21 @@ class Shapes(ElementCollection[Shape]):
 
 
     @staticmethod
+    def _merge_axis(shapes, gap):
+        """Sweep along the axis where shapes cover less of the overall extent."""
+        if not shapes:
+            return 1
+        boxes = [shape.bbox for shape in shapes]
+        width = max(b.x1 for b in boxes) - min(b.x0 for b in boxes)
+        height = max(b.y1 for b in boxes) - min(b.y0 for b in boxes)
+        # Compare total lengths relative to the spread along each axis
+        # without dividing by zero on a column or row of collapsed boxes.
+        across = sum(b.width + gap for b in boxes)
+        down = sum(b.height + gap for b in boxes)
+        return 0 if across * height < down * width else 1
+
+
+    @staticmethod
     def _merge_shapes(shapes):
         '''Merge shapes if same filling color. Note the merged bbox must match source shapes
         as more as possible.'''
@@ -275,18 +290,30 @@ class Shapes(ElementCollection[Shape]):
         normal_shapes = list(filter(
             lambda shape: not shape.is_determined, shapes))
 
-        # group by color and connectivity (with margin considered)
-        def f(a, b):
-            return a.color==b.color and a.bbox.intersects(b.get_expand_bbox(constants.TINY_DIST))
-        groups = Collection(normal_shapes).group(f)
+        gap = constants.TINY_DIST
+
+        def connected(a, b):
+            if a.color != b.color:
+                return False
+            # Avoid building temporary rectangles for distant shapes on
+            # the other axis. Leave exact edge and empty-box tests to fitz.
+            first, second = a.bbox, b.bbox
+            if (first.x0 > second.x1 + gap or second.x0 > first.x1 + gap
+                    or first.y0 > second.y1 + gap or second.y0 > first.y1 + gap):
+                return False
+            return a.bbox.intersects(b.get_expand_bbox(gap))
+
+        axis = Shapes._merge_axis(normal_shapes, gap)
+        groups = Collection(normal_shapes)._group_neighbors(connected, axis, max_gap=gap)
 
         merged_shapes = []
         for group in groups:
-            merged_area = group.bbox.get_area()
+            bounds = group.bbox
+            merged_area = bounds.get_area()
             sum_area = sum(shape.bbox.get_area() for shape in group)
             # Thin borders may collapse to a line after coordinate rounding.
             if merged_area > 0 and sum_area / merged_area >= constants.FACTOR_ALMOST:
-                merged_shapes.append(group[0].update_bbox(group.bbox))
+                merged_shapes.append(group[0].update_bbox(bounds))
             else:
                 merged_shapes.extend(group)
 

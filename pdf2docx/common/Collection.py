@@ -138,8 +138,8 @@ class Collection(BaseCollection, IText):
         return [self.__class__([self._instances[i] for i in group]) for group in groups]
 
     
-    def _group_neighbors(self, fun, axis, *, text_direction=False, factor=0.0):
-        """Only test pairs whose intervals can overlap on the chosen axis."""
+    def _group_neighbors(self, fun, axis, *, text_direction=False, factor=0.0, max_gap=0.0):
+        """Test pairs within max_gap on the chosen axis, in the original argument order."""
         items = self._instances
         if len(items) < 16 or factor < 0:
             return self.group(fun)
@@ -158,7 +158,7 @@ class Collection(BaseCollection, IText):
         starts = [lo for lo, _, _ in intervals]
         neighbors: list[list[int]] = [[] for _ in items]
         for position, (_, end, i) in enumerate(intervals):
-            stop = bisect_right(starts, end + 2 * ALIGNMENT_EPSILON, lo=position + 1)
+            stop = bisect_right(starts, end + max_gap + 2 * ALIGNMENT_EPSILON, lo=position + 1)
             for k in range(position + 1, stop):
                 j = intervals[k][2]
                 # Preserve the argument order of group(), including ties.
