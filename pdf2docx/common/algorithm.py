@@ -221,13 +221,15 @@ def _report_pair(i:int, j:int, index_groups:list):
 # - Recursive X-Y Cut using Bounding Boxes of Connected Components by Jaekyu Ha, 
 #   Robert M.Haralick and Ihsin T. Phillips
 # -------------------------------------------------------------------------------------------
-def recursive_xy_cut(img_binary:np.array, 
-                    min_w:float=0.0, min_h:float=0.0, 
-                    min_dx:float=15.0, min_dy:float=15.0): 
+_Box = tuple[int, int, int, int]
+
+
+def recursive_xy_cut(img_binary: np.ndarray, min_w: float = 0.0, min_h: float = 0.0,
+                     min_dx: float = 15.0, min_dy: float = 15.0) -> list[_Box]:
     '''Split image with recursive xy-cut algorithm.
     
     Args:
-        img_binary (np.array): Binarized image with interesting region (255) and empty region (0).
+        img_binary (np.ndarray): Binarized image with interesting region (255) and empty region (0).
         min_w (float): Ignore bbox if the width is less than this value.
         min_h (float): Ignore bbox if the height is less than this value.
         min_dx (float): Merge two bbox-es if the x-gap is less than this value.
@@ -236,8 +238,8 @@ def recursive_xy_cut(img_binary:np.array,
     Returns:
         list: bbox (x0, y0, x1, y1) of split blocks.
     '''
-    def xy_cut(arr:np.array, top_left:tuple, res:list, 
-                    min_w:float, min_h:float, min_dx:float, min_dy:float):
+    def xy_cut(arr: np.ndarray, top_left: tuple[int, int], res: list[_Box],
+               min_w: float, min_h: float, min_dx: float, min_dy: float) -> None:
         x0, y0 = top_left
         h, w = arr.shape
         # cut along x-direction
@@ -256,7 +258,8 @@ def recursive_xy_cut(img_binary:np.array,
             # determined the block bbox
             arr_x0, arr_x1 = pos_x
             if len(arr_x0)==1:
-                res.append((x0+arr_x0[0], y0+r0, x0+arr_x1[0], y0+r1))
+                res.append((int(x0 + arr_x0[0]), int(y0 + r0),
+                            int(x0 + arr_x1[0]), int(y0 + r1)))
                 continue
             
             # xy-cut recursively if the count of blocks > 1
@@ -266,13 +269,14 @@ def recursive_xy_cut(img_binary:np.array,
                 xy_cut(y_arr, top_left, res, min_w, min_h, min_dx, min_dy)
 
     # do xy-cut recursively
-    res = []
+    res: list[_Box] = []
     xy_cut(arr=img_binary, top_left=(0, 0), res=res, 
             min_w=min_w, min_h=min_h, min_dx=min_dx, min_dy=min_dy)
     return res
 
 
-def _split_projection_profile(arr_values:np.array, min_value:float, min_gap:float):
+def _split_projection_profile(arr_values: np.ndarray, min_value: float,
+                              min_gap: float) -> tuple[np.ndarray, np.ndarray] | None:
     '''Split projection profile:
 
     ```
@@ -286,7 +290,7 @@ def _split_projection_profile(arr_values:np.array, min_value:float, min_gap:floa
     ```
 
     Args:
-        arr_values (np.array): 1-d array representing the projection profile.
+        arr_values (np.ndarray): 1-d array representing the projection profile.
         min_value (float): Ignore the profile if `arr_value` is less than `min_value`.
         min_gap (float): Ignore the gap if less than this value.
 
@@ -295,7 +299,7 @@ def _split_projection_profile(arr_values:np.array, min_value:float, min_gap:floa
     '''
     # all indexes with projection height exceeding the threshold
     arr_index = np.where(arr_values>min_value)[0]
-    if not len(arr_index): return
+    if not len(arr_index): return None
 
     # find zero intervals between adjacent projections
     # |  |                    ||
@@ -314,11 +318,11 @@ def _split_projection_profile(arr_values:np.array, min_value:float, min_gap:floa
     return arr_start, arr_end
 
 
-def inner_contours(img_binary:np.array, bbox:tuple, min_w:float, min_h:float):
-    '''Inner contours of current region, especially level 2 contours of the default opencv tree hirerachy.
+def inner_contours(img_binary: np.ndarray, bbox: _Box, min_w: float, min_h: float) -> list[_Box]:
+    '''Find inner contours at the third level of the OpenCV contour tree.
 
     Args:
-        img_binary (np.array): Binarized image with interesting region (255) and empty region (0).
+        img_binary (np.ndarray): Binarized image with interesting region (255) and empty region (0).
         bbox (tuple): The external bbox.
         min_w (float): Ignore contours if the bbox width is less than this value.
         min_h (float): Ignore contours if the bbox height is less than this value.
@@ -327,11 +331,20 @@ def inner_contours(img_binary:np.array, bbox:tuple, min_w:float, min_h:float):
         list: A list of bbox-es of inner contours.
     '''
     
-    # find both external and inner contours of current region
+    # A page may contain hundreds of small regions. Give OpenCV just
+    # the selected pixels and return contours in page coordinates.
+    height, width = img_binary.shape
     x0, y0, x1, y1 = bbox
-    arr = np.zeros(img_binary.shape, dtype=np.uint8)
-    arr[y0:y1, x0:x1] = img_binary[y0:y1, x0:x1]
-    contours, hierarchy = cv.findContours(arr, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE)
+    x0, y0 = max(x0, 0), max(y0, 0)
+    x1, y1 = min(x1, width), min(y1, height)
+    if x1 <= x0 or y1 <= y0:
+        return []
+    region = np.ascontiguousarray(img_binary[y0:y1, x0:x1], dtype=np.uint8)
+    contours, hierarchy = cv.findContours(
+        region, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE, offset=(x0, y0)
+    )
+    if hierarchy is None or not contours:
+        return []
 
     # check first three level contours:    
     # * level-0, i.e. table bbox
@@ -353,7 +366,7 @@ def inner_contours(img_binary:np.array, bbox:tuple, min_w:float, min_h:float):
 
     level_1_bbox_list, res_level_1, res = [], [], []
     for i in level_1:
-        x, y, w, h = cv.boundingRect(contours[i])
+        x, y, w, h = cv.boundingRect(contours[int(i)])
         if w<min_w or h<min_h: continue
         level_1_bbox_list.append((x, y, x+w, y+h))
 
@@ -371,7 +384,7 @@ def inner_contours(img_binary:np.array, bbox:tuple, min_w:float, min_h:float):
         return False
 
     for i in level_2:
-        x, y, w, h = cv.boundingRect(contours[i])
+        x, y, w, h = cv.boundingRect(contours[int(i)])
         level_2_bbox = (x, y, x+w, y+h)
         if w<min_w or h<min_h: continue
         if contained_in_concerned_level_1(level_2_bbox): continue
@@ -380,7 +393,8 @@ def inner_contours(img_binary:np.array, bbox:tuple, min_w:float, min_h:float):
     return res
 
 
-def xy_project_profile(img_source:np.array, img_binary:np.array, gap:int=5, dw:int=None, dh:int=None):   
+def xy_project_profile(img_source: np.ndarray, img_binary: np.ndarray,
+                       gap: int = 5, dw: int | None = None, dh: int | None = None) -> np.ndarray:
     '''Projection profile along x and y direction.
 
     ```
@@ -397,14 +411,14 @@ def xy_project_profile(img_source:np.array, img_binary:np.array, gap:int=5, dw:i
     ```
 
     Args:
-        img_source (np.array): Source image, e.g. RGB mode.
-        img_binary (np.array): Binarized image.
+        img_source (np.ndarray): Source image, e.g. RGB mode.
+        img_binary (np.ndarray): Binarized image.
         gap (int, optional): Gap between sub-graph. Defaults to 5.
         dw (int, optional): Graph height of x projection profile. Defaults to None.
         dh (int, optional): Graph height of y projection profile. Defaults to None.
 
     Returns:
-        np.array: The combined graph data.
+        np.ndarray: The combined graph data.
     '''
     # combined image
     h, w = img_binary.shape
@@ -414,6 +428,9 @@ def xy_project_profile(img_source:np.array, img_binary:np.array, gap:int=5, dw:i
 
     # source image
     arr[dh+gap:dh+gap+h, 0:w, :] = img_source
+
+    if not h or not w:
+        return arr
 
     # x projection
     vals = np.count_nonzero(img_binary==255, axis=1)
