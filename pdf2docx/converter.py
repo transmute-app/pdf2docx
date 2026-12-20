@@ -11,7 +11,7 @@ from typing import AnyStr, IO, Union
 import pymupdf as fitz
 from docx import Document
 
-from .common.docx import resolve_page_links, save_staged_docx
+from .common.docx import save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
 from .output import check_destinations, staged_files
@@ -23,7 +23,7 @@ from .selection import page_indexes
 from .settings import conversion_settings
 from .table.csv_export import write_tables_csv
 from .table.continuation import TableCollector
-from .table.word import render_page
+from .table.word import finish_document, render_page
 from .image.ImageSettings import ImageSettings
 
 __all__ = ["Converter", "ConversionException", "MakedocxException"]
@@ -165,6 +165,7 @@ class Converter:
             'min_svg_gap_dy'                 : 2.0,    # merge adjacent vector graphics if the vertical gap is less than this value
             'min_svg_w'                      : 2.0,    # ignore vector graphics if the bbox width is less than this value
             'min_svg_h'                      : 2.0,    # ignore vector graphics if the bbox height is less than this value
+            'tables_only'                    : False,  # write only table content to Word
             'join_tables'                    : False,  # reflow a continued grid as one Word table
             'extract_stream_table'           : False,  # don't consider stream table when extracting tables
             'rasterize_bar_charts'          : True,   # keep dense bar charts and their labels together
@@ -272,6 +273,7 @@ class Converter:
         
         Args:
             filename_or_stream (str, file-like): docx file to write.
+            tables_only (bool): Write just the selected tables to Word.
             page_bookmarks (bool): Mark the start of each source page with a Word bookmark.
             kwargs (dict, optional): Configuration parameters.
         '''
@@ -316,7 +318,7 @@ class Converter:
             raise ConversionException("No pages were rendered successfully.")
 
         checkpoint()
-        resolve_page_links(docx_file, page_bookmarks=kwargs["page_bookmarks"])
+        finish_document(docx_file, kwargs)
         if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
             docx_file.save(filename_or_stream)
             return

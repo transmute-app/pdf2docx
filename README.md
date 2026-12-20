@@ -64,6 +64,12 @@ with an apostrophe. Use `extract_tables()` for raw values and import data
 from unfamiliar PDFs as text in your spreadsheet application.
 [Download the sample CSV](https://pdf2docx.transmute.sh/report.csv).
 
+For an editable Word file containing only ruled tables, run
+`pdf2docx convert report.pdf tables.docx --tables_only` or pass
+`tables_only=True` to `convert()`. If no matching tables are found,
+the destination is left untouched.
+[Compare the input and output](https://pdf2docx.transmute.sh/reference/#tables-only).
+
 To combine matching ruled tables across consecutive pages, use
 `join_tables=True` in `extract_tables()` or `export_tables_csv()`.
 With `include_metadata=True`, joined results include the source pages,

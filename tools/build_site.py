@@ -269,6 +269,7 @@ def build():
     sample(pdf)
     with Converter(pdf) as converter:
         converter.convert(docx, raw_exceptions=True)
+        converter.make_docx(output / "tables.docx", tables_only=True)
         table = output / "report.csv"
         count = converter.export_tables_csv(table)
     with table.open(encoding="utf-8", newline="") as stream:

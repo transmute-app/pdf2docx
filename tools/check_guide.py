@@ -75,6 +75,11 @@ def verify(folder, sources, code):
         doc = Document(path)
         if not doc.sections:
             raise ValueError(f"No sections in {path.name}")
+        if path.name == "tables.docx":
+            table, = doc.tables
+            if (any(p.text for p in doc.paragraphs) or doc.inline_shapes
+                    or table.cell(3, 1).text != "371 kWh"):
+                raise ValueError("Expected only the editable sample table")
         if path.name == "readings.docx":
             table, = doc.tables
             if len(table.rows) != 6 or table.cell(5, 0).text != "August":

@@ -36,6 +36,8 @@ class PDF2DOCX:
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
             page_bookmarks (bool, optional): Mark each source page with a Word bookmark.
+            tables_only (bool, optional): Only write pages with tables and omit surrounding text.
+            extract_stream_table (bool, optional): Include inferred tables in tables-only output.
             join_tables (bool, optional): Reflow a continued table as one editable Word table.
             headers_footers (str, optional): 'word' for native headers and footers,
                 'remove' to omit repeated labels, or 'off' for the normal layout.

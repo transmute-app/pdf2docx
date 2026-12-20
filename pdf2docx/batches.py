@@ -13,14 +13,14 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
 
-from .common.docx import resolve_page_links, save_staged_docx
+from .common.docx import save_staged_docx
 from .font.Fonts import Fonts
 from .errors import page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 from .page.outline import outline_by_page
 from .page.running import find_running_text
-from .table.word import render_page
+from .table.word import finish_document, render_page
 
 
 class _DiskImage(Part):
@@ -90,5 +90,5 @@ def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, 
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 
-        resolve_page_links(document, page_bookmarks=options["page_bookmarks"])
+        finish_document(document, options)
         save_staged_docx(document, output, directory)
