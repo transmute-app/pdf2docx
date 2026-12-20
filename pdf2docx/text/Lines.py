@@ -210,20 +210,20 @@ class Lines(ElementCollection):
                 if shape.bbox.y1 < line.bbox.y0: break # lines must be sorted in advance
                 continue
 
-            # yes, then try to split the spans in this line
             split_spans = []
-            for span in line.spans: 
-                # include image span directly
-                if isinstance(span, ImageSpan): split_spans.append(span)                   
+            changed = False
+            for span in line.spans:
+                if isinstance(span, ImageSpan):
+                    split_spans.append(span)
+                    continue
+                spans = span.split(shape, line.is_horizontal_text)
+                split_spans.extend(spans)
+                if len(spans) != 1 or spans[0] is not span:
+                    changed = True
 
-                # split text span with the format rectangle: span-intersection-span
-                else:
-                    spans = span.split(shape, line.is_horizontal_text)
-                    split_spans.extend(spans)
-                    flag = True
-                                            
-            # update line spans                
-            line.spans.reset(split_spans)
+            if changed:
+                line.spans.reset(split_spans)
+                flag = True
 
         return flag
 

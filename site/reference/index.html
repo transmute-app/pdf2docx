@@ -158,7 +158,8 @@ with Converter("manuscript.pdf") as pdf:
       <p>For a clean copy without numbers, use <code>line_numbers="remove"</code>.</p>
       <div class="snippet"><code>pdf2docx convert manuscript.pdf clean.docx --line_numbers=remove</code></div>
       <p>The default is <code>"off"</code>. Both options look for at least three consecutive numbers in the left margin, one for each line of single-column prose. Skipped numbers, short excerpts and ruled tables keep their original text. Review the output if you need to cite a specific line.</p>
-      <h3>Links between pages</h3>
+      <h3>Links and page destinations</h3>
+      <p>For a web link or a jump to another page, the converter checks which characters the PDF link covers. A character must have more than half its width and height inside the link area. This keeps extra padding from making the next line clickable. A very thin link area can leave plain text in Word.</p>
       <p>Text links with a known destination page jump to the start of that page’s content in Word. This includes links in tables and links across batches. A link to an omitted page keeps its text without a broken jump. Exact positions within a page and PDF zoom levels are not carried over.</p>
       <p>In a linked table of contents, a dotted line between a title and its page number can become a Word tab leader. The dots adjust when you edit the title. The printed page numbers remain text, so check them after editing or reordering pages.</p>
       <p>Word can reflow content across page boundaries, especially when a font is unavailable.</p>

@@ -27,6 +27,7 @@ this `link <https://pymupdf.readthedocs.io/en/latest/textpage.html>`_::
     }
 '''
 
+from itertools import groupby
 from unicodedata import bidirectional
 
 import pymupdf as fitz
@@ -210,74 +211,36 @@ class TextSpan(Element):
         return self._copy({id(self.chars): chars}).update_bbox(bbox)
 
 
-    def split(self, rect:Shape, horizontal:bool=True):
-        """Split span with the intersection: span-intersection-span.
+    def split(self, rect: Shape, horizontal: bool = True) -> list["TextSpan"]:
+        """Apply a decoration to matching glyphs without changing logical text order."""
+        if not self.chars or not rect.bbox.intersects(self.bbox):
+            return [self]
 
-        Args:
-            rect (Shape): Target shape to split this text span.
-            horizontal (bool, optional): Text direction. Defaults to True.
+        # Mixed-direction text can put several disjoint runs of matching
+        # characters inside one physical rectangle. A first index and a count
+        # would style unrelated text in between and skip later matches.
+        matches = lambda char: char.contained_in_rect(rect, horizontal)
+        groups = [(matched, list(chars)) for matched, chars in groupby(self.chars, matches)]
+        if not any(matched for matched, _ in groups):
+            return [self]
 
-        Returns:
-            list: Split text spans.
-        """
-        # any intersection in this span?
-        # NOTE: didn't consider the case that an underline is out of a span
-        intsec = rect.bbox & self.bbox
-
-        # no, then add this span as it is
-        # Note the case bool(intsec)=True but intsec.get_area()=0
-        if intsec.is_empty: return [self]
-
-        # yes, then split spans:
-        # - add new style to the intersection part
-        # - keep the original style for the rest
-        split_spans = [] # type: list[TextSpan]
-
-        # expand the intersection area, e.g. for strike through line,
-        # the intersection is a `line`, i.e. a rectangle with very small height,
-        # so expand the height direction to span height
-        if horizontal:
-            intsec.y0 = self.bbox.y0
-            intsec.y1 = self.bbox.y1
-        else:
-            intsec.x0 = self.bbox.x0
-            intsec.x1 = self.bbox.x1
-
-        # calculate chars in the format rectangle
-        # combine an index with enumerate(), so the second element is the char
-        f = lambda items: items[1].contained_in_rect(rect, horizontal)
-        index_chars = list(filter(f, enumerate(self.chars)))
-
-        # then we get target chars in a sequence
-        pos = index_chars[0][0] if index_chars else -1 # start index -1 if nothing found
-        length = len(index_chars)
-        pos_end = max(pos+length, 0) # max() is used in case: pos=-1, length=0
-
-        # split span with the intersection: span-intersection-span
-        # left part if exists
-        if pos > 0:
+        spans = []
+        changed = False
+        for matched, chars in groups:
+            # Keep the line height for thin rules. Read the other axis from
+            # the actual glyphs so a subsequent link finds the right fragment
+            # even when the first character sits on the right or at the top.
             if horizontal:
-                bbox = (self.bbox.x0, self.bbox.y0, intsec.x0, self.bbox.y1)
+                bbox = (min(c.bbox.x0 for c in chars), self.bbox.y0,
+                        max(c.bbox.x1 for c in chars), self.bbox.y1)
             else:
-                bbox = (self.bbox.x0, intsec.y1, self.bbox.x1, self.bbox.y1)
-            split_spans.append(self._fragment(self.chars[:pos], bbox))
-
-        # middle intersection part if exists
-        if length > 0:
-            bbox = (intsec.x0, intsec.y0, intsec.x1, intsec.y1)
-            split_span = self._fragment(self.chars[pos:pos_end], bbox)
-            split_span._parse_text_format(rect, horizontal)  # update style
-            split_spans.append(split_span)
-
-        # right part if exists
-        if pos_end < len(self.chars):
-            if horizontal:
-                bbox = (intsec.x1, self.bbox.y0, self.bbox.x1, self.bbox.y1)
-            else:
-                bbox = (self.bbox.x0, self.bbox.y0, self.bbox.x1, intsec.y0)
-            split_spans.append(self._fragment(self.chars[pos_end:], bbox))
-
-        return split_spans
+                bbox = (self.bbox.x0, min(c.bbox.y0 for c in chars),
+                        self.bbox.x1, max(c.bbox.y1 for c in chars))
+            span = self._fragment(chars, bbox)
+            if matched and span._parse_text_format(rect, horizontal):
+                changed = True
+            spans.append(span)
+        return spans if changed else [self]
 
 
     def _parse_text_format(self, rect:Shape, horizontal:bool=True):
