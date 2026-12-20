@@ -146,6 +146,10 @@ Use `ocr=2` to read an existing hidden text layer. The default `ocr=0` keeps
 visible text and images. See the [scan example](https://pdf2docx.transmute.sh/reference/#scans)
 for language settings and limitations.
 
+The development branch also detects right-to-left paragraphs and applies
+Word’s complex script fonts to Arabic and Hebrew. Try the
+[bilingual example](https://pdf2docx.transmute.sh/reference/#troubleshooting).
+
 PDF layout reconstruction is approximate. Fonts, rotation and complex tables
 can affect the result. On the
 development branch, set `font_substitutions={"Helvetica": "Arial"}` to

@@ -21,7 +21,7 @@ SITE = ROOT / "build" / "site"
 
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
-    files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf")
+    files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf", "bilingual.pdf")
     data = {name: (SITE / name).read_bytes() for name in files}
     with fitz.open(stream=data["photo.pdf"], filetype="pdf") as scan:
         if scan[0].get_text().strip() or not scan[0].get_images():
@@ -91,6 +91,10 @@ def verify(folder, sources, code):
             titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
             if titles != ["Energy production"]:
                 raise ValueError(f"Unexpected sample headings: {titles}")
+        if path.name == "bilingual.docx":
+            labels = [p.text for p in doc.paragraphs if p._p.xpath("./w:pPr/w:bidi")]
+            if labels != ["דוח 2026", "تقرير 2026"]:
+                raise ValueError("Unexpected labels in the bilingual example")
         if path.name == "recognized.docx":
             lines = [" ".join(p.text.split()) for p in doc.paragraphs if p.text.strip()]
             if lines != ["Monthly report", "Total output 371 kWh", "North station 2026"]:

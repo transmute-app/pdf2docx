@@ -27,6 +27,8 @@ this `link <https://pymupdf.readthedocs.io/en/latest/textpage.html>`_::
     }
 '''
 
+from unicodedata import bidirectional
+
 import pymupdf as fitz
 from docx.shared import Pt, RGBColor
 from docx.oxml.ns import qn
@@ -364,7 +366,7 @@ class TextSpan(Element):
         return span
 
 
-    def make_docx(self, paragraph):
+    def make_docx(self, paragraph, *, rtl_paragraph=False):
         '''Add text span to a docx paragraph, and set text style, e.g.
         font, color, underline, hyperlink, etc.
 
@@ -385,13 +387,13 @@ class TextSpan(Element):
             docx_run = paragraph.add_run(self.text)
 
         # set text style, e.g. font, underline and highlight
-        self._set_text_format(docx_run)
+        self._set_text_format(docx_run, rtl_paragraph=rtl_paragraph)
 
         if self.char_spacing:
             docx.set_char_spacing(docx_run, self.char_spacing)
 
 
-    def _set_text_format(self, docx_run):
+    def _set_text_format(self, docx_run, *, rtl_paragraph=False):
         '''Set text format for ``python-docx.run`` object.'''
         # set style
         # https://python-docx.readthedocs.io/en/latest/api/text.html#docx.text.run.Font
@@ -428,6 +430,13 @@ class TextSpan(Element):
         # if the font size doesn't meet this condition.
         font_size = round(self.size*2)/2.0
         docx_run.font.size = Pt(font_size)
+        if rtl_paragraph or not self.text.isascii():
+            # Digits may be separate spans. They also inherit the complex
+            # script size in a bidi paragraph, even when written left to right.
+            directions = {bidirectional(c) for c in self.text}
+            has_rtl = bool(directions & {"R", "AL"})
+            if rtl_paragraph or has_rtl:
+                docx.set_complex_script(docx_run, rtl=has_rtl and "L" not in directions)
 
         # adjust by set scaling
         scale = self.size / (font_size or self.size or 1)
