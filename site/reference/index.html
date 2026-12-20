@@ -204,6 +204,9 @@ with Converter("borderless.pdf") as pdf:
         print(table[0])</code></pre>
       <div class="snippet"><code>pdf2docx table borderless.pdf --extract_stream_table=True --csv=borderless.csv</code></div>
       <p>Compare the <a href="../borderless.csv" download>CSV output</a> with the PDF. The first row contains three column names. The page number stays out of the grid. In a financial statement, a short heading such as “Expenses” can appear in the first column with empty amount cells. A fresh row of years and currency units after a gap can start another table. Check the headings and totals against the PDF before combining rows.</p>
+      <dl>
+        <dt><code>list_not_table</code></dt><dd>Defaults to <code>True</code>. A bullet next to a line of text starts a separate paragraph with an editable marker. If your document uses bullets in the first column of a borderless table, try <code>False</code> to let the table parser handle those rows.</dd>
+      </dl>
       <h3 id="tables-only">Save just the tables in Word</h3>
       <p>Compare the <a href="../report.pdf" download>sample report</a> with its <a href="../tables.docx" download>tables-only Word file</a>. The editable grid keeps its borders, header styling and cell contents. The title, chart and surrounding text are omitted.</p>
       <pre><code>from pdf2docx import Converter
@@ -306,12 +309,14 @@ with Converter("report.pdf") as pdf:
         <dt><code>image_max_dpi</code></dt><dd>Defaults to <code>0</code> for native dimensions. A positive limit downsamples large images and never enlarges small ones.</dd>
         <dt><code>image_jpeg_quality</code></dt><dd>Choose 1 to 100 for JPEG encoding. The default is 95. Lower values favor smaller files.</dd>
         <dt><code>image_png_compress_level</code></dt><dd>Choose 0 to 9. Higher levels spend more time compressing the same pixels. Defaults to 6.</dd>
-        <dt><code>list_not_table</code></dt><dd>Defaults to <code>True</code>. A bullet next to a line of text starts a separate paragraph with an editable marker. If your document uses bullets in the first column of a borderless table, try <code>False</code> to let the table parser handle those rows.</dd>
         <dt><code>ignore_images</code></dt><dd>Set to <code>True</code> to skip bitmap images and vector pictures, including detected bar charts. Text, captions, chart labels and lines used to recognize tables can still appear. An image-only page may be blank. Skipping large photos can save time, but laying out hundreds of chart labels individually can take longer. The default is <code>False</code>.</dd>
         <dt><code>rasterize_bar_charts</code></dt><dd>Defaults to <code>True</code>. Dense bar charts with their own background become pictures. The chart labels also appear in the picture’s alt text. Set this to <code>False</code> to keep individual labels available to the layout and table parsers.</dd>
         <dt><code>min_svg_gap_dx</code> and <code>min_svg_gap_dy</code></dt><dd>Set the horizontal and vertical gaps that separate vector graphics, in points. The defaults are 15 and 2. Marks separated by less than the chosen gap form a single drawing. Set either option to <code>0</code> to split at any visible gap on that axis while keeping touching pixels together.</dd>
         <dt><code>clip_image_res_ratio</code></dt><dd>Scales rendered graphics relative to 72 DPI. The default of 4 renders at 288 DPI.</dd>
       </dl>
+      <h3>Printer marks and small labels</h3>
+      <p>When a page has matching crop marks at all four corners, the converter can anchor clear strips of registration marks and color bars at their original positions. This keeps the marks out of the text and tables. Set <code>ignore_images=True</code> to omit these pictures. For a print proof, compare the marks and text sizes with the original PDF.</p>
+      <p>Some print drivers store full-size letters as fractions of a point. The converter checks embedded TrueType font measurements to recover readable text. On small blank pages, the margins leave at least half the width and height available for typing.</p>
       <h3 id="equations">Keep a displayed formula together</h3>
       <p>Try the default conversion first if you need editable symbols. On <code>main</code>, the converter can recover missing characters from glyph names in embedded fonts. It measures large TeX operators such as ∑ and ∫ to place them with their equation. Check the limits and subscripts in Word, especially if the original font is unavailable.</p>
       <p>When a fraction turns into a table or a brace disappears, try <code>rasterize_equations=True</code> on the development branch. Compare the <a href="../mean.pdf" download>sample PDF</a> with its <a href="../mean.docx" download>Word document</a>.</p>
