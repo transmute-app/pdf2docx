@@ -129,6 +129,12 @@ def _run_workers(jobs):
 def parse_in_workers(converter, indexes, settings):
     if settings["debug"]:
         raise ValueError("Debug mode cannot run with multiprocessing")
+    converter._check_worker_source()
+    if converter.fitz_doc.is_dirty:
+        # Reopening a path or the original bytes would silently discard edits.
+        # Keep the live document and avoid saving it or resetting its dirty flag.
+        converter._parse_for_output(0, None, indexes, settings)
+        return
     with TemporaryDirectory(prefix="pdf2docx-") as folder:
         scratch = Path(folder)
         source = converter.filename_pdf
@@ -145,6 +151,7 @@ def parse_in_workers(converter, indexes, settings):
             labels = {idx: running[idx] for idx in segment if idx in running}
             jobs.append((_parse_segment, (source, converter.password, segment, settings, labels, path)))
         _run_workers(jobs)
+        converter._check_worker_source()
 
         def results():
             for path in paths:
