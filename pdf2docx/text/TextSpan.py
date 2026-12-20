@@ -131,8 +131,7 @@ class TextSpan(Element):
             self.size *= self.bbox.width / new_length
 
         # estimate occupied rect when added with TextWriter
-        x0, y0, x1, y1 = self.bbox
-        tw = fitz.TextWriter((0, 0, x1, y1))
+        tw = fitz.TextWriter((0, 0, self.bbox.x1, self.bbox.y1))
         rect, _ = tw.append(
             self.chars[0].origin, # the bottom left point of the first character
             self.text,
@@ -146,12 +145,11 @@ class TextSpan(Element):
         buff = (rect.height-self.size)/2.0
         y0 = rect.y0 + buff
         y1 = rect.y1 - buff
-        self.update_bbox((x0, y0, x1, y1))
+        self.update_bbox((self.bbox.x0, y0, self.bbox.x1, y1))
 
         # update contained char bbox
         for char in self.chars:
-            x0, _, x1, _ = char.bbox
-            char.update_bbox((x0, y0, x1, y1))
+            char.update_bbox((char.bbox.x0, y0, char.bbox.x1, y1))
 
 
     def add(self, char:Char):

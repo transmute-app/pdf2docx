@@ -5,7 +5,7 @@
 
 import pymupdf as fitz
 from ..common.Element import Element
-from ..common.share import RectType
+from ..common.share import RectType, rect_coords
 from ..common import constants
 from ..shape.Shape import Shape, Stroke
 from ..shape.Shapes import Shapes
@@ -50,7 +50,7 @@ class CellStructure:
             v_strokes (dict): A dict of x-coordinates v.s. vertical strokes, e.g. 
                 ``{x0: [v1,v2,..], x1: [v3,v4,...]}``
         '''
-        x0, y0, x1, y1 = self.merged_bbox
+        x0, y0, x1, y1 = rect_coords(self.merged_bbox)
         top = self._get_border_stroke(h_strokes[y0], 'row')
         bottom = self._get_border_stroke(h_strokes[y1], 'row')
         left = self._get_border_stroke(v_strokes[x0], 'col')
@@ -72,7 +72,7 @@ class CellStructure:
         w_left = left.width
 
         # modify the cell bbox from border center to inner region
-        x0, y0, x1, y1 = self.merged_bbox
+        x0, y0, x1, y1 = rect_coords(self.merged_bbox)
         inner_bbox = (x0+w_left/2.0, y0+w_top/2.0, x1-w_right/2.0, y1-w_bottom/2.0)
         target = Element().update_bbox(inner_bbox)
 
@@ -490,7 +490,7 @@ class TableStructure:
             * direction (str): Either ``top`` or ``bottom`` or ``left`` or ``right``.
         '''
         # target / real borders
-        bbox = list(table_bbox.bbox)
+        bbox = list(rect_coords(table_bbox.bbox))
         if direction=='top':
             idx = 1
             current = min(borders)

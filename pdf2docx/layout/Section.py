@@ -25,6 +25,7 @@ from docx.shared import Pt
 from ..common.constants import MIN_LINE_SPACING
 from ..common.docx import current_section, reset_paragraph_format, set_columns
 from ..common.Collection import BaseCollection
+from ..common.share import rect_coords
 from .Column import Column
 
 
@@ -51,7 +52,7 @@ class Section(BaseCollection):
     def store(self):
         '''Store parsed section layout in dict format.'''
         return {
-            'bbox'   : tuple([x for x in self.bbox]),
+            'bbox'   : rect_coords(self.bbox),
             'num_cols'   : self.num_cols,
             'separator'  : self.separator,
             'space'  : self.space,

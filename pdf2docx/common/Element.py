@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import copy
 import pymupdf as fitz
-from .share import IText
+from .share import IText, rect_coords
 from . import constants
 
 
@@ -31,8 +31,8 @@ class Element(IText):
     @classmethod
     def pure_rotation_matrix(cls):
         '''Pure rotation matrix used for calculating text direction after rotation.'''
-        a, b, c, d, _, _ = cls._rotation.get()
-        return fitz.Matrix(a,b,c,d,0,0)
+        matrix = cls._rotation.get()
+        return fitz.Matrix(matrix.a, matrix.b, matrix.c, matrix.d, 0, 0)
 
 
     def __init__(self, raw: dict | None = None, parent=None):
@@ -59,7 +59,7 @@ class Element(IText):
         return bool(self.bbox)
 
 
-    def __repr__(self): return f'{self.__class__.__name__}({tuple(self.bbox)})'
+    def __repr__(self): return f'{self.__class__.__name__}({rect_coords(self.bbox)})'
 
 
     # ------------------------------------------------
@@ -107,7 +107,9 @@ class Element(IText):
             rect (fitz.Rect or list): bbox-like ``(x0, y0, x1, y1)``,
                 in real page CS (with rotation considered).
         '''
-        self.bbox = fitz.Rect([round(x,1) for x in rect])
+        if isinstance(rect, (fitz.Rect, fitz.IRect)):
+            rect = rect_coords(rect)
+        self.bbox = fitz.Rect([round(x, 1) for x in rect])
         return self
 
 
@@ -166,7 +168,10 @@ class Element(IText):
             fitz.Rect: Union bbox or None.
         """
         bbox_1 = self.bbox
-        bbox_2 = e.bbox if hasattr(e, 'bbox') else fitz.Rect(e)
+        if isinstance(e, fitz.Rect):
+            bbox_2 = e
+        else:
+            bbox_2 = e.bbox if hasattr(e, 'bbox') else fitz.Rect(e)
 
         # areas
         b = bbox_1 & bbox_2
@@ -285,7 +290,7 @@ class Element(IText):
     # ------------------------------------------------
     def store(self):
         '''Store properties in raw dict.'''
-        return { 'bbox': tuple(x for x in self.bbox) }
+        return { 'bbox': rect_coords(self.bbox) }
 
 
     def plot(self, page, stroke: tuple = (0, 0, 0), width: float = 0.5,

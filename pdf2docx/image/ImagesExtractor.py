@@ -9,6 +9,7 @@ Both raster images and vector graphics are considered:
 """
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from contextlib import ExitStack, contextmanager
 import math
@@ -20,7 +21,7 @@ from .ImageSettings import ImageSettings
 from .MrcLayers import extract_mrc_layers
 from .TaggedImages import image_descriptions
 from ..common.Collection import Collection
-from ..common.share import BlockType
+from ..common.share import BlockType, rect_coords
 from ..common.algorithm import recursive_xy_cut, inner_contours, xy_project_profile
 
 
@@ -133,7 +134,7 @@ class ImagesExtractor:
         source_bbox = bounds if bbox is None else bounds & bbox
         if source_bbox.is_empty:
             raise ValueError("The image clip must intersect the page")
-        display_bbox = tuple(source_bbox * self._page.rotation_matrix)
+        display_bbox = rect_coords(source_bbox * self._page.rotation_matrix)
         if keep_text:
             ratio = clip_image_res_ratio
             if self._image_settings.image_max_dpi:
@@ -473,7 +474,7 @@ class ImagesExtractor:
         ):
             return {
                 "type": BlockType.IMAGE.value,
-                "bbox": tuple(bbox),
+                "bbox": rect_coords(bbox),
                 "width": extracted["width"],
                 "height": extracted["height"],
                 "image": extracted["image"],
@@ -519,7 +520,7 @@ class ImagesExtractor:
             else:
                 raw = self._restore_bilevel_png_depth(raw, depth)
                 raw["flip_v"] = first.flip_v
-                display_bbox = tuple(bbox * self._page.rotation_matrix)
+                display_bbox = rect_coords(bbox * self._page.rotation_matrix)
                 raw = self._image_settings.apply(
                     raw, -(self._page.rotation + first.rotation), display_bbox
                 )
@@ -588,7 +589,7 @@ class ImagesExtractor:
         return groups
 
     @staticmethod
-    def _to_raw_dict(image: fitz.Pixmap, bbox: fitz.Rect):
+    def _to_raw_dict(image: fitz.Pixmap, bbox: fitz.Rect | fitz.IRect | Sequence[float]):
         """Store Pixmap ``image`` to raw dict.
 
         Args:
@@ -609,7 +610,7 @@ class ImagesExtractor:
             image = fitz.Pixmap(fitz.csRGB, image)
         return {
             "type": BlockType.IMAGE.value,
-            "bbox": tuple(bbox),
+            "bbox": rect_coords(bbox),
             "width": image.width,
             "height": image.height,
             "image": image.tobytes(),

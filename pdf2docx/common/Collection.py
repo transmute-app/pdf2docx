@@ -9,7 +9,7 @@ from math import isfinite
 import pymupdf as fitz
 from .constants import ALIGNMENT_EPSILON
 from .Element import Element
-from .share import (IText, TextDirection)
+from .share import IText, TextDirection, rect_coords
 from .algorithm import (rectangle_connections, graph_bfs)
 
 
@@ -44,7 +44,7 @@ class BaseCollection:
         rect = fitz.Rect()
         for instance in self._instances:
             rect |= instance.bbox
-        return fitz.Rect([round(x,1) for x in rect]) # NOTE: round to avoid digital error
+        return fitz.Rect([round(x, 1) for x in rect_coords(rect)]) # NOTE: round to avoid digital error
 
 
     def append(self, instance): 

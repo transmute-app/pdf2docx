@@ -5,7 +5,7 @@ from collections.abc import Sequence
 import pymupdf as fitz
 from docx.shared import Pt
 from ..common.Element import Element
-from ..common.share import TextDirection, rgb24
+from ..common.share import TextDirection, rect_coords, rgb24
 from ..layout.Layout import Layout
 from ..common import docx
 
@@ -44,7 +44,7 @@ class Cell(Layout):
     @property
     def working_bbox(self):
         '''Inner bbox with border excluded.'''
-        x0, y0, x1, y1 = self.bbox
+        x0, y0, x1, y1 = rect_coords(self.bbox)
         w_top, w_right, w_bottom, w_left = self.border_width
         bbox = (x0+w_left/2.0, y0+w_top/2.0, x1-w_right/2.0, y1-w_bottom/2.0)
         return Element().update_bbox(bbox).bbox # convert to fitz.Rect
@@ -150,8 +150,7 @@ class Cell(Layout):
         # cell width (cell height is set by row height)
         # ---------------------
         # experience: width of merged cells may change if not setting width for merged cells
-        x0, y0, x1, y1 = self.bbox
-        docx_cell.width = Pt(x1-x0)
+        docx_cell.width = Pt(self.bbox.width)
 
         # insert contents
         # NOTE: there exists an empty paragraph already in each cell, which should be deleted

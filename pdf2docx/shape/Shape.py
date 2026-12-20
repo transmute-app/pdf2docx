@@ -251,8 +251,8 @@ class Stroke(Shape):
     def store(self):
         res = super().store()
         res.update({
-            'start': tuple(self._start),
-            'end': tuple(self._end),
+            'start': (self.x0, self.y0),
+            'end': (self.x1, self.y1),
             'width': self.width
         })
         return res
@@ -261,9 +261,7 @@ class Stroke(Shape):
     def _to_rect(self):
         '''Convert centerline to rectangle shape.'''
         h = self.width / 2.0
-        x0, y0 = self._start
-        x1, y1 = self._end        
-        return (x0-h, y0-h, x1+h, y1+h)
+        return (self.x0 - h, self.y0 - h, self.x1 + h, self.y1 + h)
 
 
 class Fill(Shape):
