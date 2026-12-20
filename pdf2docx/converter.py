@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import AnyStr, IO, Union
+from weakref import ref
 
 import pymupdf as fitz
 from docx import Document
@@ -44,19 +45,27 @@ class Converter:
     '''
 
     def __init__(
-        self, pdf_file: str | os.PathLike[str] = None, password: str = None, stream: bytes = None
+        self, pdf_file: str | os.PathLike[str] | None = None, password: str | None = None,
+        stream: bytes | bytearray | BytesIO | None = None
     ):
         '''Initialize fitz object with given pdf file path.
 
         Args:
             pdf_file (str or path-like): pdf file path.
-            stream   (bytes): pdf file in memory.
+            stream (bytes, bytearray or BytesIO): PDF data in memory. A buffer is read
+                from the beginning without changing its position or taking ownership.
             password (str): Password for encrypted pdf. Default to None if not encrypted.
         '''
         # fitz object
         self.filename_pdf = os.fspath(pdf_file) if pdf_file else None
         self._source_path = Path(os.fsdecode(self.filename_pdf)).absolute() if self.filename_pdf else None
         self.password = str(password or "")
+
+        # Refer to the caller's buffer only for identity checks. PyMuPDF
+        # uses the bytes, so callers may close or release the buffer early.
+        self._source_buffer = ref(stream) if isinstance(stream, BytesIO) else None
+        if isinstance(stream, BytesIO):
+            stream = stream.getvalue()
 
         if not pdf_file and not stream:
             raise ValueError("Either pdf_file or stream must be given.")
@@ -301,8 +310,11 @@ class Converter:
         logger.info("[2-3/4] Analyzing and parsing pages...")
         self._pages.parse(self.fitz_doc, finalize=True, **settings)
 
-    def _check_destination(self, destination):
-        check_destinations(self._source_path, destination)
+    def _check_destination(self, destination, *others):
+        if (destination is not None and self._source_buffer is not None
+                and destination is self._source_buffer()):
+            raise ValueError("The output must differ from the source PDF")
+        check_destinations(self._source_path, destination, *others)
 
 
     def make_docx(self, filename_or_stream=None, *, on_progress=None, **kwargs):
@@ -324,7 +336,7 @@ class Converter:
         if not parsed_pages:
             raise ConversionException('No parsed pages. Please parse page first.')
 
-        if not filename_or_stream:
+        if filename_or_stream is None:
             if self.filename_pdf:
                 filename_or_stream = os.path.splitext(self.filename_pdf)[0] + ".docx"
             else:
@@ -437,7 +449,7 @@ class Converter:
         plots = (Path(debug_pdf) if debug_pdf is not None else
                  source.with_name(f"debug_{source.stem}.pdf"))
         layout = Path(layout_file) if layout_file is not None else source.with_name("layout.json")
-        check_destinations(self._source_path, docx_filename, plots, layout)
+        self._check_destination(docx_filename, plots, layout)
         targets = [plots, layout]
         if file_output:
             targets.append(word)

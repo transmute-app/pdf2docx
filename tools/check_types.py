@@ -15,6 +15,9 @@ def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
     options: ConversionSettings = {"page_bookmarks": True, "line_numbers": "word", "ocr": 1, "ocr_language": "eng"}
     parse(path, path.with_suffix(".docx"), pages=(1, 3), zero_based_index=False, **options)
 
+    with Converter(stream=BytesIO(pdf)) as buffered:
+        buffered.convert(BytesIO())
+
     with Converter(stream=pdf) as converter:
         converter.convert(BytesIO(), pages=(idx for idx in range(3)), **options)
         converter.convert_batched(BytesIO(), batch_size=2)
