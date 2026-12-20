@@ -215,8 +215,12 @@ class Border:
         # skip if not in valid range of a border
         if not self.is_valid(value): return
 
-        # skip if not span in the border direction
-        if low_pos > self._LBorder.URange and upper_pos < self._UBorder.LRange: return
+        # The stroke must reach both ends of this cell, even when it
+        # spans several columns or rows. A rule in a neighboring cell
+        # must not divide a merged label or transfer its color here.
+        if (low_pos > self._LBorder.URange + constants.MINOR_DIST
+                or upper_pos < self._UBorder.LRange - constants.MINOR_DIST):
+            return
 
         # now, finalize current border
         # NOTE: set border properties only if finalized by value successfully
@@ -383,12 +387,12 @@ class Borders(BaseCollection):
         v_borders = list(filter(lambda border: border.is_vertical, self._instances))
 
         # group h-borders
-        raw_borders_map = defaultdict(list)
+        raw_borders_map = defaultdict(set)
         h_range_set = set()
         for border in h_borders:
             h_range = (border.LRange, border.URange)
             h_range_set.add(h_range)
-            raw_borders_map[border.get_boundary_borders].append(h_range)
+            raw_borders_map[border.get_boundary_borders()].add(h_range)
 
         # sort v-borders and try to add dummy h-borders between adjacent v-borders
         v_borders.sort(key=lambda border: border.value)
@@ -405,7 +409,7 @@ class Borders(BaseCollection):
             upper_bound = min(left_u_border.URange, right_u_border.URange)
 
             # add dummy border if not exist
-            raw_borders = raw_borders_map.get((left,right), []) # existed borders
+            raw_borders = raw_borders_map.get((left, right), set()) # existed borders
             for h_range in h_range_set:
                 # ignore if existed
                 if h_range in raw_borders: continue
