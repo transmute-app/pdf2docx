@@ -22,6 +22,7 @@ class ParseSettings(TypedDict, total=False):
     tessdata: PathInput | None
     sort: bool
     headers_footers: Literal["off", "word", "remove"]
+    line_numbers: Literal["off", "word", "remove"]
     page_bookmarks: bool
     heading_styles: Literal["off", "outline"]
     ignore_page_error: bool

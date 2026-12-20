@@ -20,6 +20,10 @@ def _page(raw, index):
     for key in ("sections", "floats", "margin_labels"):
         if not isinstance(raw.get(key, []), list):
             raise ValueError(f"Invalid {key} on layout page {index}")
+    if "line_number_start" in raw:
+        first = raw["line_number_start"]
+        if type(first) is not int or not 1 <= first <= 32768:
+            raise ValueError(f"Invalid line_number_start on layout page {index}")
     running = raw.get("running", {})
     rules = raw.get("running_rules", {})
     if (not isinstance(running, dict) or not isinstance(rules, dict)

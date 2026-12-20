@@ -47,7 +47,7 @@ from ..table.extract import ExtractedTable, describe_table, selected_tables
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
-from ..common.docx import (add_margin_label, add_section, current_section, record_page_start,
+from ..common.docx import (add_margin_label, add_section, current_section, record_page_start, set_line_numbering,
                            set_columns)
 from ..text.Line import Line
 from .BasePage import BasePage
@@ -101,6 +101,7 @@ class Page(BasePage):
         # floating images are separate node under page
         self.float_images = float_images or BaseCollection()
         self.margin_labels = []
+        self.line_number_start: int | None = None
         self.running = {}
         self.running_rules = {}
 
@@ -123,6 +124,8 @@ class Page(BasePage):
             'footer'  : self.footer,
             'floats'  : self.float_images.store()
         }
+        if self.line_number_start is not None:
+            res["line_number_start"] = self.line_number_start
         if self.running_rules:
             res["running_rules"] = {key: value.copy() for key, value in self.running_rules.items()}
         if self.running:
@@ -155,6 +158,7 @@ class Page(BasePage):
         self.running = {role: [Line(line) for line in row]
                         for role, row in data.get("running", {}).items()
                         if role in ("header", "footer")}
+        self.line_number_start = data.get("line_number_start")
         self.margin_labels = [Line(line) for line in data.get("margin_labels", [])]
 
         # Suppose layout is finalized when restored; otherwise, set False explicitly
@@ -228,6 +232,7 @@ class Page(BasePage):
         # New Word sections inherit the previous page's columns. Reset the
         # initial page section even when it is blank or starts with a spacer.
         set_columns(section, [self.width])
+        set_line_numbering(doc, section, self.line_number_start)
 
         # page size
         section.page_width  = Pt(self.width)

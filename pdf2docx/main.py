@@ -35,6 +35,7 @@ class PDF2DOCX:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
+            line_numbers (str, optional): 'word' or 'remove' for numbered manuscripts.
             page_bookmarks (bool, optional): Mark each source page with a Word bookmark.
             tables_only (bool, optional): Only write pages with tables and omit surrounding text.
             extract_stream_table (bool, optional): Include inferred tables in tables-only output.

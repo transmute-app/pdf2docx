@@ -48,6 +48,44 @@ def _property(parent, tag, *successors):
     return node
 
 
+def set_line_numbering(document, section, first):
+    """Reset inherited numbering at each source page boundary."""
+    props = section._sectPr
+    if first is None:
+        previous = props.find(qn("w:lnNumType"))
+        if previous is not None:
+            props.remove(previous)
+        return
+    document.part._pdf2docx_numbered_lines = True
+    node = _property(props, "w:lnNumType", "w:pgNumType", "w:cols", "w:docGrid")
+    # Word's start attribute counts how many numbers to skip before line one.
+    node.set(qn("w:start"), str(first - 1))
+    node.set(qn("w:countBy"), "1")
+    node.set(qn("w:restart"), "newSection")
+
+
+def finish_line_numbering(document):
+    """Keep numbering off unnumbered sections, including in LibreOffice.
+
+    Some readers apply line numbering to the entire document. Walk body
+    paragraphs backwards because a section ends with its properties.
+    """
+    if not getattr(document.part, "_pdf2docx_numbered_lines", False):
+        return
+    body = document.element.body
+    numbered = body.sectPr.find(qn("w:lnNumType")) is not None
+    for paragraph in body.iterchildren(qn("w:p"), reversed=True):
+        props = paragraph.pPr
+        if props is not None and props.sectPr is not None:
+            numbered = props.sectPr.find(qn("w:lnNumType")) is not None
+        elif numbered:
+            continue
+        # Skip separator paragraphs as well, even on numbered pages.
+        _property(paragraph.get_or_add_pPr(), "w:suppressLineNumbers", "w:tabs",
+                  "w:autoSpaceDE", "w:autoSpaceDN", "w:bidi", "w:spacing",
+                  "w:ind", "w:jc", "w:textDirection", "w:sectPr")
+
+
 def set_equal_columns(section, num=2, space=0):
     """Set section column count and space. All the columns have same width.
 

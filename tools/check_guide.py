@@ -22,7 +22,7 @@ SITE = ROOT / "build" / "site"
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
     files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf", "bilingual.pdf",
-             "rendered.pdf", "mean.pdf")
+             "rendered.pdf", "mean.pdf", "manuscript.pdf")
     data = {name: (SITE / name).read_bytes() for name in files}
     with fitz.open(stream=data["photo.pdf"], filetype="pdf") as scan:
         if scan[0].get_text().strip() or not scan[0].get_images():
@@ -93,6 +93,13 @@ def verify(folder, sources, code):
             wanted = [f"Page {i} of 3" for i in range(1, 4)] if path.name == "months.docx" else [""] * 3
             if footers != wanted:
                 raise ValueError("Unexpected monthly report page numbers")
+        if path.name in ("review.docx", "clean.docx"):
+            body = doc.element.body
+            text = "".join(body.xpath(".//w:t/text()"))
+            expected = ["57"] if path.name == "review.docx" else []
+            if (body.xpath(".//w:lnNumType/@w:start") != expected or "58" in text
+                    or "morning readings" not in text or "both visits" not in text):
+                raise ValueError("Unexpected manuscript numbering or text")
         if path.name == "marked.docx":
             names = doc.element.body.xpath(".//w:bookmarkStart/@w:name")
             if names != ["PdfPage1", "PdfPage3"] or len(doc.sections) != 2:
