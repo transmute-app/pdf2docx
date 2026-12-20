@@ -5,10 +5,10 @@ install:
 	$(PYTHON) -m pip install -e . -r requirements-dev.txt
 
 lint:
-	$(PYTHON) -m ruff check pdf2docx test
+	$(PYTHON) -m ruff check pdf2docx test tools
 
 test:
-	$(PYTHON) -m pytest --cov=pdf2docx --cov-report=term-missing
+	$(PYTHON) -m pytest --cov=pdf2docx --cov-report=term-missing --cov-precision=2 --cov-fail-under=93
 
 visual:
 	$(PYTHON) -m pytest -m visual -v

@@ -15,12 +15,13 @@ make check
 
 Run `make lint`, `make test` or `make build` to check one step. CI builds
 a wheel from the source archive and installs that wheel on Python 3.10–3.15.
-Each installation must pass the conversion tests, an 80% coverage floor,
+Each installation must pass the conversion tests, a 93% line coverage floor,
 dependency checks and a command-line conversion. A second Python 3.10 job
 pins each runtime dependency to its declared minimum. Keep one simple
 ``package>=version`` requirement per line in `requirements.txt`.
 
 The Linux Python 3.13 job also drives the desktop converter on a virtual display.
+With these additional tests, CI requires 96% line coverage.
 With Tk and Xvfb installed, run
 `PDF2DOCX_TEST_TK=1 xvfb-run -a python -m pytest test/test_gui_window.py`.
 The batch and startup tests run on every platform without a display.

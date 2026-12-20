@@ -4,11 +4,12 @@ from itertools import permutations
 from pathlib import Path
 from random import Random
 
+import numpy as np
 import pymupdf as fitz
 import pytest
 
 from pdf2docx import Converter
-from pdf2docx.common.algorithm import rectangle_connections
+from pdf2docx.common.algorithm import get_area, rectangle_connections, xy_project_profile
 
 
 def test_only_positive_area_counts():
@@ -89,3 +90,24 @@ def test_filled_intersections_keep_the_entire_row_in_one_grid():
         assert "针对性强" in fourth["rows"][-1][-1]
         assert "同类业绩" in fifth["rows"][-1][2]
         assert "评分标准" in fifth["rows"][-1][-1]
+
+
+@pytest.mark.parametrize("other", [
+    (-4, -3, 0, 1), (1, -4, 3, -2), (1, 2, 7, 8), (2, 2, 3, 3),
+    (-3, -3, 12, 12), (1.5, 2, 5.25, 6), (3, 1, 3, 2),
+])
+def test_shared_area_matches_page_geometry(other):
+    box = (0, 0, 5, 5)
+    overlap = (fitz.Rect(box) & fitz.Rect(other)).get_area()
+    assert get_area(box, other) == get_area(other, box) == overlap
+
+
+def test_projection_keeps_source_and_marks_only_occupied_rows_and_columns():
+    binary = np.array([[255, 0, 255], [0, 0, 0]], dtype=np.uint8)
+    image = np.repeat((255 - binary)[:, :, None], 3, axis=2)
+    profile = xy_project_profile(image, binary, gap=1, dw=3, dh=2)
+    assert profile.shape == (5, 7, 3)
+    np.testing.assert_array_equal(profile[3:, :3], image)
+    np.testing.assert_array_equal(profile[:2, :3, 0], [[255, 255, 255], [0, 255, 0]])
+    np.testing.assert_array_equal(profile[3:, 4:, 0], [[0, 0, 255], [255, 255, 255]])
+    assert np.all(profile[2, :] == 255) and np.all(profile[:, 3] == 255)

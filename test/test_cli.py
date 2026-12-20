@@ -1,5 +1,6 @@
 """Run commands through the package entry point, including Fire parsing."""
 
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import pymupdf
 import pytest
 
 from pdf2docx import parse
+from pdf2docx.main import PDF2DOCX, _command, main
 
 
 SAMPLE = Path(__file__).parent / "samples" / "demo-text.pdf"
@@ -163,7 +165,6 @@ def test_module_runs_workers_without_recursively_launching_cli(tmp_path):
 
 def test_keyboard_interrupt_is_exit_130(monkeypatch):
     import fire
-    from pdf2docx.main import main
 
     def cancel(*args, **kwargs):
         raise KeyboardInterrupt()
@@ -173,3 +174,72 @@ def test_keyboard_interrupt_is_exit_130(monkeypatch):
     with pytest.raises(SystemExit) as status:
         main()
     assert status.value.code == 130
+
+
+@pytest.mark.parametrize("mode", ["inspect", "compare"])
+def test_report_commands_use_one_based_inputs_and_zero_based_json(mode, tmp_path, capsys):
+    source = tmp_path / "source.pdf"
+    rendered = tmp_path / "output.pdf"
+    with pymupdf.open() as pdf:
+        pdf.new_page()
+        pdf.new_page().insert_text((45, 65), "Second")
+        pdf.save(source)
+        pdf.delete_page(0)
+        pdf.save(rendered)
+    if mode == "inspect":
+        PDF2DOCX.inspect(source, start=2, end=3, zero_based_index=False)
+    else:
+        PDF2DOCX.compare(source, rendered, pages=2, zero_based_index=False)
+    result = json.loads(capsys.readouterr().out)
+    assert result["page_count"] == 2
+    row, = result["pages"]
+    assert row["page_index"] == 1
+    if mode == "inspect":
+        assert row["visible_characters"] == 6
+    else:
+        assert row["rendered_page_index"] == 0
+        assert row["ssim"] == pytest.approx(1.0, abs=1e-5)
+
+
+@pytest.mark.parametrize("raw", [False, True])
+def test_command_wraps_only_expected_errors(raw, tmp_path):
+    missing = tmp_path / "not-present.pdf"
+    invoke = _command(PDF2DOCX.convert)
+    if raw:
+        with pytest.raises(pymupdf.FileNotFoundError):
+            invoke(missing, raw_exceptions=True)
+    else:
+        with pytest.raises(SystemExit, match="not-present.pdf") as error:
+            invoke(missing)
+        assert error.value.__suppress_context__
+
+    def unexpected():
+        raise RuntimeError("unexpected failure")
+
+    with pytest.raises(RuntimeError, match="unexpected failure"):
+        _command(unexpected)()
+
+
+@pytest.mark.parametrize("args, expected", [
+    (["--help"], ["--", "--help"]),
+    (["inspect", "missing.pdf", "-h"], ["inspect", "--", "--help"]),
+    (["compare", "a.pdf", "b.pdf", "--help"], ["compare", "--", "--help"]),
+])
+def test_help_removes_file_arguments(monkeypatch, args, expected):
+    import fire
+
+    calls = []
+    monkeypatch.setattr(sys, "argv", ["pdf2docx", *args])
+    monkeypatch.setattr(fire, "Fire", lambda commands, command, name: calls.append((command, name)))
+    main()
+    assert calls == [(expected, "pdf2docx")]
+
+
+def test_version_does_not_start_fire(monkeypatch, capsys):
+    import fire
+    from pdf2docx import __version__
+
+    monkeypatch.setattr(sys, "argv", ["pdf2docx", "-V"])
+    monkeypatch.setattr(fire, "Fire", lambda *a, **kw: pytest.fail("unexpected Fire invocation"))
+    main()
+    assert capsys.readouterr().out == f"transmute-pdf2docx {__version__}\n"

@@ -121,6 +121,13 @@ def test_table_command_writes_requested_pages_without_printing_data(report, tmp_
     assert not report.with_suffix(".docx").exists()
 
 
+def test_table_command_with_negative_selection_does_not_print_rows(report, tmp_path, capsys):
+    destination = tmp_path / "first.csv"
+    assert PDF2DOCX.table(report, csv=destination, pages=-2) is None
+    assert read(destination) == [["Month", "Change"], ["April", "-37"]]
+    assert capsys.readouterr().out == ""
+
+
 def test_command_requires_explicit_output_path(report):
     with pytest.raises(ValueError, match="output path"):
         PDF2DOCX.table(report, csv=True)
