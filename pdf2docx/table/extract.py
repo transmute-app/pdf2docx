@@ -13,7 +13,21 @@ class NestedTable(TypedDict):
     table: "ExtractedTable"
 
 
-class ExtractedTable(TypedDict):
+class TablePart(TypedDict):
+    """Original extent and half-open row range in a joined table."""
+
+    page_index: int
+    bbox: list[float]
+    row_start: int
+    row_end: int
+    skipped_header: bool
+
+
+class _Joined(TypedDict, total=False):
+    parts: list[TablePart]
+
+
+class ExtractedTable(_Joined):
     """A detected table in displayed PDF page coordinates, measured in points."""
 
     page_index: int

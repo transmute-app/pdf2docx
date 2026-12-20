@@ -93,6 +93,42 @@ def sample(path, *, nested=False):
         pdf.save(path, deflate=True)
 
 
+def continued_sample(output):
+    """Demonstrate a ruled table that carries over to the following page."""
+    source = output / "readings.pdf"
+    ink = (0.08, 0.14, 0.24)
+    rule = (0.67, 0.72, 0.79)
+    months = [*ROWS, ("July", "389 kWh", "113 kWh"), ("August", "340 kWh", "98 kWh")]
+    with pymupdf.open() as doc:
+        for first, rows in ((True, months[:4]), (False, months[4:])):
+            page = doc.new_page(width=420, height=300)
+            top = 132 if first else 36
+            if first:
+                page.insert_text((36, 43), "SOLAR   /   FIELD REPORT", fontsize=10,
+                                 color=(0.92, 0.22, 0.18), fontname="hebo")
+                page.insert_text((35, 103), "Monthly readings", fontsize=28,
+                                 color=ink, fontname="hebo")
+            for x in (36, 152, 268, 384):
+                page.draw_line((x, top), (x, top + len(rows) * 33), color=rule)
+            for i in range(len(rows) + 1):
+                y = top + 33 * i
+                page.draw_line((36, y), (384, y), color=rule)
+            for i, row in enumerate(rows):
+                for j, value in enumerate(row):
+                    page.insert_text((48 + 116 * j, top + 21 + 33 * i), value, fontsize=12,
+                                     color=ink, fontname="hebo" if first and not i else "helv")
+        doc.save(source, deflate=True)
+    with Converter(source) as pdf:
+        records = pdf.extract_tables(join_tables=True, include_metadata=True)
+        count = pdf.export_tables_csv(output / "readings.csv", join_tables=True)
+    if (count != 1 or len(records) != 1 or len(records[0].get("parts", ())) != 2
+            or records[0]["rows"] != [list(row) for row in months]):
+        raise ValueError("The monthly readings should form a single six-row table")
+    (output / "readings.json").write_text(
+        json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def nested_sample(output):
     source = output / "arrays.pdf"
     sample(source, nested=True)
@@ -195,6 +231,7 @@ def build():
         )
         preview(root / "report.pdf", output / "converted.png")
     nested_sample(output)
+    continued_sample(output)
     prepare_pages(output)
 
 

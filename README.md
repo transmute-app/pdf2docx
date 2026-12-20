@@ -59,6 +59,12 @@ with an apostrophe. Use `extract_tables()` for raw values and import data
 from unfamiliar PDFs as text in your spreadsheet application.
 [Download the sample CSV](https://pdf2docx.transmute.sh/report.csv).
 
+To combine matching ruled tables across consecutive pages, use
+`join_tables=True` in `extract_tables()` or `export_tables_csv()`.
+With `include_metadata=True`, joined results include the source pages,
+bounds and row ranges under `parts`.
+[Try the two-page example](https://pdf2docx.transmute.sh/reference/#tables).
+
 ### Errors on the development branch
 
 **Breaking change from 0.6.0.** Conversion now stops on the first page
