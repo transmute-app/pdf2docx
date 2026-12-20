@@ -17,6 +17,7 @@ from .errors import ConversionException, MakedocxException, checkpoint, conversi
 from .output import check_destinations, staged_files
 from .page.Page import Page
 from .page.Pages import Pages
+from .page.inspection import inspect_page
 from .page.layout import restore_layout
 from .selection import page_indexes
 from .settings import conversion_settings
@@ -76,6 +77,28 @@ class Converter:
     @property
     def pages(self): return self._pages
 
+
+    @property
+    def page_count(self) -> int:
+        """Total number of pages in the source, independent of page selection."""
+        return self._source_page_count
+
+    def inspect(self, start=0, end=None, pages=None, *, timeout=None, should_cancel=None):
+        """Report source page geometry, text counts, images and fonts.
+
+        Selection follows convert(). No OCR or layout analysis is performed.
+        The report is JSON-compatible and leaves previously parsed pages intact.
+        """
+        with conversion_limits(timeout, should_cancel):
+            self._authenticate()
+            selected = page_indexes(start, end, pages, self.page_count)
+            reports = []
+            settings = self.default_settings
+            for index in selected:
+                with page_operation(Page(id=index), "inspecting", settings):
+                    reports.append(inspect_page(self._fitz_doc[index]))
+            checkpoint()
+            return {"page_count": self.page_count, "pages": reports}
 
     @property
     def skipped_pages(self) -> tuple[int, ...]:

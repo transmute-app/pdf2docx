@@ -144,6 +144,10 @@ def run(code, sources):
         )
         if result.returncode:
             raise RuntimeError(result.stderr.decode(errors="replace"))
+        if code == "pdf2docx inspect photo.pdf":
+            report = json.loads(result.stdout)
+            if report["page_count"] != 1 or report["pages"][0]["kind"] != "image":
+                raise ValueError("Expected a single image-only page")
         verify(folder, sources, code)
         return True
 

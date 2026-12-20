@@ -120,6 +120,24 @@ with Converter("months.pdf") as pdf:
       <p>Text links with a known destination page jump to the start of that page’s content in Word. This includes links in tables and links across batches. A link to an omitted page keeps its text without a broken jump. Exact positions within a page and PDF zoom levels are not carried over.</p>
       <p>In a linked table of contents, a dotted line between a title and its page number can become a Word tab leader. The dots adjust when you edit the title. The printed page numbers remain text, so check them after editing or reordering pages.</p>
       <p>Word can reflow content across page boundaries, especially when a font is unavailable.</p>
+      <h3 id="inspection">Inspect a PDF before conversion</h3>
+      <p>Try <a href="../photo.pdf" download>photo.pdf</a>. Its single page contains an image and no extractable text. Use <code>page_count</code> for the total or <code>inspect()</code> for a report on the selected pages. Neither runs OCR or builds a Word document.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("photo.pdf") as pdf:
+    print(pdf.page_count)
+    report = pdf.inspect(pages=0)
+    page = report["pages"][0]
+    print(page["kind"])
+    print(page["hidden_characters"])</code></pre>
+      <div class="snippet"><code>pdf2docx inspect photo.pdf</code></div>
+      <p>The command prints JSON. The <code>page_index</code> field stays zero-based even with one-based input. Width and height are in points after rotation. The <code>kind</code> field describes the visible text and image placements found on each page.</p>
+      <dl>
+        <dt><code>image</code></dt><dd>Images only. If <code>hidden_characters</code> is positive, try reading the existing text with <code>ocr=2</code>. Otherwise, consider <a href="#scans">local OCR</a> for a scan.</dd>
+        <dt><code>text</code> or <code>mixed</code></dt><dd>Text by itself or alongside images. Check mixed pages for scans with a visible caption.</dd>
+        <dt><code>other</code></dt><dd>No visible text or images detected. This includes blank pages and vector outlines.</dd>
+      </dl>
+      <p>Character counts exclude whitespace. A high <code>replacement_characters</code> count can signal a broken text mapping. <code>fonts</code> lists names from extracted text. <code>font_resources_without_files</code> can include standard PDF fonts and unused resources. The report cannot check installed Word fonts or predict exact conversion quality.</p>
     </section>
     <section id="tables">
       <h2>Tables</h2>
@@ -345,7 +363,7 @@ with Converter("report.pdf") as pdf:
       <p>On <code>main</code>, choose <strong>Add PDFs</strong> and use <strong>Browse</strong> to change the output folder. The app saves one document per PDF. If <code>report.docx</code> exists, the next copy becomes <code>report (2).docx</code>. This naming rule applies only to the desktop app.</p>
       <p>Select a row to see its path or error. Press Escape or choose <strong>Cancel</strong> to stop at the next checkpoint. Completed documents stay in the output folder.</p>
       <h3>Missing text or shifted columns</h3>
-      <p>Try selecting text in a PDF viewer. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
+      <p>Try selecting text in a PDF viewer or <a href="#inspection">inspect the page</a>. For a scanned page, check the <a href="#scans">OCR options</a>. If text is selectable, check that the original fonts are installed on the machine displaying the Word file. Try <code>sort=True</code> for text stored out of reading order.</p>
       <p>The converter looks for consistent gaps between two or three text columns. It can also follow vertical rules between columns. Long vertical labels in a clear page margin stay editable in separate Word frames. Short credits on a narrow strip at the edge of a photo can also stay in a frame over the picture. Check the text against its background after changing fonts. With tightly packed articles, check the reading order in Word and compare the last few lines of each column with the PDF.</p>
       <h3>Arabic and Hebrew text</h3>
       <p>Ordinary horizontal paragraphs use the first strongly directional character to choose the reading direction. A leading year or bullet does not decide it. Arabic and Hebrew runs use Word’s complex script font settings. No extra switch is needed.</p>

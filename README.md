@@ -46,6 +46,11 @@ An empty selection such as `pages=[]` or `end=0` raises `ConversionException`
 during conversion and returns an empty list during table extraction.
 To extract tables as nested lists, call `converter.extract_tables()`.
 
+On the development branch, run `pdf2docx inspect report.pdf` or call
+`converter.inspect()` to check for scanned pages and hidden text before
+conversion. The [page report](https://pdf2docx.transmute.sh/reference/#inspection)
+includes fonts and character counts. Use `converter.page_count` for the total.
+
 ### CSV export on the development branch
 
 ```sh
