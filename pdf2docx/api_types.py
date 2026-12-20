@@ -58,6 +58,7 @@ class ParseSettings(TypedDict, total=False):
     min_svg_h: float
     tables_only: bool
     extract_stream_table: bool
+    rasterize_equations: bool
     rasterize_bar_charts: bool
     parse_lattice_table: bool
     parse_stream_table: bool

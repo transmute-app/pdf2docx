@@ -191,7 +191,7 @@ with Converter("report.pdf") as pdf:
       <p>By default this includes ruled tables. Set <code>extract_stream_table=True</code> to include tables inferred from spacing. Nested tables stay in their cells. You can also use <code>join_tables=True</code> for continued grids. The converter still analyzes the page to find its tables.</p>
       <h3>Find a table on the page</h3>
       <p>Already parsed or restored a layout? Call <code>pdf.pages[0].extract_tables()</code> to read that page’s ruled tables without parsing the PDF again. Use <code>extract_stream_table=True</code> to include inferred tables on the page.</p>
-      <p>Pass <code>include_metadata=True</code> for a dictionary per table. The <code>rows</code> field contains the same cells. The <code>page_index</code> is zero-based and <code>bbox</code> gives the left, top, right and bottom edges in points from the displayed page’s upper-left corner.</p>
+      <p>Pass <code>include_metadata=True</code> for a dictionary per table. The <code>rows</code> field contains the same cells. The <code>page_index</code> is zero-based and <code>bbox</code> gives the left, top, right and bottom edges in points from the displayed page’s upper-left corner. For a rotated page, the table bounds already account for the page rotation.</p>
       <pre><code>from pdf2docx import Converter
 
 with Converter("report.pdf") as pdf:
@@ -282,6 +282,18 @@ with Converter("report.pdf") as pdf:
         <dt><code>rasterize_bar_charts</code></dt><dd>Defaults to <code>True</code>. Dense bar charts with their own background become pictures. The chart labels also appear in the picture’s alt text. Set this to <code>False</code> to keep individual labels available to the layout and table parsers.</dd>
         <dt><code>clip_image_res_ratio</code></dt><dd>Scales rendered graphics relative to 72 DPI. The default of 4 renders at 288 DPI.</dd>
       </dl>
+      <h3 id="equations">Keep a displayed formula together</h3>
+      <p>When a fraction turns into a table or a brace disappears, try <code>rasterize_equations=True</code> on the development branch. Compare the <a href="../mean.pdf" download>sample PDF</a> with its <a href="../mean.docx" download>Word document</a>.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("mean.pdf") as pdf:
+    pdf.convert(
+        "mean.docx",
+        rasterize_equations=True,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert mean.pdf mean.docx --rasterize_equations</code></div>
+      <p>Each detected formula becomes a picture. You can edit the surrounding text and move the picture in Word. The formula itself cannot be searched or edited as an equation. A text comparison can therefore report missing characters.</p>
+      <p>Detection looks for math fonts, symbols and stacked fractions on unrotated pages. Inline math and formulas that overlap links, pictures or other text can stay in the normal layout. This option defaults to <code>False</code> and has no effect with <code>ignore_images=True</code> or <code>ocr=2</code>.</p>
     </section>
     <section id="scans">
       <h2>Scanned documents</h2>

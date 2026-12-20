@@ -69,6 +69,7 @@ class TextSpan(Element):
 
         # Character spacing in points, including positioning from PDF Tc/TJ.
         self.char_spacing = raw.get('char_spacing', 0.0)
+        self.baseline_shift = raw.get('baseline_shift', 0.0)
 
         # init text span element
         super().__init__(raw)
@@ -196,6 +197,8 @@ class TextSpan(Element):
             'style': self.style,
             'char_spacing': self.char_spacing
         }) # not storing chars for space saving
+        if self.baseline_shift:
+            res["baseline_shift"] = self.baseline_shift
         return res
 
 
@@ -391,6 +394,8 @@ class TextSpan(Element):
 
         if self.char_spacing:
             docx.set_char_spacing(docx_run, self.char_spacing)
+        if self.baseline_shift:
+            docx.raise_text(docx_run, self.baseline_shift)
 
 
     def _set_text_format(self, docx_run, *, rtl_paragraph=False):

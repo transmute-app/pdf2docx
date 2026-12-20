@@ -24,8 +24,8 @@ References:
     - https://pymupdf.readthedocs.io/en/latest/faq.html#extracting-drawings
 
 .. note::
-    The coordinates extracted by ``page.get_drawings()`` is based on **real** page CS,
-    i.e. with rotation considered. This is different from ``page.get_text('rawdict')``.
+    Paths are transformed to displayed coordinates before they reach this
+    class. PyMuPDF returns original page coordinates for drawing commands.
 '''
 
 import pymupdf as fitz

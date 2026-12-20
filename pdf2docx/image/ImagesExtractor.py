@@ -15,7 +15,7 @@ import math
 from io import BytesIO
 import pymupdf as fitz
 from PIL import Image
-from .ContentStream import hide_paint
+from .ContentStream import has_inline_image, hide_paint
 from .ImageSettings import ImageSettings
 from .MrcLayers import extract_mrc_layers
 from ..common.Collection import Collection
@@ -229,7 +229,7 @@ class ImagesExtractor:
                 self._page.get_xobjects()
                 or self._page.first_annot is not None
                 or self._page.first_widget is not None
-                or b"BI" in self._page.read_contents()
+                or has_inline_image(self._page.read_contents())
             ):
                 return False
             # Patterns can contain images outside the page's XObject list.

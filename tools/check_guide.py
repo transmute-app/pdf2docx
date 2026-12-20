@@ -22,7 +22,7 @@ SITE = ROOT / "build" / "site"
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
     files = ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf", "photo.pdf", "bilingual.pdf",
-             "rendered.pdf")
+             "rendered.pdf", "mean.pdf")
     data = {name: (SITE / name).read_bytes() for name in files}
     with fitz.open(stream=data["photo.pdf"], filetype="pdf") as scan:
         if scan[0].get_text().strip() or not scan[0].get_images():
@@ -105,6 +105,13 @@ def verify(folder, sources, code):
             labels = [p.text for p in doc.paragraphs if p._p.xpath("./w:pPr/w:bidi")]
             if labels != ["דוח 2026", "تقرير 2026"]:
                 raise ValueError("Unexpected labels in the bilingual example")
+        if path.name == "mean.docx":
+            body = doc.element.body
+            if body.xpath(".//wp:docPr/@descr") != ["Displayed equation"]:
+                raise ValueError("Expected one formula picture")
+            text = "".join(body.xpath(".//w:t/text()"))
+            if "the mean is 7" not in text or "(1)" not in text or "a + b" in text:
+                raise ValueError("Expected editable caption and equation number")
         if path.name == "recognized.docx":
             lines = [" ".join(p.text.split()) for p in doc.paragraphs if p.text.strip()]
             if lines != ["Monthly report", "Total output 371 kWh", "North station 2026"]:
