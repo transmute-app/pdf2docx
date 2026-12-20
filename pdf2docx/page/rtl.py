@@ -115,6 +115,37 @@ def _order_numbers(line, rtl):
         line["spans"] = list(glyph_runs(pairs))
 
 
+_OPEN = {"(": ")", "[": "]", "{": "}"}
+_CLOSE = frozenset(_OPEN.values())
+
+
+def _logical_brackets(line):
+    """Undo mirrored glyphs only for complete, backwards pairs on an RTL row."""
+    chars = [c for span in line["spans"] for c in span.get("chars", ())]
+    stack: list[int] = []
+    pairs = []
+    for i, char in enumerate(chars):
+        value = char["c"]
+        if value in _CLOSE:
+            stack.append(i)
+        elif value in _OPEN:
+            if not stack:
+                return
+            j = stack.pop()
+            start = chars[j]
+            if (_OPEN[value] != start["c"] or i == j + 1
+                    or chars[j+1]["c"].isspace() or chars[i-1]["c"].isspace()
+                    or not char.get("origin") or not start.get("origin")
+                    or start["origin"][0] <= char["origin"][0]
+                    or abs(start["origin"][1] - char["origin"][1]) > 1):
+                return
+            pairs.append((start, char))
+    # Mixed, unmatched or already logical punctuation is left as supplied.
+    if not stack:
+        for right, left in pairs:
+            right["c"], left["c"] = left["c"], right["c"]
+
+
 def _touching(previous, current):
     """Check neighboring fragments on a shared baseline, within one PDF block."""
     if any(tuple(line.get("dir", ())) != (1, 0) or line.get("wmode") for line in (previous, current)):
@@ -147,6 +178,10 @@ def logical_lines(lines):
             previous["bbox"] = bounds((previous, line))
             previous_rtl = True
         else:
+            if previous_rtl:
+                _logical_brackets(result[-1])
             result.append(line)
             previous_rtl = rtl
+    if previous_rtl:
+        _logical_brackets(result[-1])
     return result
