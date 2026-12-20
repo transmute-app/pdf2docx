@@ -9,6 +9,7 @@ import pymupdf as fitz
 from PIL import Image
 
 from ..common.share import BlockType, rect_coords
+from .ContentStream import decode_name
 
 
 # NUL is PDF whitespace too. Scanners often pad image-only content streams with
@@ -19,9 +20,12 @@ _TOKEN = re.compile(
 )
 
 
-def _image_paints(content):
+def _image_paints(content: bytes) -> list[tuple[str, tuple[int, int, int]]] | None:
     """Accept only simple image painting; complex graphics keep the renderer path."""
-    operands, stack, paints = [], [], []
+    operands: list[float] = []
+    resource: str | None = None
+    stack: list[tuple[int, int, int]] = []
+    paints: list[tuple[str, tuple[int, int, int]]] = []
     color = (0, 0, 0)
     offset = 0
     while offset < len(content):
@@ -35,9 +39,19 @@ def _image_paints(content):
         offset = token.end()
         if not value.strip(_WHITESPACE) or value.startswith(b"%"):
             continue
+        # Do accepts just one name. Coordinate and color operators accept
+        # only numbers, so a name must be followed immediately by Do.
+        if resource is not None:
+            if value != b"Do":
+                return None
+            paints.append((resource, color))
+            resource = None
+            continue
         if value.startswith(b"/"):
+            if operands:
+                return None
             try:
-                operands.append(value[1:].decode("ascii"))
+                resource = decode_name(value).decode("ascii")
             except UnicodeDecodeError:
                 return None
             continue
@@ -55,22 +69,19 @@ def _image_paints(content):
         elif value == b"Q" and not operands and stack:
             color = stack.pop()
         elif value == b"cm" and len(operands) == 6:
-            if not all(isinstance(x, float) for x in operands):
-                return None
             a, b, c, d, _, _ = operands
             if a <= 0 or d <= 0 or b != 0 or c != 0:
                 return None
         elif value in (b"g", b"rg") and len(operands) == (1 if value == b"g" else 3):
-            if not all(isinstance(x, float) and 0 <= x <= 1 for x in operands):
+            if not all(0 <= x <= 1 for x in operands):
                 return None
             components = operands * 3 if value == b"g" else operands
-            color = tuple(round(x * 255) for x in components)
-        elif value == b"Do" and len(operands) == 1 and isinstance(operands[0], str):
-            paints.append((operands[0], color))
+            red, green, blue = (round(x * 255) for x in components)
+            color = red, green, blue
         else:
             return None
         operands = []
-    return paints if paints and not stack and not operands else None
+    return paints if paints and not stack and not operands and resource is None else None
 
 
 def extract_mrc_layers(page, settings, items=None):
@@ -126,7 +137,8 @@ def extract_mrc_layers(page, settings, items=None):
     ):
         return None
     layers = []
-    background_bbox = None
+    full_page = fitz.Rect(0, 0, page.cropbox.width, page.cropbox.height)
+    background_bbox = fitz.Rect()
     for order, (name, color) in enumerate(paints):
         item = resources[name]
         xref = item[0]
@@ -159,7 +171,6 @@ def extract_mrc_layers(page, settings, items=None):
                 return None
             image = extracted["image"]
             background_bbox = bbox
-            full_page = fitz.Rect(0, 0, page.cropbox.width, page.cropbox.height)
             # Scanner page dimensions can be rounded differently from the image
             # transform. Keep sub-point overscan at its original anchor position;
             # the page edge clips it without resampling or stretching any layer.
@@ -207,8 +218,8 @@ def extract_mrc_layers(page, settings, items=None):
             "group": page.number + 1,
             "order": order,
             "layers": len(paints),
-            "bounds": list(bbox),
-            "canvas": list(background_bbox),
+            "bounds": list(rect_coords(bbox)),
+            "canvas": list(rect_coords(background_bbox)),
             "width": raw["width"],
             "height": raw["height"],
         }
