@@ -37,12 +37,12 @@ from ..common.Element import Element
 from ..common.share import (RectType, rgb_value, rgb_component, rgb24, decode)
 from ..common import constants
 from ..common import docx
-from ..shape.Shape import Shape
+from ..shape.Shape import Hyperlink, Shape
 
 
 class TextSpan(Element):
     '''Object representing text span.'''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         raw = raw or {}
         self.color = rgb24(raw.get('color', 0))
         self.flags = raw.get('flags', 0)
@@ -297,6 +297,10 @@ class TextSpan(Element):
 
         # set hyperlink
         if rect.equal_to_type(RectType.HYPERLINK):
+            if not isinstance(rect, Hyperlink):
+                return False
+            if rect.target_page is None and not constants.valid_link_uri(rect.uri):
+                return False
             self.style.append({
                 'type': rect.type,
                 'color': rect.color,
@@ -383,8 +387,12 @@ class TextSpan(Element):
             if style['type']==RectType.HYPERLINK.value and self.text.strip():
                 if 'target_page' in style:
                     docx_run = docx.add_page_link(paragraph, style['target_page'], self.text)
-                else:
+                elif constants.valid_link_uri(style.get("uri")):
                     docx_run = docx.add_hyperlink(paragraph, style['uri'], self.text)
+                else:
+                    # An incomplete destination in an older layout must not
+                    # hide its visible text or create an invalid relationship.
+                    continue
                 break
         else:
             docx_run = paragraph.add_run(self.text)

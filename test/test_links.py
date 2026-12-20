@@ -8,7 +8,10 @@ import pymupdf
 import pytest
 
 from pdf2docx import Converter
+from pdf2docx.common.share import RectType
 from pdf2docx.page.RawPageFitz import RawPageFitz
+from pdf2docx.shape.Shape import Fill, Hyperlink
+from pdf2docx.text.TextSpan import TextSpan
 
 
 def link_pdf(decoration, text_color):
@@ -104,3 +107,27 @@ def test_image_only_link_keeps_its_image():
     pictures = [{"bbox": (0, 19, 80, 21)}]
     links = [{"bbox": (0, 0, 80, 20)}]
     assert RawPageFitz._remove_link_strips(pictures, links, []) == pictures
+
+
+def test_default_hyperlink_and_missing_shape_destination():
+    assert Hyperlink().destination == {"uri": ""}
+    span = TextSpan({"text": "Read the guide"})
+    for shape in (Fill, Hyperlink):
+        link = shape({"type": RectType.HYPERLINK.value})
+        assert not span._parse_text_format(link)
+    assert not span.style
+
+
+@pytest.mark.parametrize("data", [{}, {"uri": ""}, {"uri": "  "}, {"uri": None}, {"uri": 8},
+                                  {"uri": "https://example.org/\x00broken"}])
+def test_restored_incomplete_link_preserves_text_without_a_relationship(data):
+    doc = Document()
+    style = {"type": RectType.HYPERLINK.value, **data}
+    span = TextSpan({"text": "Read the guide", "style": [style]})
+    span.make_docx(doc.add_paragraph())
+    output = BytesIO()
+    doc.save(output)
+    result = Document(output)
+    assert result.paragraphs[0].text == "Read the guide"
+    assert not list(result.element.body.iter(qn("w:hyperlink")))
+    assert not any(rel.is_external for rel in result.part.rels.values())
