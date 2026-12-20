@@ -15,7 +15,7 @@ from docx import Document
 from .common.docx import save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
-from .output import check_destinations, staged_files
+from .output import check_destinations, document_destination, staged_files
 from .page.Page import Page
 from .page.Pages import Pages
 from .page.inspection import inspect_page
@@ -537,14 +537,16 @@ class Converter:
 
     def convert_batched(self, output, *, batch_size: int = 10, start=0, end=None,
                         pages=None, on_progress=None, timeout=None, should_cancel=None, **kwargs):
-        """Write selected pages to a path, releasing layouts between batches.
+        """Write to a path or a binary stream, releasing layouts between batches.
 
         Page selection follows convert(): pages takes priority over the
         half-open start/end range. Layout settings override default_settings.
 
-        Image data is staged next to the destination. The DOCX structure remains
-        in memory. Any page error aborts conversion and leaves the destination
-        untouched. This method does not populate the parsed pages collection.
+        Image data and the package are staged beside a path or in the system
+        temporary directory for streams. The DOCX structure remains in memory.
+        Page errors leave the destination untouched. A stream is written from
+        its current position and left open. A write error can leave a partial
+        copy. This method does not populate the parsed pages collection.
         on_progress(completed, total) runs after each page, before saving.
         timeout in seconds and should_cancel() use the same checkpoints as convert().
         """
@@ -553,7 +555,7 @@ class Converter:
         with conversion_limits(timeout, should_cancel):
             if type(batch_size) is not int or batch_size < 1:
                 raise ValueError("batch_size must be a positive integer")
-            destination = Path(output)
+            destination = document_destination(output)
             self._check_destination(destination)
             self._authenticate()
             options = conversion_settings(self.default_settings, kwargs)

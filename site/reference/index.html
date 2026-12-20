@@ -342,7 +342,7 @@ with Converter("photo.pdf") as pdf:
     </section>
     <section id="memory">
       <h2>Large files</h2>
-      <p>Use <code>convert_batched()</code> with a filesystem destination to limit the number of page layouts held in memory. It stages image data on disk next to the destination. Leave room for temporary files and the final DOCX.</p>
+      <p>Use <code>convert_batched()</code> to limit the number of page layouts held in memory. For a file path, it stages images and the Word document beside the destination. Leave room for temporary files and the final DOCX.</p>
       <pre><code>from pdf2docx import Converter
 
 with Converter("catalog.pdf") as pdf:
@@ -353,6 +353,24 @@ with Converter("catalog.pdf") as pdf:
     )</code></pre>
       <div class="snippet"><code>pdf2docx convert catalog.pdf chapter.docx --start=1 --end=21 --batch_size=5</code></div>
       <p>The Word document structure still grows in memory. Choose a smaller positive <code>batch_size</code> to release page layouts sooner. The default is 10. Batch mode stops on a page error and runs without multiprocessing or debug mode.</p>
+      <h3>Write a batch to a binary stream</h3>
+      <p>On <code>main</code>, pass a writable binary stream to <code>convert_batched()</code>. The converter uses the system temporary directory for images and the completed DOCX. The example keeps the final bytes in memory.</p>
+      <pre><code>from io import BytesIO
+
+from docx import Document
+from pdf2docx import Converter
+
+output = BytesIO()
+with Converter("catalog.pdf") as pdf:
+    pdf.convert_batched(
+        output, pages=[0, 2],
+        batch_size=1,
+    )
+
+output.seek(0)
+doc = Document(output)
+print(len(doc.sections))</code></pre>
+      <p>Writing starts at the stream’s current position after the package is complete. The converter leaves it open. A page error leaves the stream untouched, but a failed write can leave a partial copy. Use a path if you need an atomic replacement.</p>
       <h3>Release a finished layout</h3>
       <p>Regular conversion and table extraction discard individual character boxes as each page finishes. If you need character positions, call <code>parse()</code> directly before <code>make_docx()</code>.</p>
       <p>Closing a PDF leaves its parsed layout available. Use <code>clear_layout()</code> to drop the converter’s references to the pages, including images and skipped page indexes. Save any layout you need first.</p>

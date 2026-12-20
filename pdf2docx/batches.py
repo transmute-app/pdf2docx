@@ -6,6 +6,7 @@ import gc
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import BinaryIO
 
 from docx import Document
 from docx.image.image import Image
@@ -73,12 +74,14 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, outline, running, option
             on_progress(completed, total)
 
 
-def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
+def convert_batches(pdf, output: Path | BinaryIO, batch_size: int, options: dict, indexes,
+                    on_progress=None) -> None:
     fonts = Fonts.extract(pdf, indexes)
     outline = outline_by_page(pdf, options["heading_styles"])
     running = find_running_text(pdf, indexes, options)
     options["ignore_page_error"] = False
-    with TemporaryDirectory(dir=output.parent) as scratch:
+    parent = output.parent if isinstance(output, Path) else None
+    with TemporaryDirectory(dir=parent) as scratch:
         directory = Path(scratch)
         document = Document()
         _spool_images(document, directory)
