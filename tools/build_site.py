@@ -158,9 +158,9 @@ def continued_sample(output):
 
 
 def bilingual_sample(output):
-    """Check editable right-to-left paragraphs with Western numerals."""
+    """Check editable right-to-left paragraphs with Western and Arabic-Indic numerals."""
     source = output / "bilingual.pdf"
-    labels = ["דוח 2026", "تقرير 2026"]
+    labels = ["דוח 2026", "تقرير ٢٠٢٦"]
     with pymupdf.open() as doc:
         page = doc.new_page(width=420, height=260)
         page.insert_text((35, 42), "SOLAR   /   ANNUAL REPORT", fontname="hebo",

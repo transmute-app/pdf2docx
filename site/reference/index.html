@@ -501,9 +501,10 @@ with Converter("report.pdf") as pdf:
       <p>A wide horizontal rule between paragraphs can become a Word paragraph border. The converter ignores a full-page white background when measuring the margins. Short decorative strokes and lines touching the text may be omitted.</p>
       <h3>Arabic and Hebrew text</h3>
       <p>Ordinary horizontal paragraphs use the first strongly directional character to choose the reading direction. A leading year or bullet does not decide it. Arabic and Hebrew runs use Word’s complex script font settings. No extra switch is needed.</p>
-      <p>Convert the <a href="../bilingual.pdf" download>sample PDF with Hebrew and Arabic labels</a> or open the <a href="../bilingual.docx" download>Word example</a>. Edit the year in either paragraph to check the cursor direction, alignment and type size.</p>
+      <p>Convert the <a href="../bilingual.pdf" download>sample PDF with Hebrew and Arabic labels</a> or open the <a href="../bilingual.docx" download>Word example</a>. Both headings show the same year. Check that the Hebrew heading reads <bdi>2026</bdi> and the Arabic heading reads <bdi lang="ar">٢٠٢٦</bdi>. Try editing the year in Word to check the cursor direction and type size.</p>
       <div class="snippet"><code>pdf2docx convert bilingual.pdf bilingual.docx</code></div>
-      <p>Compare names, punctuation, dates and column order with the PDF. Mixed writing directions within one line, labels positioned by tabs and missing Unicode mappings can still affect the result.</p>
+      <p>On <code>main</code>, the converter uses character positions to repair reversed Arabic-Indic dates and amounts. Check the digit order against the printed page, especially when copying numbers from a table. Character counts alone cannot detect a reversed number.</p>
+      <p>If the Word file shows empty squares, install fonts that cover the script, such as Noto Naskh Arabic and Noto Serif Hebrew. Compare names, punctuation and column order with the PDF. Mixed directions, tab stops and missing Unicode mappings can still affect the result.</p>
       <h3>Choose a replacement font</h3>
       <p>If the recipient lacks a PDF font, choose a similar family they have installed. This example maps Helvetica to Arial for the sample report. It keeps the original font size, bold and italic formatting.</p>
       <pre><code>from pdf2docx import Converter
