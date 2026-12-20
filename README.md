@@ -131,7 +131,9 @@ The CLI equivalent is `--batch_size=10 --clear_mupdf_cache=True`.
 On the development branch, you can also pass a writable binary stream
 such as `io.BytesIO()` to `convert_batched()`. The converter stages images
 and the completed DOCX in the system temporary directory, writes at the
-current stream position and leaves it open. A stream write error can leave
+current stream position and leaves it open. For all conversion modes, position
+a seekable output at its end. To replace a previous DOCX, use a fresh buffer or
+call `output.seek(0)` and `output.truncate()` first. A stream write error can leave
 a partial copy. [See the stream example](https://pdf2docx.transmute.sh/reference/#memory).
 
 Regular conversion and table extraction keep the finished layout, dropping

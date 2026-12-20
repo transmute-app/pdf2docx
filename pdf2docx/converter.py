@@ -19,7 +19,7 @@ from .common.docx import save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
 from .output import (
-    absolute_output, check_destinations, document_destination, save_docx_stream,
+    absolute_output, check_destinations, check_stream_position, document_destination, save_docx_stream,
     staged_files, write_all,
 )
 from .page.Page import Page
@@ -515,6 +515,8 @@ class Converter:
 
             checkpoint()
             self._write_layout(files[1])
+            if word is None:
+                check_stream_position(docx_filename)
 
         # Do not report a late cancellation after writing a caller's stream.
         if isinstance(output, BytesIO):
@@ -608,8 +610,8 @@ class Converter:
         temporary directory for streams. The DOCX structure remains in memory.
         Set clear_mupdf_cache=True to release cached PDF resources after each
         batch. This affects other documents in the process and may slow reuse.
-        Page errors leave the destination untouched. A stream is written from
-        its current position and left open. A write error can leave a partial
+        Page errors leave the destination untouched. Position a seekable stream
+        at its end. It stays open. A write error can leave a partial
         copy. This method does not populate the parsed pages collection.
         on_progress(completed, total) runs after each page, before saving.
         timeout in seconds and should_cancel() use the same checkpoints as convert().

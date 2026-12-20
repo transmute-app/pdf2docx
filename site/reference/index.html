@@ -68,6 +68,7 @@ output = BytesIO()
 with Converter(stream=source) as pdf:
     pdf.convert(output)
 docx_bytes = output.getvalue()</code></pre>
+      <p>On <code>main</code>, a seekable output stream must be at its end. Rewinding a previous DOCX can leave part of the old file after the new one. To replace its contents, use a fresh buffer or call <code>output.seek(0)</code> and <code>output.truncate()</code> before converting. A buffer positioned before existing data raises <code>ValueError</code> and keeps that data intact.</p>
       <p>Custom output streams can be write-only. Their <code>write()</code> method must accept a <code>memoryview</code> and return the number of bytes accepted. The <code>BinaryWriter</code> protocol in <code>pdf2docx.api_types</code> describes this interface. The converter retries short writes. If the destination stops accepting data, the error reaches the caller and the stream can contain a partial file.</p>
       <h3 id="types">Check conversion settings in your editor</h3>
       <p>The development package includes type hints. Use <code>ConversionSettings</code> to check option names and values in a shared dictionary with mypy or Pyright.</p>

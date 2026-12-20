@@ -117,3 +117,52 @@ def test_current_position_and_flush_are_preserved(data):
     assert output.flushes and not output.closed
     with ZipFile(output) as package:
         assert package.testzip() is None
+
+
+@pytest.mark.parametrize("mode", ["convert", "convert_batched", "make_docx", "debug_page"])
+def test_rewound_docx_is_rejected_without_overwriting(data, tmp_path, mode):
+    target = BytesIO()
+    with fitz.open() as pdf:
+        for i in range(15):
+            pdf.new_page().insert_text((36, 80), f"Previous page {i}")
+        with Converter(stream=pdf.tobytes()) as cv:
+            cv.convert(target)
+    previous = target.getvalue()
+    target.seek(0)
+    with Converter(stream=data) as cv:
+        with pytest.raises(ValueError, match="stream must be at the end"):
+            if mode == "debug_page":
+                cv.debug_page(0, target, tmp_path / "plot.pdf", tmp_path / "layout.json")
+            elif mode == "make_docx":
+                cv.parse().make_docx(target)
+            else:
+                getattr(cv, mode)(target)
+        assert target.tell() == 0 and target.getvalue() == previous
+        assert not list(tmp_path.iterdir())
+        target.truncate()
+        cv.convert(target)
+    assert [p.text for p in Document(target).paragraphs if p.text] == ["Leave my input alone"]
+
+
+@pytest.mark.parametrize("mode", ["convert", "convert_batched"])
+def test_stream_position_checked_after_progress(data, mode):
+    target = BytesIO(b"preserve")
+    target.seek(0, 2)
+    with Converter(stream=data) as cv, pytest.raises(ValueError, match="stream must be at the end"):
+        getattr(cv, mode)(target, on_progress=lambda *_: target.seek(2))
+    assert target.tell() == 2 and target.getvalue() == b"preserve"
+
+
+def test_nonseekable_stream_with_seek_method(data):
+    class Sequential(ShortBuffer):
+        def seekable(self):
+            return False
+
+        def seek(self, *args):
+            raise OSError("sequential writer")
+
+    target = Sequential()
+    with Converter(stream=data) as cv:
+        cv.convert(target)
+    with ZipFile(BytesIO(target.getvalue())) as package:
+        assert package.testzip() is None
