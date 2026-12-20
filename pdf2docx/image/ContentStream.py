@@ -8,6 +8,10 @@ _TOKEN = re.compile(
     rb"[\x00\t\n\f\r ]+|%[^\r\n]*|<<|>>|<[^>]*>?|"
     rb"/[^\x00\t\n\f\r ()<>{}\[\]/%]*|[()<>{}\[\]]|[^\x00\t\n\f\r ()<>{}\[\]/%]+"
 )
+# Comments, strings, names and the initial bytes of BI/BT, Tr/Tm/Td or Do.
+# Scan past runs of coordinates and path operators in the regex engine.
+_PAINT_START = re.compile(rb"[%(</BTD]")
+_DELIMITERS = _SPACE + b"()<>{}[]/%"
 _STRING_SPECIAL = re.compile(rb"\\[\s\S]|[()]")
 _INLINE_END = re.compile(rb"[\x00\t\n\f\r ]EI(?=[\x00\t\n\f\r /%]|$)")
 _HEX_ESCAPE = re.compile(rb"#([A-Fa-f0-9]{2})")
@@ -26,15 +30,29 @@ def _string_end(stream, start):
     return len(stream)
 
 
-def _tokens(stream):
+def _tokens(stream, *, paint_only=False):
     offset = 0
     inline = False
+    after_name = False
     while offset < len(stream):
+        if paint_only and not inline and not after_name:
+            event = _PAINT_START.search(stream, offset)
+            if event is None:
+                return
+            offset = event.start()
+            if (offset and stream[offset] in b"BTD"
+                    and stream[offset - 1] not in _DELIMITERS):
+                # A suffix inside a regular token cannot be an operator.
+                offset = _TOKEN.match(stream, offset).end()
+                continue
         match = _TOKEN.match(stream, offset)
         token = match[0]
         offset = match.end()
         if token[0] in _SPACE or token.startswith(b"%"):
             continue
+        # Keep the next operand after a name. /Photo 1 Do must not be
+        # misread as /Photo Do, including across comments.
+        after_name = token.startswith(b"/")
         if token == b"(":
             offset = _string_end(stream, offset)
         elif token == b"BI":
@@ -84,7 +102,7 @@ def marked_images(stream):
 
 def has_inline_image(stream):
     """Recognize a BI operator without decoding images or matching resource names."""
-    return b"BI" in stream and any(token == b"BI" for _, _, token in _tokens(stream))
+    return b"BI" in stream and any(token == b"BI" for _, _, token in _tokens(stream, paint_only=True))
 
 
 def hide_paint(stream, hide_text, image_names):
@@ -95,7 +113,7 @@ def hide_paint(stream, hide_text, image_names):
     output = bytearray()
     cursor = 0
     name_start = None
-    for start, end, token in _tokens(stream):
+    for start, end, token in _tokens(stream, paint_only=True):
         if image_names and token.startswith(b"/"):
             name = _name(token)
             name_start = start if name in image_names else None
@@ -119,10 +137,10 @@ def painted_resources(stream):
     """Read the direct XObject names in paint order, ignoring string data."""
     names = []
     previous = b""
-    for _, _, token in _tokens(stream):
+    for _, _, token in _tokens(stream, paint_only=True):
         if token == b"Do":
             if not previous.startswith(b"/"):
                 return None
-            names.append(_HEX_ESCAPE.sub(lambda m: bytes([int(m[1], 16)]), previous[1:]))
+            names.append(_name(previous))
         previous = token
     return names

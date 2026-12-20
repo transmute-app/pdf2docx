@@ -46,8 +46,8 @@ def test_recover_even_after_partially_applied_edits(illustrated_pdf, monkeypatch
     update = fitz.Document.update_stream
     edits = []
 
-    def interrupted(doc, xref, data):
-        update(doc, xref, data)
+    def interrupted(doc, xref, data, **kwargs):
+        update(doc, xref, data, **kwargs)
         edits.append(xref)
         if len(edits) == 2:
             raise KeyboardInterrupt
