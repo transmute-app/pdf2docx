@@ -6,7 +6,7 @@ from multiprocessing.connection import wait
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from traceback import format_exc
+from traceback import format_exc, format_exception_only
 
 from .errors import ConversionException, checkpoint, wait_timeout
 from .page.Page import Page
@@ -48,14 +48,39 @@ def _worker(sender, target, args):
         try:
             target(*args)
         except Exception as exc:
+            # A native exception can serialize successfully but require
+            # additional constructor arguments when rebuilt in the parent.
+            # Send its plain-text description separately so it survives both
+            # an encoding failure here and a decoding failure at the receiver.
             details = format_exc()
+            summary = "".join(format_exception_only(type(exc), exc)).strip()
             try:
-                sender.send((exc, details))
+                sender.send(exc)
             except Exception:
-                # Native exception objects are not always pickleable.
-                sender.send((ConversionException(str(exc)), details))
+                sender.send(False)
+            sender.send((summary, details))
         else:
             sender.send(None)
+
+
+def _check_result(reader, pid):
+    try:
+        try:
+            cause = reader.recv()
+        except (OSError, EOFError, MemoryError):
+            raise
+        except Exception:
+            cause = False  # The exception class could not be reconstructed.
+        if cause is None:
+            return
+        summary, details = reader.recv()
+    except (EOFError, OSError) as exc:
+        raise ConversionException(
+            f"PDF worker {pid} exited without returning a result"
+        ) from exc
+    if not isinstance(cause, Exception):
+        cause = ConversionException(summary)
+    raise cause from RuntimeError(details)
 
 
 def _run_workers(jobs):
@@ -78,15 +103,7 @@ def _run_workers(jobs):
             for reader in wait(pending, timeout=wait_timeout()):
                 process = pending.pop(reader)
                 with reader:
-                    try:
-                        error = reader.recv()
-                    except (EOFError, OSError) as exc:
-                        raise ConversionException(
-                            f"PDF worker {process.pid} exited without returning a result"
-                        ) from exc
-                if error is not None:
-                    cause, details = error
-                    raise cause from RuntimeError(details)
+                    _check_result(reader, process.pid)
 
         # A worker may still be finalizing after it closes its pipe.
         exiting = {process.sentinel: process for process in processes}

@@ -312,6 +312,7 @@ if __name__ == "__main__":
         )</code></pre>
       <div class="snippet"><code>pdf2docx convert catalog.pdf sections.docx --pages=0,2,4 --multi_processing=True --cpu_count=2</code></div>
       <p>The default <code>cpu_count=0</code> uses up to eight workers. An explicit count is limited by the available CPUs and the number of selected pages. Each worker needs memory for its own PDF reader. For short documents the startup cost can outweigh the savings.</p>
+      <p>Workers use pipes and a private temporary directory. Shared-memory semaphores are unnecessary. In a hosted runtime, check that child processes can start and the temporary directory has space for the selected page layouts. If the host restricts child processes, use the single-process default or <code>convert_batched()</code>.</p>
       <p>Parallel conversion uses a temporary directory for layouts. For input from memory, it also writes one temporary copy of the PDF. Use regular conversion if the input must stay in memory.</p>
     </section>
     <section id="progress">

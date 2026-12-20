@@ -1,6 +1,7 @@
 """Supervise PDF workers through completion, including native process exits."""
 
 from io import BytesIO
+import json
 import multiprocessing
 import os
 import subprocess
@@ -135,3 +136,73 @@ def test_failed_worker_cleans_up_private_files(tmp_path, monkeypatch):
             converter.convert(output, multi_processing=True)
     assert directories and not directories[0].exists()
     assert output.read_bytes() == b"existing"
+
+
+class _NativeError(RuntimeError):
+    """Reconstruction from .args fails, as with some native exceptions."""
+
+    def __init__(self, code, message):
+        self.code = code
+        super().__init__(message)
+
+
+@pytest.mark.parametrize("failure", ["encode", "decode", "regular", "success"])
+def test_worker_reports_keep_the_original_failure(failure):
+    def parse_page():
+        if failure == "encode":
+            exc = ValueError("unserializable attribute")
+            exc.attribute = lambda: None
+            raise exc
+        if failure == "decode":
+            raise _NativeError(8, "unreadable page")
+        if failure == "regular":
+            raise ValueError("invalid page")
+
+    reader, writer = multiprocessing.Pipe(duplex=False)
+    with reader:
+        workers._worker(writer, parse_page, ())
+        if failure == "success":
+            assert workers._check_result(reader, 15) is None
+            return
+        expected, text = {
+            "encode": (ConversionException, "unserializable attribute"),
+            "decode": (ConversionException, "unreadable page"),
+            "regular": (ValueError, "invalid page"),
+        }[failure]
+        with pytest.raises(expected, match=text) as caught:
+            workers._check_result(reader, 15)
+        assert "parse_page" in str(caught.value.__cause__)
+        assert text in str(caught.value.__cause__)
+
+
+def test_broken_pipe_reports_process_id():
+    reader, writer = multiprocessing.Pipe(duplex=False)
+    writer.close()
+    with reader, pytest.raises(ConversionException, match="worker 99 exited"):
+        workers._check_result(reader, 99)
+
+
+def test_no_shared_memory_semaphores(monkeypatch, tmp_path):
+    from multiprocessing import synchronize
+
+    def unavailable(*args, **kwargs):
+        raise OSError(38, "Function not implemented")
+
+    monkeypatch.setattr(synchronize.SemLock, "__init__", unavailable)
+    with pytest.raises(OSError, match="not implemented"):
+        multiprocessing.get_context("spawn").Semaphore()
+    target = tmp_path / "workers.docx"
+    with Converter(stream=source()) as cv:
+        cv.convert(target, pages=[1, 3], multi_processing=True, cpu_count=2)
+    assert [p.text for p in Document(target).paragraphs if p.text] == ["Résumé 2", "Résumé 4"]
+
+
+def test_worker_layout_on_disk(tmp_path):
+    pdf = tmp_path / "input.pdf"
+    pdf.write_bytes(source())
+    layout = tmp_path / "layout.json"
+    with Converter(pdf) as cv:
+        workers._parse_segment(pdf, "", [2], cv.default_settings, {}, layout)
+
+    data = json.loads(layout.read_text(encoding="utf-8"))
+    assert data["page_cnt"] == 6 and [page["id"] for page in data["pages"]] == [2]
