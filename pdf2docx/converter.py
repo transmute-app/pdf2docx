@@ -337,8 +337,8 @@ class Converter:
             raise ConversionException('No parsed pages. Please parse page first.')
 
         if filename_or_stream is None:
-            if self.filename_pdf:
-                filename_or_stream = os.path.splitext(self.filename_pdf)[0] + ".docx"
+            if self._source_path is not None:
+                filename_or_stream = self._source_path.with_suffix(".docx")
             else:
                 raise ConversionException("Please specify a docx file name or a file-like object to write.")
 
