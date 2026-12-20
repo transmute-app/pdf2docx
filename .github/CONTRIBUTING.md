@@ -25,6 +25,12 @@ With Tk and Xvfb installed, run
 `PDF2DOCX_TEST_TK=1 xvfb-run -a python -m pytest test/test_gui_window.py`.
 The batch and startup tests run on every platform without a display.
 
+When changing the public Python API, keep the declarations in
+`pdf2docx/*.pyi`, `pdf2docx/page/Pages.pyi` and `pdf2docx/api_types.py` in sync.
+The Linux Python 3.13 job checks the installed wheel with mypy and stubtest.
+Run `python -m mypy --strict --python-version 3.10 tools/check_types.py` with
+mypy installed to check the sample client locally.
+
 The OCR integration tests use Tesseract with the English language model.
 Install `tesseract-ocr` and `tesseract-ocr-eng` on Ubuntu. Run
 `PDF2DOCX_TEST_OCR=1 python -m pytest test/test_scan_ocr.py` to require

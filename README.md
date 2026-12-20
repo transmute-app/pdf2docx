@@ -55,6 +55,10 @@ To review the result, export the Word file as a PDF in your reader and run
 `pdf2docx compare report.pdf rendered.pdf`. The [comparison report](https://pdf2docx.transmute.sh/reference/#compare)
 pairs pages in order and checks visual similarity and text counts.
 
+The development wheel includes [type hints for Python clients](https://pdf2docx.transmute.sh/reference/#types).
+Use `pdf2docx.api_types.ConversionSettings` for a reusable settings dictionary.
+Editors can distinguish rows from the records returned by `include_metadata=True`.
+
 ### CSV export on the development branch
 
 ```sh

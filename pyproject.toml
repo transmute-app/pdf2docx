@@ -26,6 +26,9 @@ pdf2docx = "pdf2docx.main:main"
 [tool.setuptools.packages.find]
 include = ["pdf2docx*"]
 
+[tool.setuptools.package-data]
+pdf2docx = ["py.typed", "*.pyi", "page/*.pyi"]
+
 [tool.setuptools.dynamic]
 dependencies = {file = "requirements.txt"}
 

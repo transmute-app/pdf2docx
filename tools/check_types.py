@@ -1,0 +1,46 @@
+"""Example client checked against an installed wheel with mypy --strict."""
+
+from io import BytesIO
+from pathlib import Path
+
+from typing_extensions import assert_type
+
+from pdf2docx import Converter, Page, __version__, parse
+from pdf2docx.api_types import ConversionSettings, TableRows
+from pdf2docx.table.extract import ExtractedTable
+
+
+def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
+    assert_type(__version__, str)
+    options: ConversionSettings = {"page_bookmarks": True, "ocr": 1, "ocr_language": "eng"}
+    parse(path, path.with_suffix(".docx"), pages=(1, 3), zero_based_index=False, **options)
+
+    with Converter(stream=pdf) as converter:
+        converter.convert(BytesIO(), pages=(idx for idx in range(3)), **options)
+        converter.convert_batched("report.docx", on_progress=lambda done, total: print(done, total))
+        assert_type(converter.skipped_pages, tuple[int, ...])
+        assert_type(converter.inspect()["pages"][0]["fonts"], list[str])
+        assert_type(converter.compare(pdf)["pages"][0]["ssim"], float | None)
+        assert_type(converter.parse().pages[0], Page)
+        assert_type(converter.pages[:2], list[Page])
+        for page in converter.pages:
+            assert_type(page.id, int)
+            assert_type(page.finalized, bool)
+            assert_type(page.extract_tables(), list[TableRows])
+            assert_type(page.extract_tables(include_metadata=True), list[ExtractedTable])
+        assert_type(converter.export_tables_csv("report.csv"), int)
+        assert_type(converter.extract_tables()[0][0][0], str | None)
+        tables = converter.extract_tables(include_metadata=True, join_tables=True)
+        assert_type(tables, list[ExtractedTable])
+        assert_type(tables[0]["title"], str | None)
+        if "parts" in tables[0]:
+            assert_type(tables[0]["parts"][0]["row_end"], int)
+        assert_type(converter.extract_tables(include_metadata=with_locations),
+                    list[TableRows] | list[ExtractedTable])
+
+        # Strict mode flags an unused ignore if the API starts accepting these.
+        converter.convert("report.docx", ignroe_images=True)  # type: ignore[call-arg]
+        converter.convert("report.docx", headers_footers="yes")  # type: ignore[arg-type]
+        converter.convert("report.docx", pages=["first"])  # type: ignore[list-item]
+        converter.convert_batched(BytesIO())  # type: ignore[arg-type]
+        parse(path, ocr="yes")  # type: ignore[arg-type]

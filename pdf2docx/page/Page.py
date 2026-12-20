@@ -39,7 +39,11 @@ Page elements structure:
 
 '''
 
+from typing import Any, Literal, overload
+
 from docx.shared import Pt
+from ..api_types import TableRows
+from ..table.extract import ExtractedTable, describe_table
 from docx.enum.section import WD_SECTION
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
@@ -55,15 +59,15 @@ from ..image.ImageBlock import ImageBlock
 class Page(BasePage):
     '''Object representing the whole page, e.g. margins, sections.'''
 
-    def __init__(self, id:int=-1, 
-                        skip_parsing:bool=True,
-                        width:float=0.0,
-                        height:float=0.0,
-                        header:str=None, 
-                        footer:str=None, 
-                        margin:tuple=None, 
-                        sections:Sections=None,
-                        float_images:BaseCollection=None):
+    def __init__(self, id: int = -1,
+                        skip_parsing: bool = True,
+                        width: float = 0.0,
+                        height: float = 0.0,
+                        header: str | None = None,
+                        footer: str | None = None,
+                        margin: tuple | None = None,
+                        sections: Sections | None = None,
+                        float_images: BaseCollection | None = None) -> None:
         '''Initialize page layout.
 
         Args:
@@ -75,12 +79,12 @@ class Page(BasePage):
             footer (str, optional): Page footer. Defaults to None.
             margin (tuple, optional): Page margin. Defaults to None.
             sections (Sections, optional): Page contents. Defaults to None.
-            float_images (BaseCollection, optional): Float images in th is page. Defaults to None.
+            float_images (BaseCollection, optional): Float images on this page. Defaults to None.
         ''' 
         # page index
-        self.id = id
-        self.skip_parsing = skip_parsing
-        self.failed = False
+        self.id: int = id
+        self.skip_parsing: bool = skip_parsing
+        self.failed: bool = False
 
         # page size and margin
         super().__init__(width=width, height=height, margin=margin)
@@ -104,10 +108,10 @@ class Page(BasePage):
 
 
     @property
-    def finalized(self): return self._finalized   
+    def finalized(self) -> bool: return self._finalized
 
 
-    def store(self):
+    def store(self) -> dict[str, Any]:
         '''Store parsed layout in dict format.'''
         res = {
             'id'      : self.id,
@@ -129,7 +133,7 @@ class Page(BasePage):
         return res
 
 
-    def restore(self, data:dict):
+    def restore(self, data: dict[str, Any]) -> "Page":
         '''Restore Layout from parsed results.'''
         # page id
         self.id = data.get('id', -1)
@@ -173,10 +177,20 @@ class Page(BasePage):
         return self.sections # for debug plot
 
 
+    @overload
+    def extract_tables(self, *, include_metadata: Literal[False] = False,
+                       extract_stream_table: bool = False, **settings: Any) -> list[TableRows]: ...
+
+    @overload
+    def extract_tables(self, *, include_metadata: Literal[True],
+                       extract_stream_table: bool = False, **settings: Any) -> list[ExtractedTable]: ...
+
+    @overload
+    def extract_tables(self, *, include_metadata: bool,
+                       extract_stream_table: bool = False, **settings: Any) -> list[TableRows] | list[ExtractedTable]: ...
+
     def extract_tables(self, *, include_metadata: bool = False, extract_stream_table: bool = False, **settings):
         """Extract top-level tables in reading order from a parsed or restored page."""
-        from ..table.extract import describe_table
-
         if not isinstance(include_metadata, bool):
             raise TypeError("include_metadata must be a boolean")
         if not isinstance(extract_stream_table, bool):
