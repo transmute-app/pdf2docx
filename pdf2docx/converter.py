@@ -203,6 +203,7 @@ class Converter:
             'tables_only'                    : False,  # write only table content to Word
             'join_tables'                    : False,  # reflow a continued grid as one Word table
             'extract_stream_table'           : False,  # don't consider stream table when extracting tables
+            'rasterize_equations'           : False,  # keep displayed formulas together as pictures
             'rasterize_bar_charts'          : True,   # keep dense bar charts and their labels together
             'parse_lattice_table'            : True,   # whether parse lattice table or not; may destroy the layout if set False
             'parse_stream_table'             : True,   # whether parse stream table or not; may destroy the layout if set False
