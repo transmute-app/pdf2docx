@@ -21,6 +21,7 @@ from .page.layout import restore_layout
 from .selection import page_indexes
 from .settings import conversion_settings
 from .table.csv_export import write_tables_csv
+from .table.continuation import TableCollector
 from .image.ImageSettings import ImageSettings
 
 __all__ = ["Converter", "ConversionException", "MakedocxException"]
@@ -488,7 +489,8 @@ class Converter:
 
 
     def extract_tables(self, start:int=0, end:int=None, pages:list=None, *,
-                       include_metadata: bool = False, timeout=None, should_cancel=None, **kwargs):
+                       include_metadata: bool = False, join_tables: bool = False,
+                       timeout=None, should_cancel=None, **kwargs):
         '''Extract table contents from specified PDF pages.
 
         Args:
@@ -496,6 +498,8 @@ class Converter:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of page indexes. Defaults to None.
             include_metadata (bool): Include page index, bounds, table kind and a possible title.
+            join_tables (bool): Combine aligned ruled tables at consecutive page boundaries.
+                Joined metadata includes the source parts and their row ranges.
             kwargs (dict, optional): Configuration parameters. Defaults to None.
         
         Returns:
@@ -504,28 +508,41 @@ class Converter:
         if not isinstance(include_metadata, bool):
             raise TypeError("include_metadata must be a boolean")
         with conversion_limits(timeout, should_cancel):
-            tables = self._extract_tables(start, end, pages, kwargs, include_metadata)
+            tables = self._extract_tables(start, end, pages, kwargs, include_metadata, join_tables)
             checkpoint()
             return tables
 
-    def _extract_tables(self, start, end, pages, kwargs, include_metadata=False):
+    def _extract_tables(self, start, end, pages, kwargs, include_metadata=False, join_tables=False):
+        if not isinstance(join_tables, bool):
+            raise TypeError("join_tables must be a boolean")
         # parsing pages first
         settings = conversion_settings(self.default_settings, kwargs)
         self._parse_for_output(start, end, pages, settings)
 
         # get parsed tables
         tables = []
+        collector = TableCollector() if join_tables else None
         for page in self._pages:
             if page.finalized and not page.failed:
                 with page_operation(page, "extracting tables from", settings):
-                    tables.extend(page.extract_tables(include_metadata=include_metadata, **settings))
+                    records = page.extract_tables(include_metadata=include_metadata or join_tables,
+                                                  **settings)
+                    if collector is None:
+                        tables.extend(records)
+                    else:
+                        collector.add(page, records)
 
-        return tables
+        if collector is None:
+            return tables
+        if include_metadata:
+            return collector.records
+        return [record["rows"] for record in collector.records]
 
 
     def export_tables_csv(self, output: str | os.PathLike[str], *, start: int = 0,
                           end: int | None = None, pages: list[int] | None = None,
-                          timeout=None, should_cancel=None, **kwargs) -> int:
+                          join_tables: bool = False, timeout=None, should_cancel=None,
+                          **kwargs) -> int:
         """Write selected tables to a UTF-8 CSV file and return the table count.
 
         Use the same selection and settings as extract_tables(). Blank records
@@ -535,6 +552,6 @@ class Converter:
         with conversion_limits(timeout, should_cancel):
             destination = Path(output)
             self._check_destination(destination)
-            tables = self._extract_tables(start, end, pages, kwargs)
+            tables = self._extract_tables(start, end, pages, kwargs, join_tables=join_tables)
             write_tables_csv(tables, destination)
             return len(tables)

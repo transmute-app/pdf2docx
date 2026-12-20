@@ -21,7 +21,7 @@ SITE = ROOT / "build" / "site"
 
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
-    data = {name: (SITE / name).read_bytes() for name in ("report.pdf", "arrays.pdf")}
+    data = {name: (SITE / name).read_bytes() for name in ("report.pdf", "arrays.pdf", "readings.pdf")}
     with fitz.open() as pdf:
         for i in range(22):
             pdf.new_page().insert_text((55, 55), f"Page {i + 1}")
@@ -94,7 +94,10 @@ def verify(folder, sources, code):
             raise ValueError(f"No saved pages in {path.name}")
     for path in folder.glob("*.csv"):
         with path.open(encoding="utf-8", newline="") as stream:
-            if ["June", "371 kWh", "106 kWh"] not in csv.reader(stream):
+            rows = list(csv.reader(stream))
+            if path.name == "readings.csv" and (len(rows) != 6 or rows[-1][0] != "August"):
+                raise ValueError("Expected one combined CSV with all readings")
+            if ["June", "371 kWh", "106 kWh"] not in rows:
                 raise ValueError(f"Missing sample data in {path.name}")
     for path in folder.glob("*.pdf"):
         if path.name not in sources:
