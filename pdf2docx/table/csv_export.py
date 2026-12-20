@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unicodedata
 
 from ..errors import checkpoint
+from ..output import commit_staged
 
 
 _NUMBER = re.compile(r"[+-](?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -37,7 +38,4 @@ def write_tables_csv(tables, destination: Path):
                     writer.writerow([])
                 for row in table:
                     writer.writerow(_csv_cell(value) for value in row)
-        if destination.is_file():
-            staged.chmod(destination.stat().st_mode & 0o777)
-        checkpoint()
-        staged.replace(destination)
+        commit_staged((staged, destination))

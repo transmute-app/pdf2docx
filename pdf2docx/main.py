@@ -171,10 +171,7 @@ def _convert(cv, output, start=None, end=None, pages=None, batch_size=None, **kw
                            end=end, pages=pages, **kwargs)
 
 
-@wraps(PDF2DOCX.convert)
-def parse(pdf_file, docx_file=None, password=None, *args, **kwargs):
-    with Converter(pdf_file, password) as cv:
-        _convert(cv, docx_file, *args, **kwargs)
+parse = PDF2DOCX.convert
 
 
 def _command(action):

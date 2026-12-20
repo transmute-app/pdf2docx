@@ -16,13 +16,11 @@ TINY_DIST  = 0.5 * PT   # very small distance
 
 ALIGNMENT_EPSILON = 1e-3  # tolerate almost touching row or column edges
 
-FACTOR_SAME = 0.99
 FACTOR_ALMOST = 0.95
 FACTOR_MOST = 0.90
 FACTOR_MAJOR = 0.75
 FACTOR_A_HALF = 0.5
 FACTOR_A_FEW = 0.1
-FACTOR_FEW = 0.01
 
 
 # -------------------------------------

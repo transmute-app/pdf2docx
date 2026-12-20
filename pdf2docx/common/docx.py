@@ -25,7 +25,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE
 from .constants import MIN_LINE_SPACING
 from .share import rgb24, rgb_value
 from ..errors import checkpoint
-from ..output import write_all
+from ..output import commit_staged, write_all
 
 
 def save_staged_docx(document, output: Path | BinaryIO, directory: Path):
@@ -40,10 +40,7 @@ def save_staged_docx(document, output: Path | BinaryIO, directory: Path):
             while chunk := package.read(256 * 1024):
                 write_all(output, chunk)
         return
-    if output.is_file():
-        staged.chmod(output.stat().st_mode & 0o777)
-    checkpoint()
-    staged.replace(output)
+    commit_staged((staged, output))
 
 
 # ---------------------------------------------------------
@@ -94,19 +91,6 @@ def finish_line_numbering(document):
         _property(paragraph.get_or_add_pPr(), "w:suppressLineNumbers", "w:tabs",
                   "w:autoSpaceDE", "w:autoSpaceDN", "w:bidi", "w:spacing",
                   "w:ind", "w:jc", "w:textDirection", "w:sectPr")
-
-
-def set_equal_columns(section, num=2, space=0):
-    """Set section column count and space. All the columns have same width.
-
-    Args:
-        section : ``python-docx`` Section instance.
-        num (int): Column count. Defaults to 2.
-        space (int, optional): Space between adjacent columns. Unit: Pt. Defaults to 0.
-    """
-    col = section._sectPr.xpath('./w:cols')[0]
-    col.set(qn('w:num'), str(num))
-    col.set(qn('w:space'), str(int(20*space))) # basic unit 1/20 Pt
 
 
 def set_columns(section, width_list:list, space=0, *, separator=False):
