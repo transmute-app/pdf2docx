@@ -1,4 +1,6 @@
 from collections import deque
+from collections.abc import Iterable, Iterator, Sequence
+
 import numpy as np
 import cv2 as cv
 
@@ -24,7 +26,7 @@ def get_area(bbox_1:tuple, bbox_2:tuple):
 # -------------------------------------------------------------------------------------------
 # Breadth First Search method for graph
 # -------------------------------------------------------------------------------------------
-def graph_bfs(graph): 
+def graph_bfs(graph: Sequence[Iterable[int]]) -> list[set[int]]:
     '''Breadth First Search graph (may be disconnected graph).
     
     Args:
@@ -47,25 +49,19 @@ def graph_bfs(graph):
     return groups
 
 
-def _graph_bfs_from_node(graph, start):
-    '''Breadth First Search connected graph with start node.
-    
-    Args:
-        graph (list): GRAPH represented by adjacent list, [set(1,2,3), set(...), ...].
-        start (int): Index of any start vertex.
-    '''
-    search_queue = deque()    
-    searched = set()
-
-    search_queue.append(start)
+def _graph_bfs_from_node(graph: Sequence[Iterable[int]], start: int) -> Iterator[int]:
+    """Visit vertices in breadth-first order, queuing each vertex once."""
+    # Many shapes can overlap the same region. Mark vertices on discovery
+    # so space in the queue scales with the vertices instead of the edges.
+    search_queue = deque([start])
+    discovered = {start}
     while search_queue:
-        cur_node = search_queue.popleft()
-        if cur_node in searched: continue
-        yield cur_node
-        searched.add(cur_node)
-        for node in graph[cur_node]:
-            search_queue.append(node)
-
+        current = search_queue.popleft()
+        yield current
+        for node in graph[current]:
+            if node not in discovered:
+                discovered.add(node)
+                search_queue.append(node)
 
 
 # -------------------------------------------------------------------------------------------
@@ -79,9 +75,9 @@ def _graph_bfs_from_node(graph, start):
 # - Output
 # The output is an Adjacent List of each rect, which could be used to initialize a GRAPH.
 # -------------------------------------------------------------------------------------------
-def rectangle_connections(boxes, dx, dy):
+def rectangle_connections(boxes, dx, dy) -> list[set[int]]:
     """Return the adjacency sets of padded rectangles sharing positive area."""
-    index_groups = []
+    index_groups: list[set[int]] = []
     edges = []
     padding = (-dx, -dy, dx, dy)
     for i, rect in enumerate(boxes):
