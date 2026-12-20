@@ -147,7 +147,7 @@ with Converter("report.pdf") as converter:
       <dd>Return detected tables in page order. Pass <code>extract_stream_table=True</code> to include tables inferred from whitespace.</dd>
     </dl>
     <h3>What to expect</h3>
-    <p>Scans need a text layer for editable text. Run OCR first for image-only PDFs. Complex layouts, fonts and rotated elements may shift. Compare the result with the original before sharing it.</p>
+    <p>Scans stay as pictures by default. For editable text, <a href="reference/#scans">read a hidden text layer or run local OCR</a> on the development branch. Complex layouts, fonts and rotated elements may shift. Compare the result with the original before sharing it.</p>
     <p>Transmute maintains this fork of <a href="https://github.com/ArtifexSoftware/pdf2docx">Artifex pdf2docx</a>. Both packages use the same import and command. Install only one per environment.</p>
   </section>
 </main>

@@ -133,6 +133,20 @@ def continued_sample(output):
     )
 
 
+def scan_sample(output):
+    """Rasterize a short report so the download has no text layer."""
+    with pymupdf.open() as source:
+        page = source.new_page(width=420, height=260)
+        page.insert_text((38, 54), "Monthly report", fontsize=23, fontname="hebo")
+        page.insert_text((38, 105), "Total output 371 kWh", fontsize=18)
+        page.insert_text((38, 159), "North station 2026", fontsize=18)
+        image = page.get_pixmap(dpi=288).tobytes("png")
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=260)
+        page.insert_image(page.rect, stream=image)
+        doc.save(output / "photo.pdf", deflate=True)
+
+
 def margin_sample(output):
     """An editable running title, monthly pages and literal page numbers."""
     source = output / "months.pdf"
@@ -265,6 +279,7 @@ def build():
     nested_sample(output)
     continued_sample(output)
     margin_sample(output)
+    scan_sample(output)
     prepare_pages(output)
 
 

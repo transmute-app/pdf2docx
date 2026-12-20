@@ -71,7 +71,7 @@ def test_reject_unknown_settings_consistently(source, method):
     [
         ("cpu_count", True, ValueError),
         ("cpu_count", -1, ValueError),
-        ("ocr", 1, ValueError),
+        ("ocr", -1, ValueError),
         ("ocr", 3, ValueError),
         ("ocr", False, ValueError),
         ("parse_stream_table", "False", TypeError),

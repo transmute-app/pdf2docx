@@ -28,7 +28,7 @@ jobs:
       - name: Install conversion and rendering dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation tesseract-ocr tesseract-ocr-eng
           python -m pip install -r requirements.txt
       - name: Convert and render the sample
         run: python -m tools.build_site
