@@ -3,7 +3,11 @@
 '''A group of instances, e.g. Blocks, Lines, Spans, Shapes.
 '''
 
+from bisect import bisect_right
+from math import isfinite
+
 import pymupdf as fitz
+from .constants import ALIGNMENT_EPSILON
 from .Element import Element
 from .share import (IText, TextDirection)
 from .algorithm import (rectangle_connections, graph_bfs)
@@ -112,7 +116,7 @@ class Collection(BaseCollection, IText):
         """
         # build adjacent list:
         # the i-th item is a set of indexes, which connected to the i-th instance.
-        # NOTE: O(n^2) method, but it's acceptable (~0.2s) when n<1000 which is satisfied by page blocks
+        # A general predicate may connect disjoint elements.
         num = len(self._instances)
         index_groups = [set() for i in range(num)] # type: list[set]        
         for i, instance in enumerate(self._instances):
@@ -128,6 +132,42 @@ class Collection(BaseCollection, IText):
         return groups
 
     
+    def _group_neighbors(self, fun, axis, *, text_direction=False, factor=0.0):
+        """Only test pairs whose intervals can overlap on the chosen axis."""
+        items = self._instances
+        if len(items) < 16 or factor < 0:
+            return self.group(fun)
+        if text_direction:
+            # The predicate can choose an axis based on the first member.
+            # No single coordinate can safely filter a mixed-direction group.
+            direction = self.text_direction
+            if direction in (TextDirection.MIX, TextDirection.IGNORE):
+                return self.group(fun)
+            if direction in (TextDirection.BOTTOM_TOP, TextDirection.TOP_BOTTOM):
+                axis = 1 - axis
+        intervals = [(item.bbox[axis], item.bbox[axis + 2], i) for i, item in enumerate(items)]
+        if any(lo > hi or not isfinite(lo) or not isfinite(hi) for lo, hi, _ in intervals):
+            return self.group(fun)
+        intervals.sort()
+        starts = [lo for lo, _, _ in intervals]
+        neighbors = [[] for _ in items]
+        for position, (_, end, i) in enumerate(intervals):
+            stop = bisect_right(starts, end + 2 * ALIGNMENT_EPSILON, lo=position + 1)
+            for k in range(position + 1, stop):
+                j = intervals[k][2]
+                # Preserve the argument order of group(), including ties.
+                first, second = (i, j) if i < j else (j, i)
+                if fun(items[first], items[second]):
+                    neighbors[i].append(j)
+                    neighbors[j].append(i)
+        # Match the insertion order of the exhaustive graph so equal-area
+        # duplicates and rows with tied coordinates resolve the same way.
+        for i, row in enumerate(neighbors):
+            neighbors[i] = set(sorted(row))
+        groups = graph_bfs(neighbors)
+        return [self.__class__([items[i] for i in group]) for group in groups]
+
+
     def group_by_connectivity(self, dx:float, dy:float):
         """Collect connected instances into same group.
 
@@ -156,7 +196,7 @@ class Collection(BaseCollection, IText):
         '''Group elements into columns based on the bbox.'''
         # split in columns
         fun = lambda a,b: a.vertically_align_with(b, factor=factor, text_direction=text_direction)
-        groups = self.group(fun)
+        groups = self._group_neighbors(fun, 0, text_direction=text_direction, factor=factor)
         
         # increase in x-direction if sort
         if sorted: 
@@ -170,7 +210,7 @@ class Collection(BaseCollection, IText):
         '''Group elements into rows based on the bbox.'''
         # split in rows
         fun = lambda a,b: a.horizontally_align_with(b, factor=factor, text_direction=text_direction)
-        groups = self.group(fun)
+        groups = self._group_neighbors(fun, 1, text_direction=text_direction, factor=factor)
 
         # increase in y-direction if sort
         if sorted: 
@@ -183,7 +223,7 @@ class Collection(BaseCollection, IText):
     def group_by_physical_rows(self, sorted:bool=False, text_direction:bool=False):
         '''Group lines into physical rows.'''
         fun = lambda a,b: a.in_same_row(b)
-        groups = self.group(fun)
+        groups = self._group_neighbors(fun, 1, text_direction=True)
 
         # increase in y-direction if sort
         if sorted: 
