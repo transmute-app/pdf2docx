@@ -74,6 +74,23 @@ def _candidates(page, hidden):
             yield band
 
 
+def _number_positions(key, items, centers):
+    """Also match a changing page number centered inside a narrow margin box.
+
+    The existing edge anchors handle left- and right-aligned counters. If
+    their center is fixed as digits are added, reuse the first edge anchor.
+    """
+    role, signature, width, height = key
+    adjusted = []
+    for (label, distance, side, offset), (_, box) in zip(signature, items):
+        if isinstance(label, tuple):
+            center = round((box[0] + box[2]) / 2)
+            identity = role, width, height, label, distance, center
+            side, offset = centers.setdefault(identity, (side, offset))
+        adjusted.append((label, distance, side, offset))
+    return role, tuple(adjusted), width, height
+
+
 def find_running_text(pdf, indexes, settings):
     """Use the complete selection, even for batches and worker segments."""
     if settings["headers_footers"] == "off":
@@ -82,11 +99,12 @@ def find_running_text(pdf, indexes, settings):
     if len(indexes) < 2:
         return {}
     counts = Counter()
-    candidates = {}
+    centers, candidates = {}, {}
     for index in indexes:
         checkpoint()
         try:
-            matches = list(_candidates(pdf[index], settings["ocr"] == 2))
+            matches = [(_number_positions(key, items, centers), items)
+                       for key, items in _candidates(pdf[index], settings["ocr"] == 2)]
         except (RuntimeError, ValueError):
             # The regular page pass reports extraction errors with the
             # caller's page recovery policy. Uncertain text stays in place.
@@ -178,6 +196,13 @@ def _isolated_row(raw, role, matches):
     # and its separator to keep the figure's label grid intact.
     for image in raw.blocks.floating_image_blocks:
         box = image.bbox
+        # A full-page background can include the decorations behind a
+        # printed number. Keep it in place while moving the isolated text.
+        margin = box.y0 if role == "header" else raw.height - box.y1
+        if (margin <= 0.03 * raw.height and box.width >= 0.9 * raw.width
+                and box.height >= 0.8 * raw.height and box.contains(rect)
+                and any(_NUMBER.fullmatch(label) for label, _ in matches)):
+            continue
         distance = box.y0 - rect.y1 if role == "header" else rect.y0 - box.y1
         if (box.width >= 0.6 * raw.width and distance < 16
                 and sum(bool(b.raw_text) and box.intersects(b.bbox) for b in raw.blocks) >= 10):
@@ -190,6 +215,34 @@ def _isolated_row(raw, role, matches):
     else:
         isolated = all(box.y1 <= rect.y0 - gap for box in other)
     return (row, item, rule) if isolated else None
+
+
+def _fit_numbered_row(row):
+    """Keep a long label and its counter apart under font substitution.
+
+    Compare the printed width with a standard Latin sans-serif face. Only
+    narrow a label if the expected overrun would consume its tab gap.
+    """
+    if len(row) != 2:
+        return
+    left, right = row
+    if _NUMBER.fullmatch(left.raw_text.strip()):
+        title = right
+    elif _NUMBER.fullmatch(right.raw_text.strip()):
+        title = left
+    else:
+        return
+    if (len(title.raw_text) < 16 or not title.raw_text.isascii()
+            or any(s.char_spacing or s.text_scale > 1 for s in title.spans)):
+        return
+    estimated = sum(fitz.get_text_length(s.text, fontname="hebo" if s.flags & 16 else "helv",
+                                         fontsize=s.size) for s in title.spans)
+    gap = right.bbox.x0 - left.bbox.x1
+    if estimated <= title.bbox.width + gap - 4:
+        return
+    scale = max(0.75, title.bbox.width / estimated)
+    for span in title.spans:
+        span.text_scale = min(span.text_scale, scale)
 
 
 def separate_running_text(raw, page, matches, mode):
@@ -215,6 +268,7 @@ def separate_running_text(raw, page, matches, mode):
         page.running_rules = rules
         page.running = rows
         for role, row in rows.items():
+            _fit_numbered_row(row)
             setattr(page, role, "\t".join(line.raw_text for line in row))
 
 
