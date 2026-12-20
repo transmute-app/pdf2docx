@@ -20,6 +20,7 @@ from ..text.TextSpan import TextSpan
 from ..text.Line import Line, bullet_row
 from ..text.Lines import Lines
 from ..table.Cell import Cell
+from ..table.statement import join_statements, starts_statement, statement_label
 from ..image.ImageBlock import ImageBlock
 from ..shape.Shape import Fill
 from ..table.TableBlock import TableBlock
@@ -259,17 +260,22 @@ class Blocks(ElementCollection):
         # check row by row 
         ref_pos = None
         cell_layout = isinstance(self.parent, Cell)
-        for row in rows:
+        labels = {}
+        for index, row in enumerate(rows):
 
             bbox = row.bbox
 
             # A large gap ends the previous table before this row. Otherwise
             # a new heading or footer becomes a cell in the preceding grid.
-            if ref_pos is not None and bbox.y0 - ref_pos >= 50:
-                close_table()
+            if table_lines and ref_pos is not None:
+                gap = bbox.y0 - ref_pos
+                if gap >= 50 or (not cell_layout and starts_statement(rows, index, gap)):
+                    close_table()
 
             # flow layout or not?
             if row.is_flow_layout(line_separate_threshold, cell_layout=cell_layout):
+                if table_lines and not cell_layout and statement_label(rows, index):
+                    labels[len(res) + 1] = row[0]
                 close_table()
             elif list_not_table and bullet_row(row):
                 close_table()
@@ -286,7 +292,7 @@ class Blocks(ElementCollection):
         # don't forget last table
         close_table()
 
-        return res
+        return join_statements(res, labels)
 
 
     def parse_block(self, max_line_spacing_ratio:float, line_break_free_space_ratio:float,
