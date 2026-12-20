@@ -11,6 +11,7 @@ from ..layout.Column import Column
 from ..layout.Section import Section
 from ..page.Page import Page
 from .continuation import table_edge
+from .extract import selected_tables
 
 
 def _tables_page(page, include_stream):
@@ -19,12 +20,10 @@ def _tables_page(page, include_stream):
     target = Column().update_bbox(view.working_bbox)
     for section in page.sections:
         for column in section:
-            blocks = column.blocks
-            tables = blocks.table_blocks if include_stream else blocks.lattice_table_blocks
-            for table in tables:
+            for blocks, index in selected_tables(column.blocks, include_stream):
                 # Reuse the native rows, merged cells, nested content and images.
                 # Only the outer positioning of each table needs to change.
-                placed = copy(table)
+                placed = copy(blocks[index])
                 placed.left_space = 0
                 placed.before_space = 6 if target.blocks else 0
                 target.blocks.append(placed)
