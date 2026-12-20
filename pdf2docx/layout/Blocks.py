@@ -707,6 +707,8 @@ class Blocks(ElementCollection):
 
         for block in self._instances:
             block.parse_horizontal_spacing(bbox, *args)
+            if isinstance(self.parent, Cell):
+                self.parent.fit_label(block, bbox.width)
 
 
     def _parse_block_vertical_spacing(self):
