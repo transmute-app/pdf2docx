@@ -337,6 +337,12 @@ def test_mixed_repeated_scans_keep_distinct_layers(mode, tmp_path, monkeypatch):
         b"/\xff Do",
         b"q 1.1 g /photo Do Q",
         b"q /photo 1 2 3 4 5 6 cm Q",
+        b"q /photo 0 0 1 0 0 cm /photo Do Q",
+        b"q 1 0 /photo rg /photo Do Q",
+        b"q 1 /photo Do Q",
+        b"/photo Do /trailing",
+        b"/photo /other Do",
+        b"/#FF Do",
         b"q /photo Do Q 1",
         b"q /photo Do Q % trailing comment\n BT (text) Tj ET",
     ],
@@ -359,3 +365,30 @@ def test_tiny_stencil_is_kept_at_its_actual_position():
     assert [int(n.text) / 12700 for n in second.iter(qn("wp:posOffset"))] == [20, 286]
     assert first.get("relativeHeight") == "0"
     assert second.get("relativeHeight") == "1"
+
+
+def test_escaped_stencil_name_keeps_the_original_jpeg_and_mask():
+    doc, page, jpeg, _ = mrc_page()
+    with doc:
+        content = page.get_contents()[-1]
+        doc.update_stream(content, doc.xref_stream(content).replace(b"/Stencil", b"/St#65nc#69l"))
+        layers = extract_mrc_layers(page, ImageSettings())
+        assert len(layers) == 2
+        assert layers[0]["image"] == jpeg
+        assert layers[1]["image"].startswith(b"\x89PNG")
+        assert layers[0]["mrc"]["canvas"] == layers[1]["mrc"]["canvas"]
+        output = io.BytesIO()
+        with Converter(stream=doc.tobytes()) as converter:
+            converter.convert(output)
+    with zipfile.ZipFile(output) as archive:
+        media = [archive.read(name) for name in archive.namelist() if name.startswith("word/media/")]
+        assert len(media) == 2
+        assert jpeg in media
+
+
+def test_decoded_names_preserve_paint_order_and_graphics_state():
+    data = (b"0.1 0.5 0.9 rg /A#20B % note\n Do "
+            b"q 0.3 g /S#2ften#63il Do Q /C#23D Do")
+    assert _image_paints(data) == [
+        ("A B", (26, 128, 230)), ("S/tencil", (76, 76, 76)), ("C#D", (26, 128, 230))
+    ]

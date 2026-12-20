@@ -69,7 +69,8 @@ def _tokens(stream, *, paint_only=False):
             yield match.start(), offset, token
 
 
-def _name(token):
+def decode_name(token: bytes) -> bytes:
+    """Decode a slash-prefixed PDF name before comparing resource keys."""
     return _HEX_ESCAPE.sub(lambda m: bytes([int(m[1], 16)]), token[1:])
 
 
@@ -90,7 +91,7 @@ def marked_images(stream):
             active = None
         elif token == b"Do" and active is not None:
             if image is None and previous.startswith(b"/"):
-                image = _name(previous)
+                image = decode_name(previous)
             else:
                 active = None
         elif token == b"EMC":
@@ -115,7 +116,7 @@ def hide_paint(stream, hide_text, image_names):
     name_start = None
     for start, end, token in _tokens(stream, paint_only=True):
         if image_names and token.startswith(b"/"):
-            name = _name(token)
+            name = decode_name(token)
             name_start = start if name in image_names else None
             continue
         if name_start is not None and token == b"Do":
@@ -141,7 +142,7 @@ def painted_resources(stream):
         if token == b"Do":
             if not previous.startswith(b"/"):
                 return None
-            names.append(_name(previous))
+            names.append(decode_name(previous))
         previous = token
     return names
 
