@@ -144,3 +144,43 @@ def painted_resources(stream):
             names.append(_name(previous))
         previous = token
     return names
+
+
+def form_paints(page, items, limit):
+    """Follow scoped Do names through nested forms in paint order.
+
+    A form can reuse a resource name from the page or from another form.
+    Cache repeated forms, and abandon cyclic, excessive or incomplete trees.
+    """
+    pictures = {(item[-1], item[7].encode()): item[0] for item in items}
+    forms = {(owner, name.encode()): xref for xref, name, owner, _ in page.get_xobjects()}
+    cache = {}
+
+    def expand(owner, depth):
+        if owner in cache:
+            return cache[owner]
+        if depth > 32:
+            return None
+        cache[owner] = None  # A second visit before completion is a cycle.
+        stream = page.parent.xref_stream(owner) if owner else page.read_contents()
+        names = painted_resources(stream or b"")
+        if names is None:
+            return None
+        paints = []
+        for name in names:
+            key = owner, name
+            if key in pictures:
+                paints.append(pictures[key])
+            elif key in forms:
+                child = expand(forms[key], depth + 1)
+                if child is None:
+                    return None
+                paints.extend(child)
+            else:
+                return None
+            if len(paints) > limit:
+                return None
+        cache[owner] = paints
+        return paints
+
+    return expand(0, 0)
