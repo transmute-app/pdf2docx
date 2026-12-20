@@ -111,6 +111,7 @@ class Converter:
             'tessdata'                       : None,   # optional local language model directory
             'sort'                           : False,  # sort text by reading position during extraction
             'headers_footers'                : 'off',  # move repeated text into Word margins or omit it
+            'page_bookmarks'                 : False,  # label original PDF page boundaries in Word
             'heading_styles'                 : 'off',  # use 'outline' for Word headings from PDF bookmarks
             'ignore_page_error'              : False,  # opt into partial results on page errors
             'multi_processing'               : False,  # convert pages with multi-processing if True
@@ -248,6 +249,7 @@ class Converter:
         
         Args:
             filename_or_stream (str, file-like): docx file to write.
+            page_bookmarks (bool): Mark the start of each source page with a Word bookmark.
             kwargs (dict, optional): Configuration parameters.
         '''
         logger.info('[4/4] Creating pages...')
@@ -291,7 +293,7 @@ class Converter:
             raise ConversionException("No pages were rendered successfully.")
 
         checkpoint()
-        resolve_page_links(docx_file)
+        resolve_page_links(docx_file, page_bookmarks=kwargs["page_bookmarks"])
         if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
             docx_file.save(filename_or_stream)
             return
@@ -423,6 +425,7 @@ class Converter:
             ocr_dpi (int): Resolution for scan recognition, in dots per inch.
             tessdata (path-like): Directory containing local Tesseract language models.
             text_scale (float): Horizontal text scale, e.g. 0.98 for narrower text.
+            page_bookmarks (bool): Insert PdfPageN bookmarks for all converted source pages.
             join_tables (bool): Let aligned tables across consecutive pages flow as one Word table.
             ignore_page_error (bool): Skip failed pages and report them in skipped_pages.
             raw_exceptions (bool): Raise original page errors without wrapping or skipping.
