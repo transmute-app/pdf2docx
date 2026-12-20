@@ -107,6 +107,8 @@ class Shapes(ElementCollection):
         # remove small shapes or shapes out of page; and
         # update bbox in case part of the shape is out of page
         page_bbox = fitz.Rect(self.parent.bbox)
+        # Path coordinates are rounded to tenths of a point.
+        paper = page_bbox + (0.1, 0.1, -0.1, -0.1)
         cleaned_shapes = []
         fragments = []
         for s in self:
@@ -116,6 +118,10 @@ class Shapes(ElementCollection):
                 continue
             bbox_in_page = s.bbox.intersect(page_bbox)
             if bbox_in_page.is_empty: continue # shapes out of page
+            # A full-page white fill is the paper. Including it in the
+            # layout sets all margins to zero and hides column-wide rules.
+            if isinstance(s, Fill) and s.color == 0xFFFFFF and bbox_in_page.contains(paper):
+                continue
             cleaned_shapes.append(s.update_bbox(bbox_in_page)) # ignore out of page part
 
         if fragments:
