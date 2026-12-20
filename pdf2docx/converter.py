@@ -7,12 +7,14 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
-from typing import AnyStr, IO, Union
 from weakref import ref
 
 import pymupdf as fitz
 from docx import Document
 
+from .api_types import (
+    CancelCallback, DocumentOutput, PageSelection, PathInput, ProgressCallback,
+)
 from .common.docx import save_staged_docx
 from .common.share import new_page
 from .errors import ConversionException, MakedocxException, checkpoint, conversion_limits, page_operation
@@ -58,7 +60,7 @@ class Converter:
     '''
 
     def __init__(
-        self, pdf_file: str | os.PathLike[str] | None = None, password: str | None = None,
+        self, pdf_file: PathInput | None = None, password: str | None = None,
         stream: bytes | bytearray | BytesIO | None = None
     ):
         '''Initialize fitz object with given pdf file path.
@@ -108,7 +110,9 @@ class Converter:
         """Total number of pages in the source, independent of page selection."""
         return self._source_page_count
 
-    def inspect(self, start=0, end=None, pages=None, *, timeout=None, should_cancel=None):
+    def inspect(self, start: int | None = 0, end: int | None = None,
+                pages: PageSelection | None = None, *, timeout: float | None = None,
+                should_cancel: CancelCallback | None = None):
         """Report source page geometry, text counts, images and fonts.
 
         Selection follows convert(). No OCR or layout analysis is performed.
@@ -125,8 +129,10 @@ class Converter:
             checkpoint()
             return {"page_count": self.page_count, "pages": reports}
 
-    def compare(self, rendered_pdf, start=0, end=None, pages=None, *, rendered_password=None,
-                timeout=None, should_cancel=None):
+    def compare(self, rendered_pdf: PathInput | bytes | bytearray, start: int | None = 0,
+                end: int | None = None, pages: PageSelection | None = None, *,
+                rendered_password: str | None = None, timeout: float | None = None,
+                should_cancel: CancelCallback | None = None):
         """Compare source pages in order with a PDF exported from Word.
 
         Accepts a path or PDF bytes. The JSON-compatible report measures
@@ -135,16 +141,16 @@ class Converter:
         """
         from .page.comparison import compare_pages
 
-        data = isinstance(rendered_pdf, (bytes, bytearray))
-        if not data:
-            rendered_pdf = Path(rendered_pdf).absolute()
+        if isinstance(rendered_pdf, (bytes, bytearray)):
+            path, data = None, rendered_pdf
+        else:
+            path, data = Path(rendered_pdf).absolute(), None
         with conversion_limits(timeout, should_cancel):
             self._authenticate()
             selected = page_indexes(start, end, pages, self.page_count)
-            if not data and rendered_pdf.suffix.lower() == ".docx":
+            if path is not None and path.suffix.lower() == ".docx":
                 raise ValueError("Export the Word document to PDF before comparing")
-            source = {"stream": rendered_pdf} if data else {"pdf_file": rendered_pdf}
-            with Converter(password=rendered_password, **source) as rendered:
+            with Converter(path, password=rendered_password, stream=data) as rendered:
                 rendered._authenticate()
                 if not self.fitz_doc.is_pdf or not rendered.fitz_doc.is_pdf:
                     raise ValueError("Comparison requires two PDF documents")
@@ -243,7 +249,8 @@ class Converter:
     # Parsing process: load -> analyze document -> parse pages -> make docx
     # -----------------------------------------------------------------------
 
-    def parse(self, start:int=0, end:int=None, pages:list=None, **kwargs):
+    def parse(self, start: int | None = 0, end: int | None = None,
+              pages: PageSelection | None = None, **kwargs):
         '''Parse pages, retaining individual character boxes for inspection.
 
         Conversion and table extraction release these boxes once a page is laid out.
@@ -273,7 +280,8 @@ class Converter:
                 raise ConversionException('Incorrect password.')
 
 
-    def load_pages(self, start:int=0, end:int=None, pages:list=None):
+    def load_pages(self, start: int | None = 0, end: int | None = None,
+                   pages: PageSelection | None = None):
         '''Step 1 of converting process: open PDF file with ``PyMuPDF``, 
         especially for password encrypted file.
         
@@ -342,7 +350,8 @@ class Converter:
         check_destinations(self._source_path, destination, *others)
 
 
-    def make_docx(self, filename_or_stream=None, *, on_progress=None, **kwargs):
+    def make_docx(self, filename_or_stream: DocumentOutput | None = None, *,
+                  on_progress: ProgressCallback | None = None, **kwargs):
         '''Step 4 of converting process: create docx file with converted pages.
         
         Args:
@@ -371,7 +380,7 @@ class Converter:
         self._check_destination(destination)
 
         docx_file = Document()
-        completed = []
+        completed: list[Page] = []
         num_pages = len(parsed_pages)
         for i, page in enumerate(parsed_pages, start=1):
             logger.info("(%d/%d) Page %d", i, num_pages, page.id + 1)
@@ -429,7 +438,7 @@ class Converter:
         self._pages.reset(pages)
 
 
-    def serialize(self, filename: str | os.PathLike[str]):
+    def serialize(self, filename: PathInput):
         """Replace the layout file only after successfully writing the complete JSON."""
         destination = Path(os.fsdecode(filename))
         self._check_destination(destination)
@@ -441,7 +450,7 @@ class Converter:
             json.dump(self.store(), stream, indent=4, allow_nan=False)
 
 
-    def deserialize(self, filename:str, *, merge: bool = False):
+    def deserialize(self, filename: PathInput, *, merge: bool = False):
         '''Load parsed pages from specified JSON file.'''
         with open(filename, 'r', encoding='utf-8') as f:
             data = json.load(f)
@@ -452,8 +461,10 @@ class Converter:
     # high level methods, e.g. convert, extract table
     # -----------------------------------------------------------------------
 
-    def debug_page(self, i: int, docx_filename=None, debug_pdf=None, layout_file=None,
-                   *, on_progress=None, timeout=None, should_cancel=None, **kwargs):
+    def debug_page(self, i: int, docx_filename: DocumentOutput | None = None,
+                   debug_pdf: PathInput | None = None, layout_file: PathInput | None = None,
+                   *, on_progress: ProgressCallback | None = None, timeout: float | None = None,
+                   should_cancel: CancelCallback | None = None, **kwargs):
         """Convert one page and save a PDF of the parsing stages and a JSON layout.
 
         Default paths are beside the input PDF. For in-memory input pass
@@ -505,8 +516,10 @@ class Converter:
             write_all(docx_filename, output.getbuffer())
 
 
-    def convert(self, docx_filename: Union[str, IO[AnyStr]] = None, start: int = 0, end: int = None, pages: list = None,
-                *, on_progress=None, timeout=None, should_cancel=None, **kwargs):
+    def convert(self, docx_filename: DocumentOutput | None = None, start: int | None = 0,
+                end: int | None = None, pages: PageSelection | None = None, *,
+                on_progress: ProgressCallback | None = None, timeout: float | None = None,
+                should_cancel: CancelCallback | None = None, **kwargs):
         """Convert specified PDF pages to docx file.
 
         Args:
@@ -575,8 +588,11 @@ class Converter:
             logger.info('Terminated in %.2fs.', perf_counter()-t0)
 
 
-    def convert_batched(self, output, *, batch_size: int = 10, start=0, end=None,
-                        pages=None, on_progress=None, timeout=None, should_cancel=None, **kwargs):
+    def convert_batched(self, output: DocumentOutput, *, batch_size: int = 10,
+                        start: int | None = 0, end: int | None = None,
+                        pages: PageSelection | None = None, on_progress: ProgressCallback | None = None,
+                        timeout: float | None = None, should_cancel: CancelCallback | None = None,
+                        **kwargs):
         """Write to a path or a binary stream, releasing layouts between batches.
 
         Page selection follows convert(): pages takes priority over the
@@ -611,9 +627,10 @@ class Converter:
             convert_batches(self.fitz_doc, destination, batch_size, options, indexes, on_progress)
 
 
-    def extract_tables(self, start:int=0, end:int=None, pages:list=None, *,
-                       include_metadata: bool = False, join_tables: bool = False,
-                       timeout=None, should_cancel=None, **kwargs):
+    def extract_tables(self, start: int | None = 0, end: int | None = None,
+                       pages: PageSelection | None = None, *, include_metadata: bool = False,
+                       join_tables: bool = False, timeout: float | None = None,
+                       should_cancel: CancelCallback | None = None, **kwargs):
         '''Extract table contents from specified PDF pages.
 
         Args:
@@ -662,10 +679,10 @@ class Converter:
         return [record["rows"] for record in collector.records]
 
 
-    def export_tables_csv(self, output: str | os.PathLike[str], *, start: int = 0,
-                          end: int | None = None, pages: list[int] | None = None,
-                          join_tables: bool = False, timeout=None, should_cancel=None,
-                          **kwargs) -> int:
+    def export_tables_csv(self, output: PathInput, *, start: int | None = 0,
+                          end: int | None = None, pages: PageSelection | None = None,
+                          join_tables: bool = False, timeout: float | None = None,
+                          should_cancel: CancelCallback | None = None, **kwargs) -> int:
         """Write selected tables to a UTF-8 CSV file and return the table count.
 
         Use the same selection and settings as extract_tables(). Blank records

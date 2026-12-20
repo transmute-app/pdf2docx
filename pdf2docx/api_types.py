@@ -2,10 +2,19 @@
 
 from collections.abc import Callable, Iterable, Mapping
 from os import PathLike
-from typing import BinaryIO, Literal, TypeAlias, TypedDict
+from typing import BinaryIO, Literal, Protocol, TypeAlias, TypedDict
+
+
+class BinaryWriter(Protocol):
+    """Minimum interface for a custom DOCX destination."""
+
+    def write(self, data: memoryview, /) -> int | None:
+        """Return the accepted byte count, or None if the write would block."""
+        ...
+
 
 PathInput: TypeAlias = str | PathLike[str]
-DocumentOutput: TypeAlias = PathInput | BinaryIO
+DocumentOutput: TypeAlias = PathInput | BinaryIO | BinaryWriter
 PageSelection: TypeAlias = int | Iterable[int]
 ProgressCallback: TypeAlias = Callable[[int, int], object]
 CancelCallback: TypeAlias = Callable[[], bool]

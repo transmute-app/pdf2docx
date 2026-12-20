@@ -20,6 +20,11 @@ def check_layout_defaults() -> None:
     assert_type(rgb_value([1, 1, 1]), int)
 
 
+class SequentialOutput:
+    def write(self, data: memoryview) -> int:
+        return len(data)
+
+
 def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
     assert_type(__version__, str)
     options: ConversionSettings = {"page_bookmarks": True, "line_numbers": "word", "ocr": 1, "ocr_language": "eng"}
@@ -27,6 +32,11 @@ def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
 
     with Converter(stream=BytesIO(pdf)) as buffered:
         buffered.convert(BytesIO())
+        sink = SequentialOutput()
+        buffered.convert(sink)
+        buffered.convert_batched(sink)
+        buffered.parse().make_docx(sink)
+        buffered.debug_page(0, sink, "debug.pdf", "layout.json")
 
     with Converter(stream=pdf) as converter:
         converter.convert(BytesIO(), pages=(idx for idx in range(3)), **options)
