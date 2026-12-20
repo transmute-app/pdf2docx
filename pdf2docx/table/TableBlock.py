@@ -31,11 +31,36 @@ Data Structure::
 '''
 
 
+from bisect import bisect_left, bisect_right
+from itertools import accumulate
+
 from .Row import Row
 from .Rows import Rows
 from ..common.Block import Block
 from ..common.share import BlockType
 from ..common import docx
+
+
+class _CellContents:
+    """Narrow candidates by position before the existing per-cell layout checks."""
+
+    def __init__(self, items):
+        self.items = list(items)
+        self.entries = sorted(enumerate(self.items), key=lambda entry: entry[1].bbox.y0)
+        self.tops = [item.bbox.y0 for _, item in self.entries]
+        # A line or picture starting far above the cell can span several rows.
+        # Only discard a prefix when every bottom edge is above the query.
+        self.bottoms = list(accumulate((item.bbox.y1 for _, item in self.entries), max))
+
+    def overlapping(self, box):
+        start = bisect_right(self.bottoms, box.y0)
+        end = bisect_left(self.tops, box.y1)
+        indexes = [
+            i for i, item in self.entries[start:end]
+            if item.bbox.y1 > box.y0 and item.bbox.x0 < box.x1 and item.bbox.x1 > box.x0
+        ]
+        # Clipping and paragraph assembly depend on the original input order.
+        return [self.items[i] for i in sorted(indexes)]
 
 
 class TableBlock(Block):
@@ -120,10 +145,11 @@ class TableBlock(Block):
         Args:
             blocks (list): A list of text/table blocks.
         '''
+        contents = _CellContents(blocks)
         for row in self._rows:
             for cell in row:
-                if not cell: continue
-                cell.assign_blocks(blocks)
+                if cell:
+                    cell.assign_blocks(contents.overlapping(cell.bbox))
 
 
     def assign_shapes(self, shapes:list):
@@ -132,10 +158,11 @@ class TableBlock(Block):
         Args:
             shapes (list): A list of Shape.
         '''
+        contents = _CellContents(shapes)
         for row in self._rows:
             for cell in row:
-                if not cell: continue
-                cell.assign_shapes(shapes)
+                if cell:
+                    cell.assign_shapes(contents.overlapping(cell.working_bbox))
 
 
     def parse(self, **settings):
