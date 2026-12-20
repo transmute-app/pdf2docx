@@ -1,4 +1,5 @@
 '''Entry for ``pdf2docx`` command line.'''
+import json
 import logging
 import sys
 
@@ -48,6 +49,25 @@ class PDF2DOCX:
         with Converter(pdf_file, password) as cv:
             _convert(cv, docx_file, start, end, pages, batch_size, **kwargs)
 
+
+    @staticmethod
+    def inspect(pdf_file: str, password: str = None, start: int = None, end: int = None,
+                pages: list = None, zero_based_index: bool = True, timeout: float = None):
+        """Print JSON describing the PDF pages without writing any files.
+
+        Args:
+            pdf_file: PDF filename to read.
+            password: Password for encrypted PDFs.
+            start: First page to inspect.
+            end: Stop before this page.
+            pages: Specific pages, e.g. --pages=0,2.
+            zero_based_index: Set to False for one-based inputs. Output stays zero-based.
+            timeout: Stop after this many seconds at a checkpoint.
+        """
+        start, end, pages = selection(start, end, pages, zero_based_index)
+        with Converter(pdf_file, password) as cv:
+            report = cv.inspect(start, end, pages, timeout=timeout)
+        print(json.dumps(report, indent=2))
 
     @staticmethod
     def debug(pdf_file:str,
@@ -170,7 +190,7 @@ def main():
     import fire
     if sys.stderr is not None:
         logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
-    commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "table", "debug", "gui")}
+    commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "inspect", "table", "debug", "gui")}
     # Fire otherwise treats --help as a conversion setting after a filename
     # and exits with an error when required positional arguments are absent.
     if any(flag in args for flag in ("-h", "--help")):
