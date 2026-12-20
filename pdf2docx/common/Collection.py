@@ -118,7 +118,7 @@ class Collection(BaseCollection, IText):
         # the i-th item is a set of indexes, which connected to the i-th instance.
         # A general predicate may connect disjoint elements.
         num = len(self._instances)
-        index_groups = [set() for i in range(num)] # type: list[set]        
+        index_groups: list[set[int]] = [set() for _ in range(num)]
         for i, instance in enumerate(self._instances):
             # connections of current instance to all instances after it
             for j in range(i+1, num):
@@ -128,8 +128,7 @@ class Collection(BaseCollection, IText):
 
         # search graph -> grouped index of instance
         groups = graph_bfs(index_groups)
-        groups = [self.__class__([self._instances[i] for i in group]) for group in groups]
-        return groups
+        return [self.__class__([self._instances[i] for i in group]) for group in groups]
 
     
     def _group_neighbors(self, fun, axis, *, text_direction=False, factor=0.0):
@@ -150,7 +149,7 @@ class Collection(BaseCollection, IText):
             return self.group(fun)
         intervals.sort()
         starts = [lo for lo, _, _ in intervals]
-        neighbors = [[] for _ in items]
+        neighbors: list[list[int]] = [[] for _ in items]
         for position, (_, end, i) in enumerate(intervals):
             stop = bisect_right(starts, end + 2 * ALIGNMENT_EPSILON, lo=position + 1)
             for k in range(position + 1, stop):
@@ -162,9 +161,12 @@ class Collection(BaseCollection, IText):
                     neighbors[j].append(i)
         # Match the insertion order of the exhaustive graph so equal-area
         # duplicates and rows with tied coordinates resolve the same way.
-        for i, row in enumerate(neighbors):
-            neighbors[i] = set(sorted(row))
-        groups = graph_bfs(neighbors)
+        adjacent = []
+        for row in neighbors:
+            row.sort()
+            adjacent.append(set(row))
+            row.clear()  # release each list as its adjacency set takes over
+        groups = graph_bfs(adjacent)
         return [self.__class__([items[i] for i in group]) for group in groups]
 
 
@@ -188,8 +190,7 @@ class Collection(BaseCollection, IText):
         index_groups = rectangle_connections((item.bbox for item in self), dx, dy)
         # search graph -> grouped index of instance
         groups = graph_bfs(index_groups)
-        groups = [self.__class__([self._instances[i] for i in group]) for group in groups]
-        return groups
+        return [self.__class__([self._instances[i] for i in group]) for group in groups]
     
     
     def group_by_columns(self, factor:float=0.0, sorted:bool=True, text_direction:bool=False):
