@@ -27,6 +27,7 @@ from collections import namedtuple
 from fontTools.cffLib import CFFFontSet  # type: ignore[import-untyped]
 from fontTools.ttLib import TTFont  # type: ignore[import-untyped]
 from .glyphs import Glyph
+from .scaled import ScaledFont, scaled_font
 from ..common.Collection import BaseCollection
 from ..common.constants import (CJK_CODEPAGE_BITS, CJK_UNICODE_RANGE_BITS, CJK_UNICODE_RANGES)
 from ..common.share import decode
@@ -40,6 +41,10 @@ Font = namedtuple('Font', [ 'descriptor',     # font descriptor
 
 class Fonts(BaseCollection):
     '''Extracted fonts properties from PDF.'''
+
+    @cached_property
+    def scaled_fonts(self) -> dict[str, ScaledFont]:
+        return {}
 
     @cached_property
     def glyph_names(self) -> dict[tuple[int, int], Glyph]:
@@ -81,6 +86,7 @@ class Fonts(BaseCollection):
             xrefs.update(font[0] for font in fitz_doc[index].get_fonts())
 
         fonts = []
+        measures: dict[str, ScaledFont | None] = {}
         for xref in sorted(xrefs):
             checkpoint()
             basename, ext, _, buffer = fitz_doc.extract_font(xref)
@@ -91,6 +97,7 @@ class Fonts(BaseCollection):
             descriptor = cls._to_descriptor(name)
 
             line_height = None
+            scaled = None
             # Base fonts and bare CFF streams have no OpenType tables.
             if buffer and ext in ("pfa", "pfb"):
                 # Keep the PostScript descriptor for matching PDF spans.
@@ -105,6 +112,10 @@ class Fonts(BaseCollection):
                             name = cls.get_font_family_name(tt) or name
                             descriptor = cls._to_descriptor(name)
                             line_height = cls.get_line_height_factor(tt)
+                            scaled = scaled_font(tt)
+                            if scaled:
+                                descriptor = cls._to_descriptor(cls._normalized_font_name(basename))
+                                line_height /= scaled.scale
                 except MemoryError:
                     raise
                 except Exception:
@@ -112,12 +123,18 @@ class Fonts(BaseCollection):
                     # Preserve the PDF-provided name and use measured spacing.
                     line_height = None
 
+            # Conflicting subsets cannot be identified from a span name.
+            for face in (basename.split("+")[-1], name):
+                if measures.setdefault(face, scaled) != scaled:
+                    measures[face] = None
             fonts.append(Font(
                 descriptor=descriptor,
                 name=name,
                 line_height=line_height))
 
-        return cls(fonts)
+        result = cls(fonts)
+        result.scaled_fonts.update((k, v) for k, v in measures.items() if v is not None)
+        return result
 
 
     @staticmethod

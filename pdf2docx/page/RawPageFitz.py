@@ -12,6 +12,7 @@ from .ocr import has_text, recognize
 from .rtl import logical_lines
 from .contents import bounds, contents_leaders
 from ..font.glyphs import recover_glyphs
+from ..font.scaled import repair_scaled_text
 from ..image.ImagesExtractor import ImagesExtractor
 from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
@@ -180,6 +181,8 @@ class RawPageFitz(RawPage):
                 block["lines"] = lines
                 blocks.append(block)
         recover_glyphs(self.page_engine, blocks, settings.get("_glyph_names"))
+        if settings.get("_scaled_fonts"):
+            repair_scaled_text(blocks, settings["_scaled_fonts"])
         for block in blocks:
             block["lines"] = logical_lines(block["lines"])
             block["bbox"] = bounds(block["lines"])
