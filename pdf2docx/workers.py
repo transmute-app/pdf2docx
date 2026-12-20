@@ -131,7 +131,9 @@ def parse_in_workers(converter, indexes, settings):
         raise ValueError("Debug mode cannot run with multiprocessing")
     with TemporaryDirectory(prefix="pdf2docx-") as folder:
         scratch = Path(folder)
-        source = converter.filename_pdf
+        # A relative name could now refer to a different PDF. Spawned
+        # workers inherit the current directory at process creation.
+        source = converter._source_path
         if converter.fitz_doc.stream is not None:
             # Share one private copy, preserving password protection and
             # avoiding a separate pickle of the PDF for each worker.
