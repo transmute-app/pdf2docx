@@ -5,7 +5,9 @@ import sys
 
 import pymupdf
 from functools import wraps
+from inspect import signature
 from pathlib import Path
+from .api_types import DocumentOutput, PageSelection, PathInput
 from .converter import Converter
 from .errors import ConversionException
 from .output import absolute_output
@@ -18,14 +20,9 @@ class PDF2DOCX:
     '''Convert PDFs to editable Word documents and extract tables.'''
 
     @staticmethod
-    def convert(pdf_file:str,
-                docx_file:str=None,
-                password:str=None,
-                start:int=None,
-                end:int=None,
-                pages:list=None,
-                batch_size:int=None,
-                **kwargs):
+    def convert(pdf_file: PathInput, docx_file: DocumentOutput | None = None,
+                password: str | None = None, start: int | None = None, end: int | None = None,
+                pages: PageSelection | None = None, batch_size: int | None = None, **kwargs):
         '''Convert PDF pages to an editable Word document.
 
         Args:
@@ -44,19 +41,16 @@ class PDF2DOCX:
             headers_footers (str, optional): 'word' for native headers and footers,
                 'remove' to omit repeated labels, or 'off' for the normal layout.
             timeout (float, optional): Stop after this many seconds at a checkpoint.
-            kwargs (dict) : Configuration parameters.
-
-        .. note::
-            Refer to :py:meth:`~pdf2docx.converter.Converter.convert` for detailed description
-            on above arguments.
+            kwargs: More settings at https://pdf2docx.transmute.sh/reference/
         '''
         with Converter(pdf_file, password) as cv:
             _convert(cv, docx_file, start, end, pages, batch_size, **kwargs)
 
 
     @staticmethod
-    def inspect(pdf_file: str, password: str = None, start: int = None, end: int = None,
-                pages: list = None, zero_based_index: bool = True, timeout: float = None):
+    def inspect(pdf_file: PathInput, password: str | None = None, start: int | None = None,
+                end: int | None = None, pages: PageSelection | None = None,
+                zero_based_index: bool = True, timeout: float | None = None):
         """Print JSON describing the PDF pages without writing any files.
 
         Args:
@@ -74,9 +68,10 @@ class PDF2DOCX:
         print(json.dumps(report, indent=2))
 
     @staticmethod
-    def compare(pdf_file: str, rendered_pdf: str, password: str = None, rendered_password: str = None,
-                start: int = None, end: int = None, pages: list = None,
-                zero_based_index: bool = True, timeout: float = None):
+    def compare(pdf_file: PathInput, rendered_pdf: PathInput, password: str | None = None,
+                rendered_password: str | None = None, start: int | None = None,
+                end: int | None = None, pages: PageSelection | None = None,
+                zero_based_index: bool = True, timeout: float | None = None):
         """Print JSON comparing a PDF against the PDF exported from Word.
 
         Source selection follows inspect. Pages in the second file are paired
@@ -89,13 +84,9 @@ class PDF2DOCX:
         print(json.dumps(report, indent=2))
 
     @staticmethod
-    def debug(pdf_file:str,
-              password:str=None,
-              page:int=None,
-              docx_file:str=None,
-              debug_pdf:str=None,
-              layout_file:str=None,
-              **kwargs):
+    def debug(pdf_file: PathInput, password: str | None = None, page: int | None = None,
+              docx_file: DocumentOutput | None = None, debug_pdf: PathInput | None = None,
+              layout_file: PathInput | None = None, **kwargs):
         '''Convert one PDF page and plot layout information for debugging.
 
         Args:
@@ -116,8 +107,9 @@ class PDF2DOCX:
 
 
     @staticmethod
-    def table(pdf_file, password: str = None, start: int = None, end: int = None,
-              pages: list = None, csv: str = None, **kwargs):
+    def table(pdf_file: PathInput, password: str | None = None, start: int | None = None,
+              end: int | None = None, pages: PageSelection | None = None,
+              csv: str | Path | None = None, **kwargs):
         '''Extract tables from PDF pages or write them to a CSV file.
 
         Args:
@@ -194,6 +186,19 @@ def _command(action):
                 raise
             raise SystemExit(f"[ERROR] {exc}") from None
 
+    # Fire displays None defaults as Optional and would otherwise repeat
+    # the union or truncate a Python-only list of stream and path types.
+    cli_types = {
+        PathInput: str, PathInput | None: str, DocumentOutput | None: str,
+        str | Path | None: str, PageSelection | None: list,
+        int | None: int, str | None: str, float | None: float,
+    }
+    spec = signature(action)
+    cli_signature = spec.replace(parameters=[
+        p.replace(annotation=cli_types.get(p.annotation, p.annotation))
+        for p in spec.parameters.values()
+    ])
+    setattr(invoke, "__signature__", cli_signature)
     return invoke
 
 
@@ -208,7 +213,7 @@ def main():
         print(f"transmute-pdf2docx {__version__}")
         return
 
-    import fire
+    import fire  # type: ignore[import-untyped]
     if sys.stderr is not None:
         logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
     commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "inspect", "compare", "table", "debug", "gui")}

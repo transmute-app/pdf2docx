@@ -108,7 +108,7 @@ def test_module_reports_distribution_version(flag):
     assert not result.stderr
 
 
-@pytest.mark.parametrize("action", [[], ["convert"], ["table"]])
+@pytest.mark.parametrize("action", [[], ["convert"], ["table"], ["inspect"], ["compare"], ["debug"]])
 def test_module_help_has_a_stable_command_name(action):
     result = command(*action, "--help")
     assert result.returncode == 0
@@ -116,6 +116,8 @@ def test_module_help_has_a_stable_command_name(action):
     assert "pdf2docx" in text and "__main__.py" not in text
     if action:
         assert "PDF_FILE" in text
+        assert "Optional[str]" in text and "Optional[int]" in text
+        assert all(item not in text for item in (" | None", "BinaryIO", "PathLike", ".. note"))
     else:
         assert "convert" in text and "table" in text
 

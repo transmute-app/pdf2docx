@@ -3,11 +3,15 @@
 import ast
 from importlib.resources import files
 from inspect import signature
+from typing import get_type_hints
 
 import pymupdf as fitz
 
 import pdf2docx
-from pdf2docx.api_types import Comparison, ConversionSettings, Inspection, PageComparison, PageInfo
+from pdf2docx.api_types import (
+    CancelCallback, Comparison, ConversionSettings, DocumentOutput, Inspection, PageComparison,
+    PageInfo, PageSelection, PathInput, ProgressCallback,
+)
 from pdf2docx.table.extract import ExtractedTable
 
 
@@ -45,3 +49,23 @@ def test_settings_and_report_keys_match_runtime():
         assert comparison["pages"][0].keys() == PageComparison.__annotations__.keys()
         table, = converter.extract_tables(include_metadata=True)
         assert table.keys() == ExtractedTable.__required_keys__
+
+
+def test_runtime_signatures_accept_the_same_inputs_as_the_wheel():
+    hints = get_type_hints(pdf2docx.parse)
+    assert hints["pdf_file"] == PathInput
+    assert hints["docx_file"] == DocumentOutput | None
+    assert hints["pages"] == PageSelection | None
+    cls = pdf2docx.Converter
+    for method in (cls.inspect, cls.compare, cls.parse, cls.load_pages, cls.convert,
+                   cls.convert_batched, cls.extract_tables, cls.export_tables_csv):
+        hints = get_type_hints(method)
+        assert hints["pages"] == PageSelection | None
+        assert hints["start"] == hints["end"] == int | None
+        if "should_cancel" in signature(method).parameters:
+            assert hints["should_cancel"] == CancelCallback | None
+    for method, arg in ((cls.make_docx, "filename_or_stream"), (cls.debug_page, "docx_filename"),
+                        (cls.convert, "docx_filename"), (cls.convert_batched, "output")):
+        hints = get_type_hints(method)
+        assert hints["on_progress"] == ProgressCallback | None
+        assert hints[arg] == (DocumentOutput if arg == "output" else DocumentOutput | None)
