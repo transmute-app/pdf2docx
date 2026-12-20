@@ -33,6 +33,16 @@ __all__ = ["Converter", "ConversionException", "MakedocxException"]
 logger = logging.getLogger(__name__)
 
 
+def _file_revision(path: Path) -> tuple[int, int, int, int] | None:
+    """Detect common in-place edits and replacements without reading a large PDF twice."""
+    try:
+        info = path.stat()
+    except OSError:
+        # Leave open errors to PyMuPDF, including its existing exception types.
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
 class Converter:
     '''The ``PDF`` to ``docx`` converter.
     
@@ -59,6 +69,8 @@ class Converter:
         # fitz object
         self.filename_pdf = os.fspath(pdf_file) if pdf_file else None
         self._source_path = Path(os.fsdecode(self.filename_pdf)).absolute() if self.filename_pdf else None
+        self._source_revision = (_file_revision(self._source_path)
+                                 if self._source_path is not None and not stream else None)
         self.password = str(password or "")
 
         # Refer to the caller's buffer only for identity checks. PyMuPDF
@@ -309,6 +321,14 @@ class Converter:
         self.load_pages(start, end, pages)
         logger.info("[2-3/4] Analyzing and parsing pages...")
         self._pages.parse(self.fitz_doc, finalize=True, **settings)
+
+    def _check_worker_source(self):
+        """Workers reopen a file, so their input must still match the open PDF."""
+        if self._fitz_doc.stream is not None:
+            return
+        if (self._source_revision is None or self._source_path is None or
+                _file_revision(self._source_path) != self._source_revision):
+            raise ConversionException("The source PDF changed or is unavailable. Reopen it before converting.")
 
     def _check_destination(self, destination, *others):
         if (destination is not None and self._source_buffer is not None
