@@ -146,7 +146,8 @@ def test_table_extraction_reports_page_errors(monkeypatch, source):
 def test_failed_batch_never_opts_into_recovery(monkeypatch, source):
     break_page(monkeypatch, Page, "parse", ValueError("bad page"))
     with Converter(source) as pdf, pytest.raises(ConversionException, match="page 2"):
-        pdf.convert_batched(source.with_suffix(".docx"), ignore_page_error=True)
+        with pytest.warns(DeprecationWarning, match="convert_batched.*ignore_page_error"):
+            pdf.convert_batched(source.with_suffix(".docx"), ignore_page_error=True)
     assert not source.with_suffix(".docx").exists()
 
 

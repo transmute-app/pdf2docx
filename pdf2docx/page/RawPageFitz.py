@@ -11,6 +11,7 @@ from .RawPage import RawPage
 from .ocr import has_text, recognize
 from .rtl import logical_lines
 from .contents import bounds, contents_leaders
+from ..settings import layout_settings
 from ..font.glyphs import recover_glyphs
 from ..font.scaled import repair_scaled_text
 from ..image.ImagesExtractor import ImagesExtractor
@@ -74,6 +75,7 @@ class RawPageFitz(RawPage):
         self.width, self.height = w, h
 
         # pre-processing layout elements. e.g. text, images and shapes
+        settings = layout_settings(settings)
         text_blocks = self._preprocess_text(**settings)
         if settings["ocr"] == 1 and not has_text(text_blocks):
             recognized = recognize(self.page_engine, settings)

@@ -21,10 +21,7 @@ CancelCallback: TypeAlias = Callable[[], bool]
 TableRows: TypeAlias = list[list[str | None]]
 
 
-class ParseSettings(TypedDict, total=False):
-    """Optional keywords shared by the converter and table extraction."""
-
-    debug: bool
+class _AnalysisOptions(TypedDict, total=False):
     ocr: Literal[0, 1, 2]
     ocr_language: str
     ocr_dpi: int
@@ -32,55 +29,74 @@ class ParseSettings(TypedDict, total=False):
     sort: bool
     headers_footers: Literal["off", "word", "remove"]
     line_numbers: Literal["off", "word", "remove"]
-    page_bookmarks: bool
     heading_styles: Literal["off", "outline"]
-    ignore_page_error: bool
-    multi_processing: bool
-    cpu_count: int
-    min_section_height: float
-    connected_border_tolerance: float
-    max_border_width: float
-    min_border_clearance: float
-    float_image_ignorable_gap: float
     font_substitutions: Mapping[str, str]
     text_scale: float
     page_margin_factor_top: float
     page_margin_factor_bottom: float
-    shape_min_dimension: float
-    max_line_spacing_ratio: float
-    line_overlap_threshold: float
-    line_break_width_ratio: float
-    line_break_free_space_ratio: float
-    line_separate_threshold: float
-    new_paragraph_free_space_ratio: float
-    lines_left_aligned_threshold: float
-    lines_right_aligned_threshold: float
-    lines_center_aligned_threshold: float
     ignore_images: bool
     image_format: Literal["preserve", "png", "jpeg"]
     image_jpeg_quality: int
     image_max_dpi: float
     image_png_compress_level: int
     clip_image_res_ratio: float
-    min_svg_gap_dx: float
-    min_svg_gap_dy: float
-    min_svg_w: float
-    min_svg_h: float
-    tables_only: bool
-    extract_stream_table: bool
     rasterize_equations: bool
     rasterize_bar_charts: bool
+
+
+class _LayoutOptions(TypedDict, total=False):
     parse_lattice_table: bool
     parse_stream_table: bool
     delete_end_line_hyphen: bool
-    raw_exceptions: bool
     list_not_table: bool
 
 
-class ConversionSettings(ParseSettings, total=False):
-    """Optional layout and Word output settings for a conversion."""
+class _ErrorPolicy(TypedDict, total=False):
+    raw_exceptions: bool
+    ignore_page_error: bool
 
+
+class _TableFilter(TypedDict, total=False):
+    extract_stream_table: bool
+
+
+class _WordOptions(_TableFilter, total=False):
+    page_bookmarks: bool
+    tables_only: bool
     join_tables: bool
+
+
+class _DocumentSettings(_ErrorPolicy, _AnalysisOptions):
+    """Extract page content and analyze document structure."""
+
+
+class _PageSettings(_ErrorPolicy, _LayoutOptions):
+    """Arrange extracted content into tables, paragraphs and lines."""
+
+
+class ParseSettings(_DocumentSettings, _LayoutOptions):
+    """Options for Converter.parse(), which retains the layout for inspection."""
+
+
+class _RenderSettings(_ErrorPolicy, _WordOptions):
+    """Render a parsed or restored layout."""
+
+
+class _TableSettings(ParseSettings, _TableFilter):
+    """Analyze a PDF and select the matching tables."""
+
+
+class _BatchSettings(_AnalysisOptions, _LayoutOptions, _WordOptions, total=False):
+    """Batch and debug conversion both run serially and stop on page errors."""
+
+    raw_exceptions: bool
+
+
+class ConversionSettings(ParseSettings, _WordOptions, total=False):
+    """All optional keywords in Converter.default_settings for regular conversion."""
+
+    multi_processing: bool
+    cpu_count: int
 
 
 class PageInfo(TypedDict):

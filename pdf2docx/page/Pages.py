@@ -12,6 +12,7 @@ from .outline import mark_headings, outline_by_page
 from ..common.Collection import BaseCollection
 from ..font.Fonts import Fonts
 from ..errors import page_operation
+from ..settings import layout_settings
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +26,7 @@ def _finalize_page(page, settings, *, compact):
 class Pages(BaseCollection):
     '''A collection of ``Page``.'''
 
-    def parse(self, fitz_doc, *, fonts=None, outline=None, running=None, finalize=False,
-              compact=True, **settings):
+    def parse(self, fitz_doc, *, fonts=None, outline=None, running=None, finalize=False, **settings):
         '''Analyze document structure, e.g. page section, header, footer.
 
         Args:
@@ -34,13 +34,10 @@ class Pages(BaseCollection):
             fonts (Fonts): Precomputed document font map shared by batches.
             outline (dict): Optional PDF outline shared by batches.
             running (dict): Optional repeated labels from the full selection.
-            finalize (bool): Finish each page before analyzing the next.
-            compact (bool): Release character positions when finishing a page.
+            finalize (bool): Finish each page and release character positions before the next.
             settings (dict): Parsing parameters.
         '''
-        # ---------------------------------------------
-        # 0. extract fonts properties, especially line height ratio
-        # ---------------------------------------------
+        settings = layout_settings(settings)
         if fonts is None:
             fonts = Fonts.extract(fitz_doc, (p.id for p in self if not p.skip_parsing))
 
@@ -101,7 +98,7 @@ class Pages(BaseCollection):
                     raw.page_engine = None
 
             if finalize and not page.failed:
-                _finalize_page(page, settings, compact=compact)
+                _finalize_page(page, settings, compact=True)
 
         if extracted and not words_found:
             logger.info("No text found. Image-only scans require OCR for editable text.")

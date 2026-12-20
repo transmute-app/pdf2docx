@@ -6,7 +6,7 @@ from pathlib import Path
 from typing_extensions import assert_type
 
 from pdf2docx import Converter, Page, __version__, parse
-from pdf2docx.api_types import ConversionSettings, TableRows
+from pdf2docx.api_types import ConversionSettings, ParseSettings, TableRows
 from pdf2docx.common.share import rgb_value
 from pdf2docx.table.Cell import Cell
 from pdf2docx.table.extract import ExtractedTable
@@ -41,11 +41,16 @@ def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
     with Converter(stream=pdf) as converter:
         converter.convert(BytesIO(), pages=(idx for idx in range(3)), **options)
         parse(path, BytesIO(), batch_size=2, clear_mupdf_cache=True)
+        parse(path, BytesIO(), None, 0, 4, [0, 3], 2, page_bookmarks=True)
+        parse(path, BytesIO(), multi_processing=True, cpu_count=2)
         converter.convert_batched(BytesIO(), batch_size=2, clear_mupdf_cache=True)
         converter.convert_batched("report.docx", on_progress=lambda done, total: print(done, total))
         assert_type(converter.skipped_pages, tuple[int, ...])
         assert_type(converter.inspect()["pages"][0]["fonts"], list[str])
         assert_type(converter.compare(pdf)["pages"][0]["ssim"], float | None)
+        analysis: ParseSettings = {"sort": True, "parse_lattice_table": False}
+        converter.parse(**analysis).make_docx(BytesIO(), page_bookmarks=True)
+        converter.load_pages().parse_document(ocr=2).parse_pages(parse_stream_table=False)
         assert_type(converter.parse().pages[0], Page)
         assert_type(converter.pages[:2], list[Page])
         for page in converter.pages:
@@ -64,9 +69,23 @@ def check_conversion(path: Path, pdf: bytes, with_locations: bool) -> None:
                     list[TableRows] | list[ExtractedTable])
 
         # Strict mode flags an unused ignore if the API starts accepting these.
+        converter.convert("report.docx", max_border_width=2.0)  # type: ignore[call-arg]
+        converter.convert("report.docx", debug=True)  # type: ignore[call-arg]
         converter.convert("report.docx", ignroe_images=True)  # type: ignore[call-arg]
         converter.convert("report.docx", headers_footers="yes")  # type: ignore[arg-type]
         converter.convert("report.docx", pages=["first"])  # type: ignore[list-item]
         converter.convert_batched(BytesIO(), clear_mupdf_cache="yes")  # type: ignore[arg-type]
         converter.convert_batched(StringIO())  # type: ignore[arg-type]
-        parse(path, ocr="yes")  # type: ignore[arg-type]
+        parse(path, ocr="yes")  # type: ignore[call-overload]
+        parse(path, batch_size=2, multi_processing=True)  # type: ignore[call-overload]
+        parse(path, clear_mupdf_cache=True)  # type: ignore[call-overload]
+        converter.parse(tables_only=True, page_bookmarks=True)  # type: ignore[call-arg]
+        converter.parse_document(parse_stream_table=False)  # type: ignore[call-arg]
+        converter.parse_pages(ocr=1)  # type: ignore[call-arg]
+        converter.make_docx(BytesIO(), ocr=1, text_scale=0.75, ignore_images=True)  # type: ignore[call-arg]
+        converter.extract_tables(multi_processing=True, cpu_count=1, page_bookmarks=True)  # type: ignore[call-overload]
+        converter.export_tables_csv("tables.csv", tables_only=True)  # type: ignore[call-arg]
+        converter.pages[0].extract_tables(include_metdata=True)  # type: ignore[call-overload]
+        converter.convert_batched(BytesIO(), multi_processing=True)  # type: ignore[call-arg]
+        converter.convert_batched(BytesIO(), ignore_page_error=True)  # type: ignore[call-arg]
+        converter.debug_page(0, multi_processing=True)  # type: ignore[call-arg]

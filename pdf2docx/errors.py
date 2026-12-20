@@ -76,7 +76,7 @@ def page_operation(page, operation, settings):
     except Exception as exc:
         if settings["raw_exceptions"]:
             raise
-        if settings["ignore_page_error"] and not settings["debug"]:
+        if settings["ignore_page_error"] and not settings.get("debug"):
             page.failed = True
             logger.error(
                 "Skipping page %d during %s (%s)",

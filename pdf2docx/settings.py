@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from math import isfinite
 from os import fspath
 import re
+import warnings
 
 from .image.ImageSettings import ImageSettings
 
@@ -15,7 +16,75 @@ _UNIT_INTERVAL = {
     "page_margin_factor_bottom",
 }
 _POSITIVE = {"clip_image_res_ratio", "max_line_spacing_ratio"}
-_DEBUG_INTERNALS = {"debug_doc"}
+_DEFAULT_IMAGES = ImageSettings()
+
+
+# Internal layout thresholds and the old diagnostic flag. Honor previously
+# saved keyword dictionaries without exposing these as public defaults.
+_LEGACY = {
+    "debug": False,
+    "min_section_height": 20.0,
+    "connected_border_tolerance": 0.5,
+    "max_border_width": 6.0,
+    "min_border_clearance": 2.0,
+    "float_image_ignorable_gap": 5.0,
+    "shape_min_dimension": 2.0,
+    "max_line_spacing_ratio": 1.5,
+    "line_overlap_threshold": 0.9,
+    "line_break_width_ratio": 0.5,
+    "line_break_free_space_ratio": 0.1,
+    "line_separate_threshold": 5.0,
+    "new_paragraph_free_space_ratio": 0.85,
+    "lines_left_aligned_threshold": 1.0,
+    "lines_right_aligned_threshold": 1.0,
+    "lines_center_aligned_threshold": 2.0,
+    "min_svg_gap_dx": 15.0,
+    "min_svg_gap_dy": 2.0,
+    "min_svg_w": 2.0,
+    "min_svg_h": 2.0,
+}
+
+
+def default_settings() -> dict:
+    """Return fresh public defaults, including an independent font map."""
+    return {
+        "ocr": 0,
+        "ocr_language": "eng",
+        "ocr_dpi": 240,
+        "tessdata": None,
+        "sort": False,
+        "headers_footers": "off",
+        "line_numbers": "off",
+        "page_bookmarks": False,
+        "heading_styles": "off",
+        "ignore_page_error": False,
+        "multi_processing": False,
+        "cpu_count": 0,
+        "font_substitutions": {},
+        "text_scale": 1.0,
+        "page_margin_factor_top": 0.5,
+        "page_margin_factor_bottom": 0.5,
+        "ignore_images": False,
+        **vars(_DEFAULT_IMAGES),
+        "clip_image_res_ratio": 4.0,
+        "tables_only": False,
+        "join_tables": False,
+        "extract_stream_table": False,
+        "rasterize_equations": False,
+        "rasterize_bar_charts": True,
+        "parse_lattice_table": True,
+        "parse_stream_table": True,
+        "delete_end_line_hyphen": False,
+        "raw_exceptions": False,
+        "list_not_table": True,
+    }
+
+
+def layout_settings(settings: dict) -> dict:
+    """Supply internal defaults for direct page calls using public options."""
+    if "_image_settings" in settings:
+        return settings
+    return {**_LEGACY, **settings, "_image_settings": ImageSettings.from_settings(settings)}
 
 
 def _font_substitutions(value):
@@ -36,14 +105,15 @@ def _font_substitutions(value):
     return result
 
 
-def conversion_settings(defaults: dict, overrides: dict) -> dict:
+def conversion_settings(defaults: dict, overrides: dict, method="convert", supported=None) -> dict:
     """Return a fresh settings mapping or fail before parsing a page."""
-    unknown = overrides.keys() - defaults.keys() - _DEBUG_INTERNALS
+    unknown = overrides.keys() - defaults.keys() - _LEGACY.keys()
     if unknown:
         raise TypeError(f"Unknown conversion settings: {', '.join(sorted(unknown))}")
-    settings = {**defaults, **overrides}
-    for name, default in defaults.items():
-        value = settings[name]
+    settings = layout_settings(defaults | overrides)
+    changed = set()
+    for name, value in overrides.items():
+        default = defaults[name] if name in defaults else _LEGACY[name]
         if isinstance(default, bool):
             if not isinstance(value, bool):
                 raise TypeError(f"{name} must be a boolean")
@@ -89,5 +159,24 @@ def conversion_settings(defaults: dict, overrides: dict) -> dict:
                 raise ValueError(f"{name} must be between 0 and 1")
             if name in _POSITIVE and not value:
                 raise ValueError(f"{name} must be positive")
-    ImageSettings.from_settings(settings)
+        if settings[name] != default:
+            changed.add(name)
+
+    if method == "convert_batched" and (settings["multi_processing"] or settings["cpu_count"] or settings["debug"]):
+        raise ValueError("Batched conversion does not support multiprocessing or debug mode")
+    debug = method == "debug_page" or (method == "convert" and settings["debug"])
+    if debug and settings["multi_processing"]:
+        raise ValueError("Debug mode cannot run with multiprocessing")
+
+    # Old callers often unpack the entire dictionary. Warn only for changes.
+    notices = []
+    legacy = changed.intersection(_LEGACY)
+    if legacy:
+        notices.append(f"Deprecated conversion settings: {', '.join(sorted(legacy))}.")
+    if supported is not None:
+        ignored = changed - legacy - supported.__optional_keys__
+        if ignored:
+            notices.append(f"{method}() ignores {', '.join(sorted(ignored))}.")
+    if notices:
+        warnings.warn(" ".join(notices), DeprecationWarning, stacklevel=3)
     return settings

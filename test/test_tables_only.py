@@ -49,7 +49,8 @@ def test_table_filter_in_all_modes(mode, tmp_path):
             cv.parse()
             before = cv.store()
             cv.restore(before)
-            cv.make_docx(output, **options)
+            with pytest.warns(DeprecationWarning, match="make_docx.*headers_footers"):
+                cv.make_docx(output, **options)
             assert cv.store() == before
             full = BytesIO()
             cv.make_docx(full)

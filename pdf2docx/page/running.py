@@ -40,7 +40,7 @@ def _band(lines, index, width, height, hidden, role):
     if len(members) > 3:
         return None
     signature = []
-    items = []
+    items: list[tuple[str, tuple[float, ...]]] = []
     for line in members:
         x0, y0, x1, y1 = line["bbox"]
         distance = y1 if top else height - y0
@@ -99,8 +99,9 @@ def find_running_text(pdf, indexes, settings):
     indexes = list(indexes)
     if len(indexes) < 2:
         return {}
-    counts = Counter()
-    centers, candidates = {}, {}
+    counts: Counter[tuple] = Counter()
+    centers: dict[tuple, tuple[int, int]] = {}
+    candidates = {}
     for index in indexes:
         checkpoint()
         try:

@@ -43,7 +43,8 @@ def separate_line_numbers(page):
     if any(not line.is_horizontal_text or line.image_spans for line in page.blocks):
         return None
 
-    numbers, bodies, lefts, rights = [], [], [], []
+    numbers: list[int] = []
+    bodies, lefts, rights = [], [], []
     for row in page.blocks.group_by_rows(factor=0.55):
         pair = _pair(row)
         if not pair:

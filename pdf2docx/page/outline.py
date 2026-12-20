@@ -4,6 +4,8 @@ from collections import defaultdict
 import re
 from unicodedata import normalize
 
+from ..text.Line import Line
+
 
 _PREFIX = re.compile(
     r"^\s*(?:\d+(?:\.\d+)*|[IVXLCDM]+(?:-[A-Z])?|[A-Z])(?:[.)\-:]?\s+|[.)])"
@@ -12,7 +14,7 @@ _PREFIX = re.compile(
 
 def outline_by_page(pdf, mode):
     """Read the outline once, including when rendering multiple page batches."""
-    pages = defaultdict(list)
+    pages: defaultdict[int, list[tuple[int, str]]] = defaultdict(list)
     if mode == "off":
         return pages
     for level, label, number in pdf.get_toc():
@@ -57,7 +59,7 @@ def _candidates(page):
             for i, first in enumerate(rows):
                 if first is None:
                     continue
-                lines = []
+                lines: list[Line] = []
                 text = ""
                 # Long outline titles can wrap over several lines of a narrow column.
                 for candidate in rows[i:i+6]:

@@ -21,11 +21,13 @@ def test_package_types_match_public_exports():
     tree = ast.parse(package.joinpath("__init__.pyi").read_text(encoding="utf-8"))
     exports, = (item for item in tree.body if isinstance(item, ast.Assign))
     assert ast.literal_eval(exports.value) == pdf2docx.__all__
-    shortcut, = (item for item in tree.body if isinstance(item, ast.FunctionDef))
-    assert shortcut.name == "parse"
-    assert [arg.arg for arg in shortcut.args.args] + [shortcut.args.kwarg.arg] == list(
-        signature(pdf2docx.parse).parameters
-    )
+    shortcuts = [item for item in tree.body if isinstance(item, ast.FunctionDef)]
+    assert {item.name for item in shortcuts} == {"parse"}
+    for shortcut in shortcuts:
+        args = shortcut.args
+        assert [arg.arg for arg in (*args.args, *args.kwonlyargs, args.kwarg)] == list(
+            signature(pdf2docx.parse).parameters
+        )
 
 
 def test_settings_and_report_keys_match_runtime():
@@ -40,7 +42,10 @@ def test_settings_and_report_keys_match_runtime():
         content = pdf.tobytes()
 
     with pdf2docx.Converter(stream=content) as converter:
-        assert converter.default_settings.keys() == ConversionSettings.__annotations__.keys()
+        settings = converter.default_settings
+        assert settings.keys() == ConversionSettings.__optional_keys__
+        assert len(settings) == 32
+        assert not {"debug", "max_border_width", "min_svg_w", "line_overlap_threshold"} & settings.keys()
         inspection = converter.inspect()
         assert inspection.keys() == Inspection.__annotations__.keys()
         assert inspection["pages"][0].keys() == PageInfo.__annotations__.keys()

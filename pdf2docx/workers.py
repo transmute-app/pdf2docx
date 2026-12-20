@@ -150,8 +150,6 @@ def _run_workers(jobs):
 
 
 def parse_in_workers(converter, indexes, settings):
-    if settings["debug"]:
-        raise ValueError("Debug mode cannot run with multiprocessing")
     converter._check_worker_source()
     document = converter.fitz_doc
     # Serializing an edited PDF can clear is_dirty without changing the
