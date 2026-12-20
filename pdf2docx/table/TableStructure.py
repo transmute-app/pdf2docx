@@ -19,6 +19,22 @@ from .Cell import Cell
 _CellBorders = tuple[Stroke, Stroke, Stroke, Stroke]
 
 
+def _border_gaps(start: float, end: float, spans: Iterable[tuple[float, float]]):
+    """Yield uncovered intervals once, even for nested or repeated strokes."""
+    for left, right in sorted(spans):
+        if left >= end:
+            break
+        if right <= start or right <= left:
+            continue
+        if left > start:
+            yield start, left
+        start = right
+        if start >= end:
+            return
+    if start < end:
+        yield start, end
+
+
 class CellStructure:
     '''Cell structure with properties bbox, borders, shading, etc.'''
     def __init__(self, bbox: Sequence[float]):
@@ -112,33 +128,31 @@ class CellStructure:
         if x1 <= x0:
             return Stroke()
 
-        # check all candidate strokes
-        L = 0.0
-        border_strokes = []
+        # Preserve the first stroke's style, including deliberately hidden
+        # borders in inferred grids. Only visible spans add painted length.
+        spans = []
+        border = None
         for stroke in strokes:
             if not isinstance(stroke, Stroke):
                 continue
-            bbox = (stroke.x0, stroke.y0, stroke.x1, stroke.y1)
-            t0, t1 = bbox[idx], bbox[idx+2]
-            if t1 <= x0: continue
-            if t0 >= x1: break
-            # intersection length
-            dl = min(x1, t1) - max(x0, t0)
-            # NOTE to ignore small intersection on end point
-            if dl < constants.MAJOR_DIST: continue 
-            L += dl
-            border_strokes.append(stroke)
-        
-        # use an empty stroke if nothing found, especially for merged cells.
-        # no worry since the border style will be set correctly by adjacent separate cells.
-        if L/(x1-x0) < constants.FACTOR_MAJOR: return Stroke()
+            left, right = (stroke.x0, stroke.x1) if idx == 0 else (stroke.y0, stroke.y1)
+            if left >= x1:
+                break  # Strokes on each grid line are sorted in advance.
+            if min(x1, right) - max(x0, left) < constants.MAJOR_DIST:
+                continue
+            if border is None:
+                border = stroke
+            elif stroke.color != border.color:
+                # Preserve the first width for same-color overpainting. Let
+                # adjacent cells supply their own styles for different colors.
+                return Stroke()
+            if stroke.width:
+                spans.append((left, right))
 
-        # the entire border of merged cell must have same property, i.e. width and color
-        # otherwise, set empty stroke here and let adjacent cells set the correct style separately
-        if len(border_strokes)==1: return border_strokes[0]
-
-        properties = set([stroke.color for stroke in border_strokes])
-        return border_strokes[0] if len(properties)==1 else Stroke()
+        if border is None or not spans:
+            return Stroke()
+        missing = sum(b - a for a, b in _border_gaps(x0, x1, spans))
+        return border if x1 - x0 - missing >= constants.FACTOR_MAJOR * (x1 - x0) else Stroke()
 
 
 class TableStructure:
@@ -508,59 +522,22 @@ class TableStructure:
             * borders (dict): Grouped horizontal (or vertical) borders at y-coordinates.
             * direction (str): Either ``top`` or ``bottom`` or ``left`` or ``right``.
         '''
-        # target / real borders
         bbox = list(rect_coords(table_bbox.bbox))
-        if direction=='top':
-            idx = 1
-            current = min(borders)
-            borders[current].sort_in_line_order()
-        elif direction=='bottom':
-            idx = 3
-            current = max(borders)
-            borders[current].sort_in_line_order()
-        elif direction=='left':
-            idx = 0
-            current = min(borders)
-            borders[current].sort_in_reading_order()
-        elif direction=='right':
-            idx = 2
-            current = max(borders)
-            borders[current].sort_in_reading_order()
-        else:
-            return
+        idx = {"left": 0, "top": 1, "right": 2, "bottom": 3}[direction]
         target = bbox[idx]
-        
-        # add missing border rects
-        sample_border = Stroke()
-        idx1 = (idx+2)%4
-        bbox[idx1] = target + 0.1 * (1 if idx1>idx else -1)
+        current = min(borders) if idx < 2 else max(borders)
+        bbox[(idx + 2) % 4] = target + (0.1 if idx < 2 else -0.1)
+        if abs(target - current) > max_border_width:
+            borders[target] = Shapes([Stroke().update_bbox(bbox)])
+            return
 
-        # add whole border if not exist
-        if abs(target-current)> max_border_width:
-            borders[target] = Shapes([sample_border.copy().update_bbox(bbox)])
-        
-        # otherwise, check border segments
-        else:
-            idx_start = (idx+1)%2 # 0, 1
-            idx_end = idx_start+2
-
-            occupied = [(border.bbox[idx_start], 
-                        border.bbox[idx_end]) for border in borders[current]]
-            occupied.append((bbox[idx_end], None)) # end point
-            start = bbox[idx_start] # start point
-            segments = []
-            for (left, right) in occupied:
-                end = left
-                # not connected -> add missing border segment
-                if abs(start-end)>constants.MINOR_DIST:
-                    bbox[idx_start] = start
-                    bbox[idx_start+2] = end
-                    segments.append(sample_border.copy().update_bbox(bbox))
-                
-                # update ref position
-                start = right
-            
-            borders[current].extend(segments)
+        axis = (idx + 1) % 2
+        strokes = borders[current]
+        spans = [(s.bbox[axis], s.bbox[axis + 2]) for s in strokes]
+        for start, end in _border_gaps(bbox[axis], bbox[axis + 2], spans):
+            if end - start > constants.MINOR_DIST:
+                bbox[axis], bbox[axis + 2] = start, end
+                strokes.append(Stroke().update_bbox(bbox))
 
     @staticmethod
     def _check_merged_cells(ref:float, borders:list, direction:str='row'):
