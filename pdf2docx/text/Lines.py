@@ -4,6 +4,7 @@
 '''
 
 
+from bisect import bisect_right
 import string
 from unicodedata import bidirectional
 from .Line import Line, bullet_row
@@ -287,23 +288,21 @@ class Lines(ElementCollection):
         # Note these values are relative to the left boundary of parent block
         block = self.parent        
         idx0, idx1, sign = block.inline_axis
-        fun = lambda line: round(abs(line.bbox[idx0]-block.bbox[idx0]), 1)
-        all_pos = set(map(fun, self._instances))
-        tab_stops = list(filter(lambda pos: pos>=constants.MINOR_DIST, all_pos))
-        tab_stops.sort() # sort in order
-        block.tab_stops = tab_stops
+        def offset(pos):
+            # Compare at the same precision as the rounded line boxes.
+            # A difference such as 494.4 - 226.3 can fall below its own stop.
+            return round(sign * (pos - block.bbox[idx0]), 1)
 
-        # no tab stop need
-        if not block.tab_stops: return
+        positions = set()
+        for line in self:
+            line.tab_stop = 0
+            positions.add(offset(line.bbox[idx0]))
+        block.tab_stops = sorted(pos for pos in positions if pos >= constants.MINOR_DIST)
+        if not block.tab_stops:
+            return
 
-        def tab_position(pos): # tab stop index of given position
-            # 0   T0  <pos>  T1    T2
-            i = 0
-            pos = sign * (pos - block.bbox[idx0])
-            for t in tab_stops:
-                if pos<t: break
-                i += 1
-            return i
+        def tab_position(pos):
+            return bisect_right(block.tab_stops, offset(pos))
 
         # otherwise, set tab stop option for each line
         # Note: it might need more than one tab stops
@@ -311,7 +310,7 @@ class Lines(ElementCollection):
         ref = block.bbox[idx0]
         for i, line in enumerate(self._instances):
             # left indentation implemented with tab
-            distance = sign * (line.bbox[idx0] - ref)
+            distance = round(sign * (line.bbox[idx0] - ref), 1)
             if distance>line_separate_threshold:
                 line.tab_stop = tab_position(line.bbox[idx0])-tab_position(ref)
 
