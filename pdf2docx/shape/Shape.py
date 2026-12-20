@@ -47,7 +47,7 @@ Data structure::
 
 import pymupdf as fitz
 from ..common.Element import Element
-from ..common.share import RectType
+from ..common.share import RectType, rgb24
 from ..common import constants
 
 
@@ -55,7 +55,7 @@ class Shape(Element):
     ''' Shape object.'''
     def __init__(self, raw:dict=None):        
         raw = raw or {}
-        self.color = raw.get('color', 0)
+        self.color = rgb24(raw.get('color', 0))
         
         # NOTE: coordinates are based on real page CS already
         super().update_bbox(raw.get('bbox', (0,)*4))
