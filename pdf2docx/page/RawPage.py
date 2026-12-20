@@ -198,10 +198,10 @@ class RawPage(BasePage, ABC):
         if not elements:
             return []
 
-        sections = []
+        sections: list[Section] = []
         lines = Collection()
         gutters = None
-        rules = set()
+        rules: set[Stroke] = set()
 
         def close_section():
             nonlocal y_ref, lines, gutters, rules
@@ -274,7 +274,7 @@ class RawPage(BasePage, ABC):
         """Require repeated long text lines in every proposed article column."""
         centers = [(a + b) / 2 for a, b in gutters]
         edges = [left, *centers, right]
-        rows = [set() for _ in edges[1:]]
+        rows: list[set[int]] = [set() for _ in edges[1:]]
         for line in lines:
             if not isinstance(line, Line):
                 continue

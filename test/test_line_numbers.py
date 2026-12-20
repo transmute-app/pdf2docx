@@ -42,7 +42,7 @@ def test_word_numbers_separate_from_prose(combined, mode, tmp_path):
         if mode == "batched":
             cv.convert_batched(path, batch_size=1, **opts)
         elif mode == "saved":
-            cv.parse(**opts)
+            cv.parse(line_numbers="word")
             saved = json.loads(json.dumps(cv.store()))
             assert [p["line_number_start"] for p in saved["pages"]] == [58, 64]
             with Converter(stream=data) as new:

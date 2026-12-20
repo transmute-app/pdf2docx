@@ -83,7 +83,8 @@ def extract_charts(page, drawings, blocks, images, links, settings):
         return drawings, blocks, []
 
     pictures: list[dict] = []
-    used_paths, used_lines = set(), set()
+    used_paths: set[int] = set()
+    used_lines: set[int] = set()
     for bounds in sorted(backgrounds, key=lambda r: r.get_area()):
         if not page.rect.contains(bounds) or bounds.get_area() > 0.8 * page.rect.get_area():
             continue

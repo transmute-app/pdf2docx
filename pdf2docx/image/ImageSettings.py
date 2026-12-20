@@ -42,6 +42,9 @@ class ImageSettings:
 
     @classmethod
     def from_settings(cls, settings):
+        # Standalone image helpers may also receive an unvalidated mapping.
+        if "_image_settings" in settings:
+            return settings["_image_settings"]
         return cls(
             **{
                 key: settings[key]

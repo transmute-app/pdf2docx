@@ -43,7 +43,8 @@ def test_complete_circle_images_reach_word(dx, dy, batch):
     output = BytesIO()
     with Converter(stream=data) as cv:
         convert = cv.convert_batched if batch else cv.convert
-        convert(output, min_svg_gap_dx=dx, min_svg_gap_dy=dy)
+        with pytest.warns(DeprecationWarning, match="min_svg_gap"):
+            convert(output, min_svg_gap_dx=dx, min_svg_gap_dy=dy)
     colors = []
     with ZipFile(output) as package:
         for member in package.namelist():

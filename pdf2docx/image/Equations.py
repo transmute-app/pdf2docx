@@ -87,7 +87,8 @@ def extract_equations(page, drawings, blocks, images, links, settings):
     # PDF writers often emit the numerator, denominator and operators as
     # unrelated blocks. Group nearby fragments before interpreting a rule.
     graph = rectangle_connections([line["bbox"] for line, _ in candidates], 0.9 * size, 0.45 * size)
-    used_paths, used_lines = set(), set()
+    used_paths: set[int] = set()
+    used_lines: set[int] = set()
     pictures: list[dict] = []
     for group in graph_bfs(graph):
         parts = [candidates[i] for i in sorted(group)]

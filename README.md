@@ -58,8 +58,15 @@ To review the result, export the Word file as a PDF in your reader and run
 pairs pages in order and checks visual similarity and text counts.
 
 The development wheel includes [type hints for Python clients](https://pdf2docx.transmute.sh/reference/#types).
-Use `pdf2docx.api_types.ConversionSettings` for a reusable settings dictionary.
-Editors can distinguish rows from the records returned by `include_metadata=True`.
+Use `pdf2docx.api_types.ConversionSettings` with `convert()` and `ParseSettings`
+with `Converter.parse()`. Pass Word options such as `page_bookmarks=True`
+to `make_docx()` when rendering a saved layout.
+
+On `main`, `default_settings` lists 32 public options. Existing calls can
+still pass the old layout thresholds and `debug` flag. Nondefault values
+for those keys or options ignored by a step emit a `DeprecationWarning`.
+See the [migration notes](https://pdf2docx.transmute.sh/reference/#settings-migration)
+before reading keys from the defaults dictionary.
 
 ### CSV export on the development branch
 

@@ -183,7 +183,7 @@ class Line(Element):
         return line
 
 
-    def fill_gap(self, value: "Line") -> bool:
+    def _fill_gap(self, value: "Line") -> bool:
         """Place separately painted text in an interior blank, preserving span styles."""
         if self.text_direction != value.text_direction:
             return False

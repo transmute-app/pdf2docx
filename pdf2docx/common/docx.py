@@ -7,12 +7,7 @@ from typing import BinaryIO
 from docx.shared import Pt
 from docx.section import Section
 from docx.text.paragraph import Paragraph
-try:
-    # python-docx <= 0.8.11 or python-docx > 1.0.0
-    from docx.oxml import OxmlElement, parse_xml, register_element_cls
-except ImportError:
-    # python-docx >= 1.0.0
-    from docx.oxml.parser import OxmlElement, parse_xml, register_element_cls
+from docx.oxml import OxmlElement, parse_xml, register_element_cls
 from docx.oxml.ns import qn, nsdecls
 from docx.oxml.shape import CT_Picture
 from docx.oxml.xmlchemy import BaseOxmlElement, OneAndOnlyOne
@@ -24,8 +19,16 @@ from docx.opc.packuri import PackURI
 from docx.opc.constants import RELATIONSHIP_TYPE
 from .constants import MIN_LINE_SPACING
 from .share import rgb24, rgb_value
-from ..errors import checkpoint
+from ..errors import ConversionException, checkpoint
 from ..output import check_stream_position, commit_staged, write_all
+
+
+def finish_document(document, options):
+    """Reject an empty tables-only export before replacing the destination."""
+    if options["tables_only"] and not document.tables:
+        raise ConversionException("No matching tables on the selected pages.")
+    resolve_page_links(document, page_bookmarks=options["page_bookmarks"])
+    finish_line_numbering(document)
 
 
 def save_staged_docx(document, output: Path | BinaryIO, directory: Path):

@@ -71,7 +71,7 @@ docx_bytes = output.getvalue()</code></pre>
       <p>On <code>main</code>, a seekable output stream must be at its end. Rewinding a previous DOCX can leave part of the old file after the new one. To replace its contents, use a fresh buffer or call <code>output.seek(0)</code> and <code>output.truncate()</code> before converting. A buffer positioned before existing data raises <code>ValueError</code> and keeps that data intact.</p>
       <p>Custom output streams can be write-only. Their <code>write()</code> method must accept a <code>memoryview</code> and return the number of bytes accepted. The <code>BinaryWriter</code> protocol in <code>pdf2docx.api_types</code> describes this interface. The converter retries short writes. If the destination stops accepting data, the error reaches the caller and the stream can contain a partial file.</p>
       <h3 id="types">Check conversion settings in your editor</h3>
-      <p>The development package includes type hints. Use <code>ConversionSettings</code> to check option names and values in a shared dictionary with mypy or Pyright.</p>
+      <p>The development package includes type hints. Use <code>ConversionSettings</code> for <code>convert()</code> and <code>ParseSettings</code> for <code>Converter.parse()</code>. With mypy or Pyright, your editor can flag options that have no effect on the method you call.</p>
       <pre><code>from pdf2docx import Converter
 from pdf2docx.api_types import (
     ConversionSettings,
@@ -85,9 +85,36 @@ with Converter("report.pdf") as pdf:
     pdf.convert(
         "compact.docx", **settings
     )</code></pre>
+      <h3>Choose options for each step</h3>
+      <p>The shortcut <code>pdf2docx.parse()</code> writes a Word file. <code>Converter.parse()</code> builds a layout you can inspect or save. Set OCR, fonts and image options when building that layout. Choose bookmarks and table filtering when writing the Word file.</p>
+      <pre><code>from pdf2docx import Converter
+from pdf2docx.api_types import (
+    ParseSettings,
+)
+
+with Converter("report.pdf") as pdf:
+    shared = pdf.default_settings
+    shared["sort"] = True
+    layout: ParseSettings = {
+        "sort": shared["sort"],
+    }
+    pdf.parse(**layout)
+    pdf.make_docx(
+        "indexed.docx",
+        page_bookmarks=True,
+    )</code></pre>
+      <p>When you unpack a shared dictionary, select the keys each step uses. Python emits a <code>DeprecationWarning</code> when a step ignores a nondefault option. Misspelled options raise <code>TypeError</code>.</p>
+      <dl>
+        <dt><code>make_docx()</code></dt><dd>Accepts <code>page_bookmarks</code>, <code>tables_only</code>, <code>extract_stream_table</code> and <code>join_tables</code>, plus progress and error handling. Parse again to change how the PDF is read.</dd>
+        <dt><code>extract_tables()</code> and <code>export_tables_csv()</code></dt><dd>Choose layout and table options. These methods run serially. For a page you already parsed, <code>Page.extract_tables()</code> takes only <code>include_metadata</code> and <code>extract_stream_table</code>.</dd>
+        <dt><code>convert_batched()</code> and <code>debug_page()</code></dt><dd>Both stop on page errors. Use <code>convert()</code> for multiprocessing or to skip failed pages. The shortcut follows the batch rules when you set <code>batch_size</code>.</dd>
+      </dl>
       <p>By default, <code>extract_tables()</code> returns rows of cells. With <code>include_metadata=True</code>, your editor can suggest fields such as <code>title</code> and <code>bbox</code> for each table. Conversion still checks numeric limits at runtime.</p>
+      <h3 id="settings-migration">Migrate a saved settings dictionary</h3>
+      <p>On <code>main</code>, <code>default_settings</code> and <code>ConversionSettings</code> list 32 public options. The previous 52-key dictionary still works as input with its original values. The old <code>debug</code> switch and 19 numeric thresholds for recognizing lines, columns, borders and vector groups are internal. Overriding one of them emits a <code>DeprecationWarning</code>. Use <code>debug_page()</code> for diagnostic files.</p>
+      <p>Remove direct lookups of these keys in <code>default_settings</code>. For instance, <code>pdf.default_settings["max_border_width"]</code> now raises <code>KeyError</code>. If you customized a threshold, keep your saved value and compare a sample before dropping it. Omitting it uses the same internal default as before.</p>
       <h3>Reuse a saved layout</h3>
-      <p>Save the parsed pages to JSON to create a Word document later without analyzing the PDF again. Reopen the same source PDF and use a layout you trust. The JSON can contain text, links and images from the document.</p>
+      <p>Save the parsed pages to JSON to create a Word document later without analyzing the PDF again. Reopen the same source PDF and use a layout you trust. Treat <code>pdf.pages</code> as an inspection view and replace layouts through the converter. The JSON can contain text, links and images from the document.</p>
       <pre><code>from pdf2docx import Converter
 
 with Converter("report.pdf") as pdf:
@@ -313,7 +340,6 @@ with Converter("report.pdf") as pdf:
         <dt><code>image_png_compress_level</code></dt><dd>Choose 0 to 9. Higher levels spend more time compressing the same pixels. Defaults to 6.</dd>
         <dt><code>ignore_images</code></dt><dd>Set to <code>True</code> to skip bitmap images and vector pictures, including detected bar charts. Text, captions, chart labels and lines used to recognize tables can still appear. An image-only page may be blank. Skipping large photos can save time, but laying out hundreds of chart labels individually can take longer. The default is <code>False</code>.</dd>
         <dt><code>rasterize_bar_charts</code></dt><dd>Defaults to <code>True</code>. Dense bar charts with their own background become pictures with labels in the alt text. The converter prefers the smallest suitable panel and leaves the content editable if unrelated text or rules cross the chart boundary. Set this to <code>False</code> to keep individual labels available to the layout and table parsers.</dd>
-        <dt><code>min_svg_gap_dx</code> and <code>min_svg_gap_dy</code></dt><dd>Set the horizontal and vertical gaps that separate vector graphics, in points. The defaults are 15 and 2. Marks separated by less than the chosen gap form a single drawing. Set either option to <code>0</code> to split at any visible gap on that axis while keeping touching pixels together.</dd>
         <dt><code>clip_image_res_ratio</code></dt><dd>Scales rendered graphics relative to 72 DPI. The default of 4 renders at 288 DPI.</dd>
       </dl>
       <h3>Printer marks and small labels</h3>

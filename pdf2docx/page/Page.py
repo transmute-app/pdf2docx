@@ -42,10 +42,12 @@ Page elements structure:
 from typing import Any, Literal, overload
 
 from docx.shared import Pt
-from ..api_types import TableRows
+from ..api_types import TableRows, _TableFilter
+from ..settings import conversion_settings, default_settings, layout_settings
 from ..table.extract import ExtractedTable, describe_table, selected_tables
 from docx.enum.section import WD_SECTION
 from ..common import constants
+from ..common.Block import Block
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
 from ..common.docx import (add_margin_label, add_section, current_section, record_page_start, set_line_numbering,
@@ -101,10 +103,10 @@ class Page(BasePage):
         
         # floating images are separate node under page
         self.float_images = float_images or BaseCollection()
-        self.margin_labels = []
+        self.margin_labels: list[Line] = []
         self.line_number_start: int | None = None
-        self.running = {}
-        self.running_rules = {}
+        self.running: dict[str, list[Line]] = {}
+        self.running_rules: dict[str, dict[str, float | int | bool]] = {}
 
         self._finalized = False
 
@@ -179,7 +181,7 @@ class Page(BasePage):
     @debug_plot('Final Layout')
     def parse(self, **settings):
         '''Parse page layout.'''
-        self.sections.parse(**settings)
+        self.sections.parse(**layout_settings(settings))
         if settings.get("_compact"):
             for row in (self.margin_labels, *self.running.values()):
                 for line in row:
@@ -191,24 +193,27 @@ class Page(BasePage):
 
     @overload
     def extract_tables(self, *, include_metadata: Literal[False] = False,
-                       extract_stream_table: bool = False, **settings: Any) -> list[TableRows]: ...
+                       extract_stream_table: bool = False) -> list[TableRows]: ...
 
     @overload
     def extract_tables(self, *, include_metadata: Literal[True],
-                       extract_stream_table: bool = False, **settings: Any) -> list[ExtractedTable]: ...
+                       extract_stream_table: bool = False) -> list[ExtractedTable]: ...
 
     @overload
     def extract_tables(self, *, include_metadata: bool,
-                       extract_stream_table: bool = False, **settings: Any) -> list[TableRows] | list[ExtractedTable]: ...
+                       extract_stream_table: bool = False) -> list[TableRows] | list[ExtractedTable]: ...
 
     def extract_tables(self, *, include_metadata: bool = False, extract_stream_table: bool = False, **settings):
         """Extract the outermost matching tables in reading order from a parsed or restored page."""
+        if settings:
+            # Older callers may still unpack the entire defaults dictionary.
+            conversion_settings(default_settings(), settings, "Page.extract_tables", _TableFilter)
         if not isinstance(include_metadata, bool):
             raise TypeError("include_metadata must be a boolean")
         if not isinstance(extract_stream_table, bool):
             raise TypeError("extract_stream_table must be a boolean")
         tables = []
-        previous = []
+        previous: list[Block] = []
         for section in self.sections:
             for column in section:
                 for blocks, index in selected_tables(column.blocks, extract_stream_table):
