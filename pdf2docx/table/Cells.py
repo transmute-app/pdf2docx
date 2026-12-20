@@ -7,7 +7,7 @@ from .Cell import Cell
 from ..common.Collection import ElementCollection
 
 
-class Cells(ElementCollection):
+class Cells(ElementCollection[Cell]):
     '''A group of Cells.'''
     def restore(self, raws:list):
         '''Restore Cells from source dict.

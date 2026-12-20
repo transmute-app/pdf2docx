@@ -7,7 +7,7 @@ from ..common.Collection import ElementCollection
 from .TextSpan import TextSpan
 from ..image.ImageSpan import ImageSpan
 
-class Spans(ElementCollection):
+class Spans(ElementCollection[TextSpan | ImageSpan]):
     '''Collection of TextSpan and ImageSpan instances.'''
 
     def restore(self, raws:list):

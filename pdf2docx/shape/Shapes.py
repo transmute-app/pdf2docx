@@ -1,5 +1,8 @@
 '''A group of ``Shape`` instances.'''
 
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
 import pymupdf as fitz
 
 from .Shape import Shape, Stroke, Fill, Hyperlink
@@ -9,13 +12,21 @@ from ..common import share
 from ..common import constants
 
 
-class Shapes(ElementCollection):
+if TYPE_CHECKING:
+    from ..table.TableBlock import TableBlock
+
+
+_BorderEnd = tuple[tuple[int, float, float], float]
+
+
+class Shapes(ElementCollection[Shape]):
     ''' A collection of ``Shape`` instances: ``Stroke`` or ``Fill``.'''
 
     def restore(self, raws:list):
         '''Clean current instances and restore them from source dicts.'''
         self.reset()
         # Distinguish specified type by key like `start`, `end` and `uri`.
+        shape: Shape
         for raw in raws:
             if 'start' in raw:
                 shape = Stroke(raw)
@@ -144,12 +155,14 @@ class Shapes(ElementCollection):
         self._parse_semantic_type()
 
 
-    def assign_to_tables(self, tables:list):
+    def assign_to_tables(self, tables: Iterable["TableBlock"] | None):
         """Add Shape to associated cells of given tables.
 
         Args:
-            tables (list): A list of TableBlock instances.
+            tables: Table blocks in assignment order.
         """
+        if tables is None: return
+        tables = list(tables)
         if not tables: return
 
         # assign shapes to table region
@@ -226,7 +239,8 @@ class Shapes(ElementCollection):
             def key(fill):
                 return fill.color, fill.bbox[other], fill.bbox[other + 2]
 
-            before, after = {}, {}
+            before: dict[_BorderEnd, float] = {}
+            after: dict[_BorderEnd, float] = {}
             for piece in fragments:
                 if piece.bbox.is_empty:
                     continue

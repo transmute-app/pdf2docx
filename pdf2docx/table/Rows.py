@@ -7,7 +7,7 @@ from .Row import Row
 from ..common.Collection import ElementCollection
 
 
-class Rows(ElementCollection):
+class Rows(ElementCollection[Row]):
     '''A group of Rows.'''
 
     def restore(self, raws:list):

@@ -15,7 +15,7 @@ from ..common.share import TextAlignment
 from ..common import constants
 
 
-class Lines(ElementCollection):
+class Lines(ElementCollection[Line]):
     '''Collection of text lines.'''
 
     @property

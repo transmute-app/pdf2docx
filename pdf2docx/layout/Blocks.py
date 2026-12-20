@@ -6,6 +6,7 @@ and a combination of ``Line`` and ``TableBlock`` during parsing process.
 
 import logging
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
 from itertools import pairwise
 from statistics import multimode
 from docx.shared import Pt
@@ -13,6 +14,7 @@ from ..common import constants
 from ..common.Collection import ElementCollection
 from ..common.share import (BlockType, lower_round, rgb_value, is_list_item)
 from ..common.Block import Block
+from ..common.Element import Element
 from ..common.docx import (reset_paragraph_format, delete_paragraph, add_separator)
 from ..text.DropCaps import find_drop_caps, split_initial
 from ..text.TextBlock import TextBlock
@@ -30,13 +32,13 @@ logger = logging.getLogger(__name__)
 
 class Blocks(ElementCollection):
     '''Block collections.'''
-    def __init__(self, instances: list | None = None, parent=None):
+    def __init__(self, instances: Iterable[Block | Line] | None = None, parent=None):
         ''' A collection of text based elements, e.g. lines, images or blocks.'''
         super().__init__(instances, parent)
         self._floating_image_blocks: list[ImageBlock] = []
 
 
-    def _update_bbox(self, block:Block):
+    def _update_bbox(self, block: Element):
         '''Override. The parent is ``Layout``, which is not necessary to update its bbox. 
         So, do nothing but required here.
         '''
@@ -179,12 +181,14 @@ class Blocks(ElementCollection):
         self._instances = [line for line in self._instances if line]
 
 
-    def assign_to_tables(self, tables:list):
+    def assign_to_tables(self, tables: Iterable[TableBlock] | None):
         '''Add blocks (line or sub-table) to associated cells of given tables.
 
         Args:
-            tables (list): A list of TableBlock instances.
+            tables: Table blocks in assignment order.
         '''        
+        if tables is None: return
+        tables = list(tables)
         if not tables: return
 
         # assign blocks to table region        

@@ -4,7 +4,9 @@
 '''
 
 from bisect import bisect_right
+from collections.abc import Iterable, Iterator
 from math import isfinite
+from typing import Any, Generic, TypeVar
 
 import pymupdf as fitz
 from .constants import ALIGNMENT_EPSILON
@@ -15,11 +17,12 @@ from .algorithm import (rectangle_connections, graph_bfs)
 
 class BaseCollection:
     '''Base collection representing a list of instances.'''
-    def __init__(self, instances: list | None = None, parent=None):
-        '''Init collection from a list of instances.'''
+    def __init__(self, instances: Iterable | None = None, parent=None):
+        '''Initialize from an iterable of instances.'''
         self._parent = parent
-        self._instances = []
-        self.extend(instances or []) # Note to exclude empty instance by default
+        self._instances: list[Any] = []
+        if instances is not None:
+            self.extend(instances)
 
     def __getitem__(self, idx):
         try:
@@ -30,7 +33,7 @@ class BaseCollection:
         else:
             return instances
 
-    def __iter__(self): return (instance for instance in self._instances)
+    def __iter__(self) -> Iterator[Any]: return iter(self._instances)
 
     def __len__(self): return len(self._instances)
 
@@ -52,22 +55,26 @@ class BaseCollection:
         self._instances.append(instance)
 
 
-    def extend(self, instances:list): 
-        if not instances: return
-        for instance in instances: self.append(instance)
+    def _snapshot(self, instances: Iterable | None):
+        """Read iterators before mutation, including iterators over this collection."""
+        if instances is None:
+            return ()
+        if instances is self._instances or not isinstance(instances, (list, tuple)):
+            return list(instances)
+        return instances
 
 
-    def reset(self, instances: list | None = None):
-        """Reset instances list.
+    def extend(self, instances: Iterable | None):
+        """Append the original items once, applying the usual parent and bounds updates."""
+        for instance in self._snapshot(instances):
+            self.append(instance)
 
-        Args:
-            instances (list, optional): reset to target instances. Defaults to None.
 
-        Returns:
-            BaseCollection: self
-        """
+    def reset(self, instances: Iterable | None = None):
+        """Replace the contents with an iterable, or clear them when omitted."""
+        items = self._snapshot(instances)
         self._instances = []
-        self.extend(instances or [])
+        self.extend(items)
         return self
 
 
@@ -282,16 +289,23 @@ class Collection(BaseCollection, IText):
 
 
 
-class ElementCollection(Collection):
+_ElementT = TypeVar("_ElementT", bound=Element)
+
+
+class ElementCollection(Collection, Generic[_ElementT]):
     '''Collection of ``Element`` instances.'''
 
-    def _update_bbox(self, e:Element):
+    def __iter__(self) -> Iterator[_ElementT]:
+        return iter(self._instances)
+
+
+    def _update_bbox(self, e: _ElementT):
         '''Update parent bbox.'''
         if not self._parent is None: # Note: `if self._parent` does not work here
             self._parent.union_bbox(e)
 
 
-    def append(self, e:Element):
+    def append(self, e: _ElementT):
         """Append an instance, update parent's bbox accordingly and set the parent of the added instance.
 
         Args:
@@ -305,7 +319,7 @@ class ElementCollection(Collection):
         if not self._parent is None: e.parent = self._parent 
 
 
-    def insert(self, nth:int, e:Element):
+    def insert(self, nth: int, e: _ElementT):
         """Insert a Element and update parent's bbox accordingly.
 
         Args:
