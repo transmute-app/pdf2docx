@@ -23,10 +23,12 @@ determined.
 '''
 
 from collections import defaultdict
+from collections.abc import Iterable
+
 from ..shape.Shapes import Shapes
-from ..shape.Shape import Stroke
+from ..shape.Shape import Shape, Stroke
 from ..common import constants
-from ..common.share import RectType, rgb_value
+from ..common.share import RectType, rect_coords, rgb_value
 from ..common.Collection import BaseCollection
 
 
@@ -267,7 +269,7 @@ class Borders(BaseCollection):
             # ignore determined filling or filling in white bg-color
             if fill.is_determined or fill.color == rgb_value((1,1,1)): continue
 
-            x0, y0, x1, y1 = fill.bbox
+            x0, y0, x1, y1 = rect_coords(fill.bbox)
             tmp_strokes.extend([
                 Stroke().update_bbox((x0, y0, x1, y0)), # top
                 Stroke().update_bbox((x0, y1, x1, y1)), # bottom
@@ -294,10 +296,11 @@ class Borders(BaseCollection):
         self._finalize_by_layout(v_borders)
 
     
-    def _finalize_by_strokes(self, strokes:list):
+    def _finalize_by_strokes(self, strokes: Iterable[Shape]):
         '''Finalize borders by explicit strokes.'''
         for stroke in strokes:
-            if stroke.is_determined: continue
+            if not isinstance(stroke, Stroke) or stroke.is_determined:
+                continue
             
             for border in self._instances:
                 # horizontal stroke can finalize horizontal border only
@@ -324,13 +327,7 @@ class Borders(BaseCollection):
             borders (list): A list of ``Border`` instances.
         '''
         # collect interval points and sort in x-increasing order
-        x_points = set()
-        for border in borders:
-            x_points.add(border.LRange)
-            x_points.add(border.URange)
-        
-        x_points = list(x_points)
-        x_points.sort()
+        x_points = sorted({point for border in borders for point in (border.LRange, border.URange)})
 
         # check intersection status of each intervals
         x_status = [] # [(x, status), ...]

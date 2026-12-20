@@ -215,7 +215,7 @@ class TableBlock(Block):
 
     def _column_widths(self) -> list[float] | None:
         """Recover grid boundaries from visible cells, including spanning cells."""
-        borders = {}
+        borders: dict[int, float] = {}
         for row in self:
             for start, cell in enumerate(row):
                 if not cell:

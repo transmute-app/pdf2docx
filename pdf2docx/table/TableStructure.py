@@ -3,6 +3,8 @@
 '''Parsing table structure based on strokes and fills.
 '''
 
+from collections.abc import Iterable, Sequence
+
 import pymupdf as fitz
 from ..common.Element import Element
 from ..common.share import RectType, rect_coords
@@ -14,18 +16,21 @@ from .Row import Row
 from .Cell import Cell
 
 
+_CellBorders = tuple[Stroke, Stroke, Stroke, Stroke]
+
+
 class CellStructure:
     '''Cell structure with properties bbox, borders, shading, etc.'''
-    def __init__(self, bbox:list):
+    def __init__(self, bbox: Sequence[float]):
         # bbox
         self.bbox = fitz.Rect(bbox) # theoretical lattice bbox
         self.merged_bbox = fitz.Rect(bbox) # cell bbox considering merged cells
 
-        # stroke shapes around this cell: top, right, bottom, left
-        self.borders = None # type: list[Shape]
+        # Stroke pairs in horizontal then vertical order.
+        self.borders: _CellBorders | None = None
         
         # fill shape representing the bg-color
-        self.shading = None # type: Shape
+        self.shading: Shape | None = None
 
         # the count of merged cells in row and col direction:
         # (1, 1) by default -> the cell itself -> no merged cell
@@ -58,14 +63,21 @@ class CellStructure:
         self.borders = (top, bottom, left, right)
 
     
-    def parse_shading(self, fills:Shapes):
+    def parsed_borders(self) -> _CellBorders:
+        """Return the top, bottom, left and right strokes after border analysis."""
+        if self.borders is None:
+            raise ValueError("Parse cell borders before shading or building a table")
+        return self.borders
+
+
+    def parse_shading(self, fills: Iterable[Shape]):
         '''Parse cell shading from fills.
         
         Args:
-            fills (Shapes): Fill shapes representing cell shading.
+            fills: Fill shapes representing cell shading.
         '''
         # border width
-        top, bottom, left, right = self.borders
+        top, bottom, left, right = self.parsed_borders()
         w_top = top.width
         w_right = right.width
         w_bottom = bottom.width
@@ -85,25 +97,27 @@ class CellStructure:
             self.shading = None
 
 
-    def _get_border_stroke(self, strokes:Shapes, direction:str='row'):
+    def _get_border_stroke(self, strokes: Iterable[Shape], direction: str = "row") -> Stroke:
         ''' Find strokes representing cell borders.
         
         Args:
-            strokes (Shapes): Candidate stroke shapes for cell border.
+            strokes: Candidate stroke shapes for cell border.
             direction (str): Either ``row`` or ``col``.
         '''
-        if not strokes: return Stroke()
-
         # depends on border direction
         idx = 0 if direction=='row' else 1
 
         # cell range
         x0, x1 = self.merged_bbox[idx], self.merged_bbox[idx+2]
+        if x1 <= x0:
+            return Stroke()
 
         # check all candidate strokes
         L = 0.0
         border_strokes = []
         for stroke in strokes:
+            if not isinstance(stroke, Stroke):
+                continue
             bbox = (stroke.x0, stroke.y0, stroke.x1, stroke.y1)
             t0, t1 = bbox[idx], bbox[idx+2]
             if t1 <= x0: continue
@@ -170,11 +184,11 @@ class TableStructure:
         ]
     '''
 
-    def __init__(self, strokes:Shapes, **settings):
+    def __init__(self, strokes: Iterable[Shape], **settings):
         '''Parse table structure from strokes and fills shapes.
         
         Args:
-            strokes (Shapes): Stroke shapes representing table border. 
+            strokes: Stroke shapes representing table borders.
                 For lattice table, they're retrieved from PDF raw contents; 
                 for stream table, they're determined from layout of text blocks.
 
@@ -188,7 +202,12 @@ class TableStructure:
         self.h_strokes, self.v_strokes = TableStructure._group_h_v_strokes(strokes, 
                         settings['min_border_clearance'], 
                         settings['max_border_width'])
-        if not self.h_strokes or not self.v_strokes: return
+        # A short bracket may have multiple levels but only one column
+        # boundary after snapping. Avoid creating rows of zero cells.
+        if not self.h_strokes or not self.v_strokes:
+            return
+        if len(self.h_strokes) < 2 or len(self.v_strokes) < 2:
+            return
 
         # initialize cells
         self.cells = self._init_cells()
@@ -202,9 +221,7 @@ class TableStructure:
             fitz.Rect: bbox of table.
         '''
         if not self.cells: return fitz.Rect()
-        x0, y0 = self.cells[0][0].bbox.tl
-        x1, y1 = self.cells[-1][-1].bbox.br
-        return fitz.Rect(x0,y0,x1,y1)
+        return fitz.Rect(self.cells[0][0].bbox.tl, self.cells[-1][-1].bbox.br)
 
     @property
     def num_rows(self): return len(self.cells)
@@ -237,16 +254,16 @@ class TableStructure:
         return X
 
 
-    def parse(self, fills:Shapes):
+    def parse(self, fills: Iterable[Shape]):
         '''Parse table structure.
         
         Args:
-            fills (Shapes): Fill shapes representing cell shading.
+            fills: Fill shapes representing cell shading.
         '''
         if not self.cells: return self
 
-        # check merged cells
         self._check_merging_status()
+        fills = tuple(fills)  # each cell must see the same shading candidates
 
         # check cell borders/shadings
         for row in self.cells:
@@ -277,7 +294,7 @@ class TableStructure:
                     continue
 
                 # cell borders properties
-                top, bottom, left, right = cell_structure.borders
+                top, bottom, left, right = cell_structure.parsed_borders()
                 w_top = top.width
                 w_right = right.width
                 w_bottom = bottom.width
@@ -323,7 +340,7 @@ class TableStructure:
 
 
     @staticmethod
-    def _group_h_v_strokes(strokes:Shapes, min_border_clearance:float, max_border_width:float):
+    def _group_h_v_strokes(strokes: Iterable[Shape], min_border_clearance: float, max_border_width: float):
         '''Split strokes in horizontal and vertical groups respectively.
 
         According to strokes below, the grouped h-strokes looks like::
@@ -346,7 +363,7 @@ class TableStructure:
             y2  +--------h6--------+----h7---+
 
         '''
-        def group_strokes(stroke:Shape, strokes:dict):
+        def group_strokes(stroke: Stroke, strokes: dict[float, Shapes]):
             # y-coordinate of h-strokes or x-coordinate of v-strokes
             t = round(stroke.y0, 1) if stroke.horizontal else round(stroke.x0, 1)
 
@@ -364,6 +381,8 @@ class TableStructure:
         v_strokes = {} # type: dict [float, Shapes]
         X0, Y0, X1, Y1 = float('inf'), float('inf'), -float('inf'), -float('inf')
         for stroke in strokes:
+            if not isinstance(stroke, Stroke):
+                continue
             # group horizontal/vertical strokes in each row/column
             group_strokes(stroke, h_strokes if stroke.horizontal else v_strokes)
 
@@ -397,7 +416,7 @@ class TableStructure:
         x_cols = sorted(self.v_strokes)
 
         # each lattice is a cell
-        cells = []
+        cells: list[list[CellStructure]] = []
         for i in range(len(y_rows)-1):
             y0, y1 = y_rows[i], y_rows[i+1]
             cells.append([]) # append a row
@@ -445,7 +464,7 @@ class TableStructure:
         shared interior cells look like continuations of both. Reserve each
         accepted rectangle and never let a later merge consume those cells.
         """
-        claimed = set()
+        claimed: set[tuple[int, int]] = set()
         for i, row in enumerate(self.cells):
             for j, cell in enumerate(row):
                 if (i, j) in claimed:
