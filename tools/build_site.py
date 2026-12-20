@@ -160,6 +160,25 @@ def bilingual_sample(output):
                 raise ValueError("The label and its year should use the same 24-point type")
 
 
+def equation_sample(output):
+    """An isolated fraction between ordinary paragraphs, without special fonts."""
+    path = output / "mean.pdf"
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=400, height=300)
+        ink = (0.08, 0.14, 0.24)
+        page.insert_text((38, 51), "Mean of two readings", fontname="hebo", fontsize=21, color=ink)
+        page.insert_text((38, 84), "Add the two readings, then divide by two.", fontsize=12, color=ink)
+        page.insert_text((150, 154), "x =", fontsize=14, color=ink)
+        page.insert_text((176, 140), "a + b", fontsize=12, color=ink)
+        page.insert_text((186, 165), "2", fontsize=12, color=ink)
+        page.draw_line((173, 148), (206, 148), width=0.8, color=ink)
+        page.insert_text((334, 154), "(1)", fontsize=12, color=ink)
+        page.insert_text((38, 221), "For readings of 6 and 8, the mean is 7.", fontsize=12, color=ink)
+        pdf.save(path)
+    with Converter(path) as converter:
+        converter.convert(output / "mean.docx", rasterize_equations=True)
+
+
 def scan_sample(output):
     """Rasterize a short report so the download has no text layer."""
     with pymupdf.open() as source:
@@ -308,6 +327,7 @@ def build():
     nested_sample(output)
     continued_sample(output)
     margin_sample(output)
+    equation_sample(output)
     scan_sample(output)
     bilingual_sample(output)
     prepare_pages(output)

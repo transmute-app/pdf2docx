@@ -12,7 +12,7 @@ from .ImageSettings import ImageSettings
 
 
 _MATH_FONT = re.compile(
-    r"^(?:CM(?:MI|EX|SY)\d|MS[AB]M\d|LM(?:Math|MathItalic)|LatinModernMath|"
+    r"^(?:CM(?:MI|EX|SY)\d|MS[AB]M\d|LMMath|LatinModernMath|"
     r"CambriaMath|MathJax|AsanaMath|STIX.*Math|XITSMath|TeXGyre.*Math)", re.I
 )
 _SYMBOLS = re.compile(r"[∑∏∫∬∭√∞∂∇∈∉∪∩≈≠≤≥±∓\U0001d400-\U0001d7ff]")
@@ -32,6 +32,7 @@ def _candidate(line, text):
 
 
 def _math(line, text):
+    """A math face alone is weak evidence for a single label or number."""
     if _SYMBOLS.search(text):
         return True
     return any(_MATH_FONT.match(span["font"].split("+")[-1].replace(" ", ""))
@@ -52,25 +53,43 @@ def _fraction(rule, lines, size):
     return above and below
 
 
-def _isolated(ink, box, others, size):
+def _numbers(ink, box, others, size):
+    """Collect separate equation numbers. Reject other nearby text."""
+    numbers = []
     for line, text in others:
         if not text:
             continue
         rect = fitz.Rect(line["bbox"])
         if box.intersects(rect):
-            return False
+            return None
         # A caption, table row or continuation of the same sentence may
-        # be split across PDF lines. Leave a separate equation number editable.
+        # be split across PDF lines. Ignore padding when checking the row.
         overlap = min(rect.y1, ink.y1) - max(rect.y0, ink.y0)
-        if overlap > 0.5 * min(rect.height, size) and not _NUMBER.fullmatch(text):
-            return False
-    return True
+        if overlap > 0.5 * min(rect.height, size):
+            if not _NUMBER.fullmatch(text):
+                return None
+            numbers.extend(line["spans"])
+    return numbers
+
+
+def _paths_in(box, drawings):
+    """Return the enclosed paths, or None if a drawing crosses the edge."""
+    paths = []
+    for drawing in drawings:
+        path = fitz.Rect(drawing["rect"])
+        # A fraction bar often has zero height before adding the pen width.
+        width = max(0.05, (drawing.get("width") or 0) / 2)
+        ink = path + (-width, -width, width, width)
+        if box.intersects(ink):
+            if not box.contains(ink):
+                return None
+            paths.append(drawing)
+    return paths
 
 
 def extract_equations(page, drawings, blocks, images, links, settings):
     """Remove only the lines and paths fully accounted for by each crop."""
-    if (not settings["rasterize_equations"] or page.rotation
-            or settings["ocr"] == 2 or settings["ignore_images"]):
+    if page.rotation or settings["ocr"] == 2 or settings["ignore_images"]:
         return drawings, blocks, []
     lines = [(ln, _text(ln)) for block in blocks for ln in block["lines"]]
     candidates = [(ln, text) for ln, text in lines if _candidate(ln, text)]
@@ -86,8 +105,10 @@ def extract_equations(page, drawings, blocks, images, links, settings):
     pictures = []
     for group in graph_bfs(graph):
         parts = [candidates[i] for i in sorted(group)]
-        math = any(_math(line, text) for line, text in parts)
-        if not math and (not drawings or len(parts) < 2):
+        marked = any(_math(line, text) for line, text in parts)
+        if len(parts) == 1 and not re.search(r"[=∑∏∫∬∭√∈∉≠≈≤≥]", parts[0][1]):
+            continue
+        if not marked and (not drawings or len(parts) < 2):
             continue
         members = [line for line, _ in parts]
         dx, dy = size * 0.4, size * 0.22
@@ -98,31 +119,28 @@ def extract_equations(page, drawings, blocks, images, links, settings):
         if any(box.intersects(item["bbox"]) for items in (images, pictures, links) for item in items):
             continue
         ids = {id(line) for line in members}
-        if not _isolated(content, box, ((ln, t) for ln, t in lines if id(ln) not in ids), size):
+        others = ((ln, t) for ln, t in lines if id(ln) not in ids)
+        numbers = _numbers(content, box, others, size)
+        if numbers is None:
             continue
-        rules = []
-        for drawing in drawings:
-            path = fitz.Rect(drawing["rect"])
-            # Include the stroke width. Horizontal fraction bars can have
-            # zero-height path bounds and would otherwise survive the crop.
-            width = max(0.05, (drawing.get("width") or 0) / 2)
-            ink = path + (-width, -width, width, width)
-            if box.intersects(ink):
-                if not box.contains(ink):
-                    break
-                rules.append(drawing)
-        else:
-            if not math and not any(_fraction(fitz.Rect(d["rect"]), members, size) for d in rules):
-                continue
-            extractor = ImagesExtractor(page, ImageSettings.from_settings(settings))
-            image = extractor.clip_page_to_dict(
-                box, clip_image_res_ratio=settings["clip_image_res_ratio"], keep_text=True
-            )
-            image["description"] = "Displayed equation"
-            pictures.append(image)
-            used.update(ids)
-            consumed = {id(rule) for rule in rules}
-            drawings = [d for d in drawings if id(d) not in consumed]
+        paths = _paths_in(box, drawings)
+        if paths is None:
+            continue
+        if not marked and not any(_fraction(fitz.Rect(d["rect"]), members, size) for d in paths):
+            continue
+        extractor = ImagesExtractor(page, ImageSettings.from_settings(settings))
+        image = extractor.clip_page_to_dict(
+            box, clip_image_res_ratio=settings["clip_image_res_ratio"], keep_text=True
+        )
+        image["description"] = "Displayed equation"
+        pictures.append(image)
+        # Word's inline picture sets the baseline at its bottom. Raise the
+        # editable number to its original baseline alongside the equation.
+        for span in numbers:
+            span["baseline_shift"] = max(0, box.y1 - span["origin"][1])
+        used.update(ids)
+        consumed = {id(path) for path in paths}
+        drawings = [d for d in drawings if id(d) not in consumed]
     if not pictures:
         return drawings, blocks, []
     remaining = []
