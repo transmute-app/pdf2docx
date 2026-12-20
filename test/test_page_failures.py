@@ -157,3 +157,20 @@ def test_shortcut_propagates_failing_progress_callback(source):
     with pytest.raises(LookupError, match="callback stopped"):
         parse(source, on_progress=stop)
     assert not source.with_suffix(".docx").exists()
+
+
+@pytest.mark.parametrize(("cls", "method", "operation"), STAGES[:3])
+def test_failed_step_needs_a_fresh_selection(monkeypatch, source, cls, method, operation):
+    with Converter(source) as pdf:
+        pdf.load_pages()
+        if cls is Page:
+            pdf.parse_document()
+        step = pdf.parse_pages if cls is Page else pdf.parse_document
+        with monkeypatch.context() as patch:
+            break_page(patch, cls, method, ValueError("broken"))
+            with pytest.raises(ConversionException, match=f"{operation} page 2"):
+                step()
+        with pytest.raises(ConversionException, match="load_pages"):
+            step()
+        pdf.load_pages().parse_document().parse_pages()
+        assert all(page.finalized for page in pdf.pages)

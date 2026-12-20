@@ -16,10 +16,17 @@ from ..errors import page_operation
 logger = logging.getLogger(__name__)
 
 
+def _finalize_page(page, settings, *, compact):
+    logger.info("Parsing page %d", page.id + 1)
+    with page_operation(page, "parsing", settings):
+        page.parse(_compact=compact, **settings)
+
+
 class Pages(BaseCollection):
     '''A collection of ``Page``.'''
 
-    def parse(self, fitz_doc, *, fonts=None, outline=None, running=None, finalize=False, **settings):
+    def parse(self, fitz_doc, *, fonts=None, outline=None, running=None, finalize=False,
+              compact=True, **settings):
         '''Analyze document structure, e.g. page section, header, footer.
 
         Args:
@@ -27,7 +34,8 @@ class Pages(BaseCollection):
             fonts (Fonts): Precomputed document font map shared by batches.
             outline (dict): Optional PDF outline shared by batches.
             running (dict): Optional repeated labels from the full selection.
-            finalize (bool): Finish each page and release glyph geometry before the next.
+            finalize (bool): Finish each page before analyzing the next.
+            compact (bool): Release character positions when finishing a page.
             settings (dict): Parsing parameters.
         '''
         # ---------------------------------------------
@@ -93,9 +101,12 @@ class Pages(BaseCollection):
                     raw.page_engine = None
 
             if finalize and not page.failed:
-                logger.info("Parsing page %d", page.id + 1)
-                with page_operation(page, "parsing", settings):
-                    page.parse(_compact=True, **settings)
+                _finalize_page(page, settings, compact=compact)
 
         if extracted and not words_found:
             logger.info("No text found. Image-only scans require OCR for editable text.")
+
+    def _finalize(self, settings):
+        for page in self:
+            if not page.skip_parsing and not page.failed:
+                _finalize_page(page, settings, compact=False)
