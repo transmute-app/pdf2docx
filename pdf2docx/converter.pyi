@@ -1,3 +1,4 @@
+from io import BytesIO
 from types import TracebackType
 from typing import Any, Literal, overload
 
@@ -19,7 +20,7 @@ class Converter:
     password: str
 
     def __init__(self, pdf_file: PathInput | None = ..., password: str | None = ...,
-                 stream: bytes | bytearray | None = ...) -> None: ...
+                 stream: bytes | bytearray | BytesIO | None = ...) -> None: ...
     def __enter__(self) -> Self: ...
     def __exit__(self, exc_type: type[BaseException] | None, exc_value: BaseException | None,
                  traceback: TracebackType | None) -> None: ...

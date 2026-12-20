@@ -57,7 +57,7 @@ with Converter("report.pdf") as pdf:
     pdf.convert("report.docx")</code></pre>
       <div class="snippet"><code>pdf2docx convert report.pdf report.docx</code></div>
       <h3>In-memory conversion</h3>
-      <p>For a PDF received as bytes, supply <code>stream=</code> and an explicit destination. The caller owns the output stream. Rewind it before reading, or call <code>getvalue()</code> on a <code>BytesIO</code> buffer.</p>
+      <p>Pass PDF bytes or a <code>BytesIO</code> buffer as <code>stream=</code>. Use a separate buffer for the Word document. The converter reads the entire PDF without changing the input position and leaves both buffers open. Rewind it before reading, or call <code>getvalue()</code> on a <code>BytesIO</code> buffer.</p>
       <pre><code>from io import BytesIO
 from pathlib import Path
 from pdf2docx import Converter
