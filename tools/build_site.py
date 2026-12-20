@@ -64,6 +64,7 @@ def sample(path, *, nested=False):
             pdf.save(path, deflate=True)
             return
 
+        pdf.set_toc([[1, "Energy production", 1]])
         text(35, 94, "Energy production", 33, ink, True)
         text(36, 122, "Weekly readings from the rooftop array, in kWh.", 14, gray)
 

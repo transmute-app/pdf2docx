@@ -573,6 +573,8 @@ class Blocks(ElementCollection):
             if not lines: return
             block = TextBlock()
             block.add(lines)
+            if lines[0].heading and not isinstance(self.parent, Cell):
+                block.heading_level = lines[0].heading[1]
             blocks.append(block)
             lines.clear()
 
@@ -594,6 +596,8 @@ class Blocks(ElementCollection):
                 # first line or in same row with previous line: needn't to create new text block
                 if block in starts or block.tab_leader or (ref_line and ref_line.tab_leader):
                     start_new_block = True
+                elif ref_line and (block.heading or ref_line.heading) and not isinstance(self.parent, Cell):
+                    start_new_block = block.heading != ref_line.heading
                 elif not ref_line or ref_line.in_same_row(block):
                     start_new_block = False
                 
@@ -634,7 +638,7 @@ class Blocks(ElementCollection):
         for block in instances:
 
             # add block if this isn't a text block
-            if not block.is_text_block: 
+            if not block.is_text_block or block.heading_level:
                 blocks.append(block)
                 continue
             

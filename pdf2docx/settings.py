@@ -45,6 +45,9 @@ def conversion_settings(defaults: dict, overrides: dict) -> dict:
         if isinstance(default, bool):
             if not isinstance(value, bool):
                 raise TypeError(f"{name} must be a boolean")
+        elif name == "heading_styles":
+            if not isinstance(value, str) or value not in ("off", "outline"):
+                raise ValueError("heading_styles must be 'off' or 'outline'")
         elif name == "font_substitutions":
             settings[name] = _font_substitutions(value)
         elif name == "cpu_count":
