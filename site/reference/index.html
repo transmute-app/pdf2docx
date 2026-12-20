@@ -393,6 +393,7 @@ with Converter("report.pdf") as pdf:
         font_substitutions=fonts,
     )</code></pre>
       <div class="snippet"><code>pdf2docx convert report.pdf substituted.docx --font_substitutions '{"Helvetica":"Arial"}'</code></div>
+      <p>When a PDF embeds a compact PostScript font (CFF), the converter looks for a family name in the font itself. This can help Word match a short name such as <code>NimbusRomNo9L</code> to <code>Nimbus Roman No9 L</code>.</p>
       <p>Names match without regard to case. An exact PDF face such as <code>Helvetica-Bold</code> takes precedence over the family name. Other fonts keep their normal settings. The converter does not install or embed fonts.</p>
       <h3>Extra pages after conversion</h3>
       <p>Some PDFs fit more text on a line by placing letters closer together. By default, the converter measures repeated small reductions in horizontal letter spacing and applies them to editable Word text. Setting <code>text_scale</code> to a value other than <code>1.0</code> overrides that adjustment.</p>

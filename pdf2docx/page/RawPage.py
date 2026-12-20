@@ -120,6 +120,7 @@ class RawPage(BasePage, ABC):
                 # Keep PDF metrics, size and emphasis for layout analysis.
                 span.font = (font_substitutions.get(original.casefold())
                              or font_substitutions.get(span.font.casefold())
+                             or font_substitutions.get(Fonts._normalized_font_name(original).casefold())
                              or span.font)
 
 

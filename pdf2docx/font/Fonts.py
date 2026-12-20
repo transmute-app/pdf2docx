@@ -23,6 +23,7 @@ import os
 import re
 from io import BytesIO
 from collections import namedtuple
+from fontTools.cffLib import CFFFontSet
 from fontTools.ttLib import TTFont
 from ..common.Collection import BaseCollection
 from ..common.constants import (CJK_CODEPAGE_BITS, CJK_UNICODE_RANGE_BITS, CJK_UNICODE_RANGES)
@@ -88,12 +89,15 @@ class Fonts(BaseCollection):
                 # Keep the PostScript descriptor for matching PDF spans.
                 # Expose the actual family for Word's font substitution.
                 name = cls._type1_family(buffer) or name
-            elif buffer and ext not in ("n/a", "cff"):
+            elif buffer and ext != "n/a":
                 try:
-                    with TTFont(BytesIO(buffer)) as tt:
-                        name = cls.get_font_family_name(tt) or name
-                        descriptor = cls._to_descriptor(name)
-                        line_height = cls.get_line_height_factor(tt)
+                    if ext == "cff":
+                        name = cls._cff_family(buffer, name) or name
+                    else:
+                        with TTFont(BytesIO(buffer)) as tt:
+                            name = cls.get_font_family_name(tt) or name
+                            descriptor = cls._to_descriptor(name)
+                            line_height = cls.get_line_height_factor(tt)
                 except MemoryError:
                     raise
                 except Exception:
@@ -107,6 +111,27 @@ class Fonts(BaseCollection):
                 line_height=line_height))
 
         return cls(fonts)
+
+
+    @staticmethod
+    def _cff_family(data, name):
+        """Read a bare CFF name dictionary, preserving the PDF face for matching."""
+        # Keep portable base names when the embedded data is a substitute.
+        if name in ("Helvetica", "Times", "Courier", "Symbol", "ZapfDingbats"):
+            return ""
+        fonts = CFFFontSet()
+        fonts.decompile(BytesIO(data), None)
+        if len(fonts) != 1:
+            return ""
+        top = fonts[0]
+        family = getattr(top, "FamilyName", "").strip()
+        full = getattr(top, "FullName", "").strip()
+        # Separate math alphabets can have the same FamilyName. Require a
+        # matching full name before using that family for editable Word text.
+        if (0 < len(family) <= 127 and family.isprintable()
+                and (full == family or full.startswith(family + " "))):
+            return family
+        return ""
 
 
     @staticmethod
