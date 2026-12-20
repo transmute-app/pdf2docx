@@ -257,6 +257,12 @@ def set_char_scaling(p_run, scale:float=1.0):
     _property(p_run._r.get_or_add_rPr(), "w:w", "w:sz").set(qn("w:val"), str(value))
 
 
+def raise_text(run, points):
+    """Move the baseline in half-points without changing the glyph size."""
+    position = _property(run._r.get_or_add_rPr(), "w:position", "w:sz", "w:szCs")
+    position.set(qn("w:val"), str(max(0, min(31680, round(2 * points)))))
+
+
 def set_char_spacing(p_run, space:float=0.0):
     '''Set character spacing. 
     

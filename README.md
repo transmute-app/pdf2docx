@@ -138,6 +138,13 @@ PDF bookmarks. The printed title stays editable. Pass
 footers, or `"remove"` to omit them. Both options default to `"off"`.
 See the [page selection, heading and margin examples](https://pdf2docx.transmute.sh/reference/#selection).
 
+### Displayed equations on the development branch
+
+If a fraction or matrix loses its layout, try `rasterize_equations=True`.
+The converter can preserve isolated formulas as pictures while keeping nearby
+prose editable. The pictures cannot be searched or edited as Word equations.
+[Compare the sample fraction](https://pdf2docx.transmute.sh/reference/#equations).
+
 ### Image quality on the development branch
 
 Compatible JPEG and PNG images retain their native resolution by default.
