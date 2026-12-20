@@ -15,7 +15,7 @@ except ImportError:
 from docx.oxml.ns import qn, nsdecls
 from docx.oxml.shape import CT_Picture
 from docx.oxml.xmlchemy import BaseOxmlElement, OneAndOnlyOne
-from docx.enum.text import WD_COLOR_INDEX
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
 from docx.table import _Cell
 from docx.image.image import Image as DocxImage
 from docx.parts.image import ImagePart
@@ -153,11 +153,18 @@ def add_margin_label(document, line, page_height):
     """Position an editable vertical paragraph in the page margin."""
     box = line.bbox
     upward = line.dir[1] < 0
-    # Allow a little extra room at the trailing edge for rounded advances.
-    extra = min(0.03 * box.height, max(0, box.y0 if upward else page_height - box.y1))
+    rtl = line.first_strong_direction == "rtl"
+    # Allow room for rounded advances and for complex-script font fallback.
+    # Fixed-height frames otherwise clip the last words of short credits.
+    allowance = 0.2 if rtl else 0.03
+    extra = min(allowance * box.height, max(0, box.y0 if upward else page_height - box.y1))
     top = box.y0 - extra if upward else box.y0
     paragraph = document.add_paragraph()
-    reset_paragraph_format(paragraph, line_spacing=Pt(box.width))
+    fmt = reset_paragraph_format(paragraph, line_spacing=Pt(box.width))
+    if rtl:
+        set_rtl_paragraph(paragraph)
+        # Keep the physical start of the frame in place after mirroring.
+        fmt.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     props = paragraph._p.get_or_add_pPr()
     frame = _property(props, "w:framePr", "w:widowControl", "w:autoSpaceDE", "w:spacing")
     for name, value in (("x", box.x0), ("y", top), ("w", box.width), ("h", box.height + extra)):
@@ -167,7 +174,7 @@ def add_margin_label(document, line, page_height):
     frame.set(qn("w:wrap"), "none")
     frame.set(qn("w:hRule"), "exact")
     _property(props, "w:textDirection").set(qn("w:val"), "btLr" if upward else "tbRl")
-    line.make_docx(paragraph)
+    line.make_docx(paragraph, rtl_paragraph=rtl)
 
 
 def add_drop_cap(paragraph, lines, gap, size):
