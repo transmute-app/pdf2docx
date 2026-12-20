@@ -1,5 +1,7 @@
+from bisect import bisect_left, bisect_right
 from collections import deque
 from collections.abc import Iterable, Iterator, Sequence
+from itertools import accumulate
 
 import numpy as np
 import cv2 as cv
@@ -316,6 +318,29 @@ def _split_projection_profile(arr_values: np.ndarray, min_value: float,
     return arr_start, arr_end
 
 
+class ContourIndex:
+    """Locate enclosing contour boxes without rebuilding a Rect for every pair."""
+
+    def __init__(self, boxes: Sequence[_Box]):
+        self.entries = sorted(enumerate(boxes), key=lambda item: item[1][1])
+        self.tops = [box[1] for _, box in self.entries]
+        # Prefix maxima retain tall contours that start far above a query.
+        self.bottoms = list(accumulate((box[3] for _, box in self.entries), max))
+
+    def containers(self, target: Sequence[float]) -> Iterator[int]:
+        """Yield original indexes of boxes containing the target, including its edges."""
+        x0, y0, x1, y1 = target
+        start = bisect_left(self.bottoms, y1)
+        stop = bisect_right(self.tops, y0)
+        for i in range(start, stop):
+            index, (left, top, right, bottom) = self.entries[i]
+            if left <= x0 <= x1 <= right and top <= y0 <= y1 <= bottom:
+                yield index
+
+    def contains(self, target: Sequence[float]) -> bool:
+        return next(self.containers(target), None) is not None
+
+
 def inner_contours(img_binary: np.ndarray, bbox: _Box, min_w: float, min_h: float) -> list[_Box]:
     '''Find inner contours at the third level of the OpenCV contour tree.
 
@@ -357,35 +382,28 @@ def inner_contours(img_binary: np.ndarray, bbox: _Box, min_w: float, min_h: floa
     # In general, we focus on only level 2, but considering edge case: level 2 contours 
     # might be counted as level 1 incorrectly, e.g. test/samples/demo-table-close-underline.pdf. 
     # So, get first the concerned level 1 contours, i.e. those contained by other level 1 contour.
-    def contains(bbox1, bbox2):
-        x0, y0, x1, y1 = bbox1
-        u0, v0, u1, v1 = bbox2
-        return u0>=x0 and v0>=y0 and u1<=x1 and v1<=y1
-
-    level_1_bbox_list, res_level_1, res = [], [], []
+    level_1_bbox_list: list[_Box] = []
     for i in level_1:
         x, y, w, h = cv.boundingRect(contours[int(i)])
         if w<min_w or h<min_h: continue
         level_1_bbox_list.append((x, y, x+w, y+h))
 
-    for bbox1 in level_1_bbox_list:
-        for bbox2 in level_1_bbox_list:
-            if bbox1==bbox2: continue # skip itself
-            if contains(bbox1, bbox2):
-                res_level_1.append(bbox2)
-                res.append(bbox2)
-
-    # now level 2: with contours contained in `res_level_1` excluded
-    def contained_in_concerned_level_1(bbox):
-        for level_1_bbox in res_level_1:
-            if contains(level_1_bbox, bbox): return True
-        return False
+    index = ContourIndex(level_1_bbox_list)
+    # Preserve the original outer-then-inner order, including repeated
+    # containment in overlapping frames. Image paint order depends on it.
+    inside: list[list[_Box]] = [[] for _ in level_1_bbox_list]
+    for box in level_1_bbox_list:
+        for outer in index.containers(box):
+            if box != level_1_bbox_list[outer]:
+                inside[outer].append(box)
+    res = [box for group in inside for box in group]
+    nested = ContourIndex(res)
 
     for i in level_2:
         x, y, w, h = cv.boundingRect(contours[int(i)])
         level_2_bbox = (x, y, x+w, y+h)
         if w<min_w or h<min_h: continue
-        if contained_in_concerned_level_1(level_2_bbox): continue
+        if nested.contains(level_2_bbox): continue
         res.append(level_2_bbox)
     
     return res

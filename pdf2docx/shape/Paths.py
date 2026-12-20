@@ -12,7 +12,8 @@ from bisect import bisect_left, bisect_right
 
 import pymupdf as fitz
 from ..image.ImagesExtractor import ImagesExtractor
-from ..common.share import BlockType, lazyproperty
+from ..common.algorithm import ContourIndex
+from ..common.share import BlockType, lazyproperty, rect_coords
 from ..common.Collection import Collection
 from .Path import Path
 
@@ -162,7 +163,8 @@ class Paths(Collection):
 
         # Require at least two rows and columns. A rule can be drawn as
         # several short rectangles, a stroked rectangle or a line.
-        columns, rows = {}, {}
+        columns: dict[float, list[tuple[float, float]]] = {}
+        rows: dict[float, list[tuple[float, float]]] = {}
         for shape in self.to_shapes():
             if "bbox" in shape:
                 rect = fitz.Rect(shape["bbox"])
@@ -261,21 +263,16 @@ class Paths(Collection):
         # * it a table (or text style) if paths contained in `bbox` but excluded from `inner_bboxes`
         #   are all iso-oriented -> export iso-shapes, clip page image based on `inner_bboxes`;
         # * otherwise, it's a vector graphic -> clip page image (without any text) based on `bbox`
-        def contained_in_inner_contours(path:Path, contours:list):
-            for bbox in contours:
-                if fitz.Rect(bbox).contains(path.bbox): return True
-            return False
-
-        # group every path to one of the detected bbox
-        group_paths = [Paths() for _ in groups] # type: list[Paths]
+        regions = [(bounds, inner, ContourIndex(inner), Paths()) for bounds, inner in groups]
         for path in self._instances:
-            for (bbox, inner_bboxes), paths in zip(groups, group_paths):
-                if path.bbox.intersects(bbox):
-                    if not contained_in_inner_contours(path, inner_bboxes): paths.append(path)
+            for bounds, _, index, paths in regions:
+                if path.bbox.intersects(bounds):
+                    if not index.contains(rect_coords(path.bbox)):
+                        paths.append(path)
                     break
 
         # check each group
-        for (bbox, inner_bboxes), paths in zip(groups, group_paths): 
+        for bbox, inner_bboxes, _, paths in regions:
             # all iso-oriented paths -> it's a table, but might contain svg in cell as well
             upright = paths.is_iso_oriented
             header = None if upright or self.parent.page_engine.rotation else paths._diagonal_header()
