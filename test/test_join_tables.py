@@ -326,3 +326,19 @@ def test_table_separator_never_discards_text_or_drawing(monkeypatch):
     doc = Document(out)
     assert len(doc.tables) == 2
     assert "Keep this note" in [p.text for p in doc.paragraphs]
+
+
+@pytest.mark.parametrize("batched", [True, False])
+def test_joined_tables_can_retain_all_source_page_markers(tmp_path, batched):
+    output = tmp_path / "joined.docx"
+    with Converter(stream=split_report(third=True)) as pdf:
+        if batched:
+            pdf.convert_batched(output, batch_size=1, join_tables=True, page_bookmarks=True)
+        else:
+            pdf.convert(output, join_tables=True, page_bookmarks=True)
+    doc = Document(output)
+    assert len(doc.sections) == 1
+    assert doc.element.body.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage1", "PdfPage2", "PdfPage3"]
+    table, = doc.tables
+    assert table.cell(3, 0)._tc.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage2"]
+    assert table.cell(5, 0)._tc.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage3"]

@@ -358,11 +358,12 @@ def add_page_link(paragraph, page, text):
     return run
 
 
-def resolve_page_links(document):
-    """Create one bookmark per referenced page that survived selection and recovery."""
+def resolve_page_links(document, *, page_bookmarks=False):
+    """Mark surviving PDF pages, by default only those referenced by a link."""
     starts = getattr(document.part, "_pdf2docx_page_starts", {})
     links = getattr(document.part, "_pdf2docx_page_links", {})
-    for page, runs in links.items():
+    targets = starts if page_bookmarks else links
+    for page in targets:
         if page not in starts:
             continue
         previous = starts[page]
@@ -380,7 +381,7 @@ def resolve_page_links(document):
         offset = 1 if paragraph.pPr is not None else 0
         paragraph.insert(offset, start)
         paragraph.insert(offset + 1, end)
-        for run in runs:
+        for run in links.get(page, ()):
             link = OxmlElement("w:hyperlink")
             link.set(qn("w:anchor"), name)
             link.set(qn("w:history"), "1")

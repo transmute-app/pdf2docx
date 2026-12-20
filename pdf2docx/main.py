@@ -34,6 +34,7 @@ class PDF2DOCX:
             end (int, optional): Stop before this index. Omit to include the last page.
             pages (list, optional): Range of pages, e.g. --pages=1,3,5. Defaults to None.
             batch_size (int, optional): Process this many pages at a time.
+            page_bookmarks (bool, optional): Mark each source page with a Word bookmark.
             join_tables (bool, optional): Reflow a continued table as one editable Word table.
             headers_footers (str, optional): 'word' for native headers and footers,
                 'remove' to omit repeated labels, or 'off' for the normal layout.

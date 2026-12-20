@@ -87,6 +87,10 @@ def verify(folder, sources, code):
             wanted = [f"Page {i} of 3" for i in range(1, 4)] if path.name == "months.docx" else [""] * 3
             if footers != wanted:
                 raise ValueError("Unexpected monthly report page numbers")
+        if path.name == "marked.docx":
+            names = doc.element.body.xpath(".//w:bookmarkStart/@w:name")
+            if names != ["PdfPage1", "PdfPage3"] or len(doc.sections) != 2:
+                raise ValueError(f"Unexpected page bookmarks: {names}")
         if path.name == "outlined.docx":
             titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
             if titles != ["Energy production"]:

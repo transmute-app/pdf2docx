@@ -90,5 +90,5 @@ def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, 
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 
-        resolve_page_links(document)
+        resolve_page_links(document, page_bookmarks=options["page_bookmarks"])
         save_staged_docx(document, output, directory)

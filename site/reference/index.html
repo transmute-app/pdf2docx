@@ -93,6 +93,18 @@ with Converter("report.pdf") as pdf:
       </dl>
       <div class="snippet"><code>pdf2docx convert catalog.pdf excerpt.docx --pages=0,3</code></div>
       <p>Selected pages appear once each in document order. Use integers for page numbers. With <code>--zero_based_index=False</code> on the CLI, the first page is 1 and zero is invalid. Negative offsets still count from the end and <code>end</code> stays exclusive.</p>
+      <h3>Find an original PDF page in Word</h3>
+      <p>Set <code>page_bookmarks=True</code> to add a Word bookmark at the start of every converted source page. This makes the original page boundaries available even if Word changes the pagination. It adds no printed labels or extra page breaks.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("months.pdf") as pdf:
+    pdf.convert(
+        "marked.docx", pages=[0, 2],
+        page_bookmarks=True,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert months.pdf marked.docx --pages=0,2 --page_bookmarks</code></div>
+      <p>Try the <a href="../months.pdf" download>three-page report</a>. The first and third PDF pages are bookmarked as <code>PdfPage1</code> and <code>PdfPage3</code>. Look them up by name in Word’s Bookmark dialog or read the <code>w:bookmarkStart</code> elements in the DOCX. Page numbers count from one in the original PDF. A joined table points to the first retained row of the next page.</p>
+      <p>By default only pages targeted by internal links receive bookmarks. To add bookmarks to a saved layout, pass the option to <code>make_docx()</code>.</p>
       <h3>Turn bookmarks into Word headings</h3>
       <p>Set <code>heading_styles="outline"</code> to match the PDF’s bookmarks to headings printed on each destination page. The converter keeps the printed wording and applies Word’s Heading 1 through Heading 9 styles. Open the Navigation pane in Word to jump between headings.</p>
       <pre><code>from pdf2docx import Converter

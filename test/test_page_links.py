@@ -143,3 +143,84 @@ def test_named_citations_in_existing_sample():
     doc = Document(output)
     assert set(destinations(doc).values()) == {"PdfPage1"}
     assert len(doc.element.body.xpath(".//w:hyperlink[@w:anchor]")) >= 2
+
+
+def page_boundaries(doc):
+    body = doc.element.body
+    starts = body.xpath(".//w:bookmarkStart")
+    ends = body.xpath(".//w:bookmarkEnd")
+    assert len(starts) == len(ends)
+    assert all(tag.getparent().tag == qn("w:p") for tag in starts)
+    assert all(start.getnext() is end for start, end in zip(starts, ends, strict=True))
+    assert all(start.get(qn("w:id")) == end.get(qn("w:id")) for start, end in zip(starts, ends, strict=True))
+    return [item.get(qn("w:name")) for item in starts]
+
+
+def plain_pdf():
+    with fitz.open() as doc:
+        for index in range(6):
+            page = doc.new_page(width=320, height=300)
+            if index % 2 == 1 and index != 5:
+                page.insert_text((35, 45), f"Leaf {index + 1}")
+        return doc.tobytes()
+
+
+@pytest.mark.parametrize("mode", ["direct", "batch", "worker", "saved"])
+@pytest.mark.parametrize("pages", [None, [0, 1, 3, 5], [2, 4, 5], [5]])
+def test_source_page_markers_including_blank_pages(tmp_path, mode, pages):
+    data = plain_pdf()
+    out = tmp_path / "marked.docx"
+    with Converter(stream=data) as pdf:
+        if mode == "batch":
+            pdf.convert_batched(out, pages=pages, page_bookmarks=True, batch_size=2)
+        elif mode == "saved":
+            pdf.parse(pages=pages)
+            with Converter(stream=data) as other:
+                other.restore(pdf.store())
+                other.make_docx(out, page_bookmarks=True)
+        else:
+            pdf.convert(out, pages=pages, page_bookmarks=True, multi_processing=mode == "worker", cpu_count=2)
+    doc = Document(out)
+    indexes = range(6) if pages is None else pages
+    assert page_boundaries(doc) == [f"PdfPage{i + 1}" for i in indexes]
+    assert len(doc.sections) == len(indexes)
+    assert not doc.element.body.xpath(".//w:br[@w:type='page']")
+    assert [p.text for p in doc.paragraphs if p.text] == [
+        f"Leaf {i + 1}" for i in indexes if i in (1, 3)
+    ]
+
+
+def test_page_bookmarks_share_targets_with_links_and_tables():
+    out = BytesIO()
+    with Converter(stream=cross_references()) as pdf:
+        pdf.convert(out, page_bookmarks=True)
+    doc = Document(out)
+    assert page_boundaries(doc) == ["PdfPage1", "PdfPage2", "PdfPage3", "PdfPage4"]
+    assert list(destinations(doc).values()).count("PdfPage3") == 2
+
+
+def test_optional_markers_only_name_successfully_rendered_pages(monkeypatch):
+    make = Page.make_docx
+
+    def fail(page, document):
+        make(page, document)
+        if page.id == 1:
+            raise ValueError("incomplete")
+
+    monkeypatch.setattr(Page, "make_docx", fail)
+    out = BytesIO()
+    with Converter(stream=plain_pdf()) as pdf:
+        pdf.convert(out, pages=[0, 1, 3], page_bookmarks=True, ignore_page_error=True)
+        assert pdf.skipped_pages == (1,)
+    doc = Document(out)
+    assert page_boundaries(doc) == ["PdfPage1", "PdfPage4"]
+    assert len(doc.sections) == 2
+
+
+def test_unlinked_pages_have_no_bookmarks_by_default():
+    output = BytesIO()
+    with Converter(stream=plain_pdf()) as pdf:
+        pdf.convert(output)
+        with pytest.raises(TypeError, match="page_bookmarks"):
+            pdf.make_docx(BytesIO(), page_bookmarks=1)
+    assert not page_boundaries(Document(output))
