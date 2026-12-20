@@ -208,6 +208,8 @@ class RawPage(BasePage, ABC):
                 close_section()
 
             candidate = self._column_gutter(cols, x0, x1)
+            if candidate is None and len(cols) >= 4:
+                candidate = self._figure_gutter(cols, x0, x1)
             if candidate is not None:
                 close_section()
                 gutters = candidate
@@ -262,6 +264,37 @@ class RawPage(BasePage, ABC):
         if any(box.width < width * 0.33 for box, width in zip(boxes, widths)):
             return None
         return gaps
+
+    @staticmethod
+    def _figure_gutter(cols, left, right):
+        """Keep a multi-panel figure together beside a column of article text.
+
+        A diagram often has several narrow image and label groups. Detect
+        the prose column on the outside before treating these as a grid.
+        """
+        width = right - left
+        for text, panels in ((cols[0], cols[1:]), (cols[-1], cols[:-1])):
+            if not 0.36 * width <= text.bbox.width <= 0.54 * width:
+                continue
+            rows = {round(line.bbox.y0) for line in text
+                    if isinstance(line, Line) and line.is_horizontal_text
+                    and line.bbox.width >= 0.6 * text.bbox.width
+                    and sum(c.isalpha() for c in line.raw_text) >= 10}
+            if len(rows) < 3:
+                continue
+            # A single chart and its axis labels also produce narrow groups.
+            # Keep those together in the existing chart layout.
+            image_groups = sum(any(isinstance(line, Line) and line.image_spans
+                                   for line in panel) for panel in panels)
+            if image_groups < 2:
+                continue
+            if text is cols[0]:
+                gap = text.bbox.x1, panels[0].bbox.x0
+            else:
+                gap = panels[-1].bbox.x1, text.bbox.x0
+            if gap[1] - gap[0] >= 6:
+                return [gap]
+        return None
 
     @staticmethod
     def _extend_gutter(gutter, cols):
