@@ -16,7 +16,7 @@ from ..image.ImageSettings import ImageSettings
 from ..image.Charts import extract_charts
 from ..image.Equations import extract_equations
 from ..image.Gradients import extract_gradients
-from ..shape.Paths import Paths
+from ..shape.Paths import Paths, displayed_drawings
 from ..common.constants import xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
 
@@ -80,7 +80,7 @@ class RawPageFitz(RawPage):
                 raw_dict["shapes"] = self._preprocess_hyperlinks([])
                 return raw_dict
         image_blocks = self._preprocess_images(**settings)
-        drawings = self.page_engine.get_cdrawings()
+        drawings = displayed_drawings(self.page_engine.get_cdrawings(), self.page_engine)
         hyperlinks = self._preprocess_hyperlinks(drawings)
         if hyperlinks and not self.page_engine.rotation:
             text_blocks, drawings = contents_leaders(text_blocks, drawings, hyperlinks)

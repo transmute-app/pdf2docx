@@ -17,6 +17,31 @@ from ..common.Collection import Collection
 from .Path import Path
 
 
+def displayed_drawings(drawings, page):
+    """Align original PDF paths with displayed links, layout and rendered pixels."""
+    if not drawings or not page.rotation:
+        return drawings
+    matrix = page.rotation_matrix
+
+    def point(value):
+        return tuple(fitz.Point(value) * matrix)
+
+    def transform(item):
+        if item[0] == "re":
+            return ("re", tuple(fitz.Rect(item[1]) * matrix), *item[2:])
+        if item[0] == "qu":
+            return ("qu", tuple(point(p) for p in item[1]))
+        if item[0] in ("l", "c"):
+            return (item[0], *map(point, item[1:]))
+        return item
+
+    return [
+        {**drawing, "rect": tuple(fitz.Rect(drawing["rect"]) * matrix),
+         "items": [transform(item) for item in drawing["items"]]}
+        for drawing in drawings
+    ]
+
+
 class Paths(Collection):
     '''A collection of paths.'''
 
@@ -201,6 +226,15 @@ class Paths(Collection):
     def _convert_paths(self, ie, min_svg_gap_dx, min_svg_gap_dy, min_w, min_h, clip_image_res_ratio):
         iso_shapes, images = [], []
 
+        def clip(rect):
+            # The pixel contours and paths are in displayed coordinates.
+            # The image extractor accepts original page coordinates so the
+            # block can follow the same rotation step as text and bitmaps.
+            page = self.parent.page_engine
+            if page.rotation:
+                rect = rect * page.derotation_matrix
+            return ie.clip_page_to_dict(rect, rm_image=True, clip_image_res_ratio=clip_image_res_ratio)
+
         def add_shapes(paths):
             # Word table borders cannot represent a line in the whitespace
             # between two boxes. Keep just the line in page coordinates.
@@ -208,9 +242,7 @@ class Paths(Collection):
                 lines = list(paths._legend_lines())
                 if lines:
                     for line in lines:
-                        picture = ie.clip_page_to_dict(
-                            line.bbox, rm_image=True, clip_image_res_ratio=clip_image_res_ratio
-                        )
+                        picture = clip(line.bbox)
                         picture["type"] = BlockType.FLOAT_IMAGE.value
                         images.append(picture)
                     used = set(lines)
@@ -254,21 +286,15 @@ class Paths(Collection):
                 if header is not None:
                     # Anchor only the decoration. Keep text in the original
                     # cell even if the cell contains no overlapping label.
-                    picture = ie.clip_page_to_dict(
-                        header + (1, 1, -1, -1), rm_image=True, clip_image_res_ratio=clip_image_res_ratio
-                    )
+                    picture = clip(header + (1, 1, -1, -1))
                     picture["type"] = BlockType.FLOAT_IMAGE.value
                     images.append(picture)
                     inner_bboxes = [box for box in inner_bboxes if not header.intersects(box)]
                 for svg_bbox in inner_bboxes:
-                    images.append(ie.clip_page_to_dict(bbox=fitz.Rect(svg_bbox),
-                                                        rm_image=True,
-                                                        clip_image_res_ratio=clip_image_res_ratio))
+                    images.append(clip(fitz.Rect(svg_bbox)))
 
             # otherwise, it's a svg
             else:
-                images.append(ie.clip_page_to_dict(bbox=fitz.Rect(bbox),
-                                                   rm_image=True,
-                                                   clip_image_res_ratio=clip_image_res_ratio))
+                images.append(clip(fitz.Rect(bbox)))
 
         return iso_shapes, images

@@ -40,9 +40,8 @@ Data structure::
     }
 
 .. note::
-    These coordinates are relative to real page CS since they're extracted from ``page.get_drawings()``,
-    which is based on real page CS. So, needn't to multiply the page rotation matrix when initializing
-    from source dict.
+    Links, prepared drawing paths and saved layouts are already in displayed
+    coordinates. Do not apply the PDF rotation a second time here.
 '''
 
 import pymupdf as fitz
