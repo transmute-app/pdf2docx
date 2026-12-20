@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
+import pymupdf as fitz
 from docx import Document
 from docx.image.image import Image
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -75,7 +76,7 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, outline, running, option
 
 
 def convert_batches(pdf, output: Path | BinaryIO, batch_size: int, options: dict, indexes,
-                    on_progress=None) -> None:
+                    on_progress=None, *, clear_mupdf_cache: bool = False) -> None:
     fonts = Fonts.extract(pdf, indexes)
     outline = outline_by_page(pdf, options["heading_styles"])
     running = find_running_text(pdf, indexes, options)
@@ -88,10 +89,15 @@ def convert_batches(pdf, output: Path | BinaryIO, batch_size: int, options: dict
         total = len(indexes)
         for start in range(0, total, batch_size):
             batch = indexes[start:start + batch_size]
-            _append_batch(pdf, document, batch, fonts, outline, running, options,
-                          start, total, on_progress)
-            # Layout objects have cyclic parent links holding large bitmaps.
-            gc.collect()
+            try:
+                _append_batch(pdf, document, batch, fonts, outline, running, options,
+                              start, total, on_progress)
+            finally:
+                # Layout objects have cyclic parent links holding large bitmaps.
+                gc.collect()
+                if clear_mupdf_cache:
+                    # MuPDF's resource store is shared by documents in this process.
+                    fitz.TOOLS.store_shrink(100)
 
         finish_document(document, options)
         save_staged_docx(document, output, directory)

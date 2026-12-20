@@ -123,6 +123,11 @@ Choose a smaller batch to retain fewer page layouts at once. The destination
 is replaced only after the document saves successfully. The parsed page
 collection stays empty.
 
+On the development branch, try `clear_mupdf_cache=True` with
+`convert_batched()` to release cached images and fonts after each batch.
+This affects other documents in the same process and can slow conversion.
+The CLI equivalent is `--batch_size=10 --clear_mupdf_cache=True`.
+
 On the development branch, you can also pass a writable binary stream
 such as `io.BytesIO()` to `convert_batched()`. The converter stages images
 and the completed DOCX in the system temporary directory, writes at the

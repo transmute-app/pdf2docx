@@ -589,6 +589,7 @@ class Converter:
 
 
     def convert_batched(self, output: DocumentOutput, *, batch_size: int = 10,
+                        clear_mupdf_cache: bool = False,
                         start: int | None = 0, end: int | None = None,
                         pages: PageSelection | None = None, on_progress: ProgressCallback | None = None,
                         timeout: float | None = None, should_cancel: CancelCallback | None = None,
@@ -600,6 +601,8 @@ class Converter:
 
         Image data and the package are staged beside a path or in the system
         temporary directory for streams. The DOCX structure remains in memory.
+        Set clear_mupdf_cache=True to release cached PDF resources after each
+        batch. This affects other documents in the process and may slow reuse.
         Page errors leave the destination untouched. A stream is written from
         its current position and left open. A write error can leave a partial
         copy. This method does not populate the parsed pages collection.
@@ -612,6 +615,8 @@ class Converter:
         with conversion_limits(timeout, should_cancel):
             if type(batch_size) is not int or batch_size < 1:
                 raise ValueError("batch_size must be a positive integer")
+            if type(clear_mupdf_cache) is not bool:
+                raise TypeError("clear_mupdf_cache must be a boolean")
             destination = document_destination(output)
             self._check_destination(destination)
             self._authenticate()
@@ -624,7 +629,8 @@ class Converter:
             if not indexes:
                 raise ConversionException("No pages selected.")
             self._pages.reset()
-            convert_batches(self.fitz_doc, destination, batch_size, options, indexes, on_progress)
+            convert_batches(self.fitz_doc, destination, batch_size, options, indexes,
+                            on_progress, clear_mupdf_cache=clear_mupdf_cache)
 
 
     def extract_tables(self, start: int | None = 0, end: int | None = None,

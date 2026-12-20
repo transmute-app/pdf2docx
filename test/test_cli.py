@@ -55,7 +55,7 @@ def test_batched_command(tmp_path):
         pdf.save(source)
 
     result = command("convert", source, "--batch_size=1", "--pages=2,4",
-                     "--zero_based_index=False", "--parse_stream_table=False")
+                     "--zero_based_index=False", "--parse_stream_table=False", "--clear_mupdf_cache=True")
     assert result.returncode == 0, result.stderr
     document = Document(source.with_suffix(".docx"))
     assert [p.text for p in document.paragraphs if p.text] == ["Report 2", "Report 4"]

@@ -61,7 +61,8 @@ class Converter:
                 end: int | None = ..., pages: PageSelection | None = ..., *,
                 on_progress: ProgressCallback | None = ..., timeout: float | None = ...,
                 should_cancel: CancelCallback | None = ..., **kwargs: Unpack[ConversionSettings]) -> None: ...
-    def convert_batched(self, output: DocumentOutput, *, batch_size: int = ..., start: int | None = ...,
+    def convert_batched(self, output: DocumentOutput, *, batch_size: int = ...,
+                        clear_mupdf_cache: bool = ..., start: int | None = ...,
                         end: int | None = ..., pages: PageSelection | None = ...,
                         on_progress: ProgressCallback | None = ..., timeout: float | None = ...,
                         should_cancel: CancelCallback | None = ..., **kwargs: Unpack[ConversionSettings]) -> None: ...
