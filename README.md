@@ -133,8 +133,10 @@ The default `clip_image_res_ratio=4` renders vector graphics at 288 DPI.
 PDF layout reconstruction is approximate. Fonts, rotation and complex tables
 can affect the result. Scans need a text layer for editable text. On the
 development branch, set `font_substitutions={"Helvetica": "Arial"}` to
-choose a font available to the recipient. If lines still wrap, try
-`text_scale=0.98` to narrow editable text by 2% at the same font size.
+choose a font available to the recipient. The converter preserves small,
+repeated reductions in letter spacing. If lines still wrap, try
+`text_scale=0.98` to override automatic spacing and narrow editable text
+by 2% at the same font size.
 See the [pagination example](https://pdf2docx.transmute.sh/reference/#troubleshooting)
 for adjusting the bottom margin as well.
 

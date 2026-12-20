@@ -65,9 +65,7 @@ class TextSpan(Element):
         # a list of dict: { 'type': int, 'color': int }
         self.style = raw.get('style', [])
 
-        # char spacing between adjacent two chars -> pdf operador Tc
-        # positive to expand space, otherwise condense
-        # just an attribute placeholder: not used yet
+        # Character spacing in points, including positioning from PDF Tc/TJ.
         self.char_spacing = raw.get('char_spacing', 0.0)
 
         # init text span element
@@ -389,7 +387,6 @@ class TextSpan(Element):
         # set text style, e.g. font, underline and highlight
         self._set_text_format(docx_run)
 
-        # set charters spacing
         if self.char_spacing:
             docx.set_char_spacing(docx_run, self.char_spacing)
 

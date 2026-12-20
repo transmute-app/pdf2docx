@@ -4,6 +4,8 @@
 A wrapper of PyMuPDF Page as page engine.
 '''
 
+from math import floor
+
 import pymupdf as fitz
 from .RawPage import RawPage
 from .contents import bounds, contents_leaders
@@ -14,6 +16,42 @@ from ..image.Gradients import extract_gradients
 from ..shape.Paths import Paths
 from ..common.constants import xml_text
 from ..common.share import (RectType, debug_plot, rgb_value)
+
+
+def _condensed_spacing(span):
+    """Estimate tracking before rounding page coordinates to tenths of a point.
+
+    A glyph box includes its natural advance. PDF Tc and TJ can position
+    the next glyph slightly inside that box. A small, repeated reduction
+    across a line adds up to whole words wrapping in an editable paragraph.
+    """
+    chars = span.get("chars", ())
+    if len(chars) < 8 or span["font"].startswith("Type3 "):
+        return 0
+    width = 0.0
+    total = 0.0
+    overlaps = 0
+    previous = None
+    for char in chars:
+        left, _, right, _ = char["bbox"]
+        if right <= left or len(char["c"]) != 1 or char["c"] in "\u200b\ufffd":
+            return 0
+        if previous is not None:
+            gap = left - previous
+            if abs(gap) > 0.15 * span["size"]:
+                return 0
+            total += gap
+            overlaps += gap < -0.025
+        width += right - left
+        previous = right
+
+    count = len(chars) - 1
+    # Avoid turning a few kerned pairs or overlapping text into tracking.
+    if overlaps * 3 < count or not -0.09 * width < total < -0.035 * count:
+        return 0
+    # Word stores whole twips. Round toward the narrower width, allowing
+    # for small floating-point errors at exact twip boundaries.
+    return floor(20 * total / count + 0.001) / 20
 
 
 class RawPageFitz(RawPage):
@@ -94,6 +132,8 @@ class RawPageFitz(RawPage):
             sort=settings.get("sort", False),
         )
         hidden = settings["ocr"] == 2
+        measure = (not hidden and settings.get("text_scale", 1.0) == 1.0
+                   and not getattr(self.page_engine, "rotation", 0))
         blocks = []
         for block in raw.get("blocks", []):
             lines = []
@@ -112,6 +152,11 @@ class RawPageFitz(RawPage):
                     line["spans"] = spans
                     line["bbox"] = bounds(spans)
                 self._repair_type3_bounds(line)
+                if measure and line.get("dir") == (1, 0) and not line.get("wmode"):
+                    for span in spans:
+                        spacing = _condensed_spacing(span)
+                        if spacing:
+                            span["char_spacing"] = spacing
                 lines.append(line)
             if lines:
                 block["lines"] = lines
