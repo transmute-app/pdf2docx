@@ -72,6 +72,21 @@ class PDF2DOCX:
         print(json.dumps(report, indent=2))
 
     @staticmethod
+    def compare(pdf_file: str, rendered_pdf: str, password: str = None, rendered_password: str = None,
+                start: int = None, end: int = None, pages: list = None,
+                zero_based_index: bool = True, timeout: float = None):
+        """Print JSON comparing a PDF against the PDF exported from Word.
+
+        Source selection follows inspect. Pages in the second file are paired
+        in order from its first page. Export the DOCX with your chosen renderer.
+        """
+        start, end, pages = selection(start, end, pages, zero_based_index)
+        with Converter(pdf_file, password) as cv:
+            report = cv.compare(rendered_pdf, start, end, pages,
+                                rendered_password=rendered_password, timeout=timeout)
+        print(json.dumps(report, indent=2))
+
+    @staticmethod
     def debug(pdf_file:str,
               password:str=None,
               page:int=None,
@@ -192,7 +207,7 @@ def main():
     import fire
     if sys.stderr is not None:
         logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
-    commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "inspect", "table", "debug", "gui")}
+    commands = {name: _command(getattr(PDF2DOCX, name)) for name in ("convert", "inspect", "compare", "table", "debug", "gui")}
     # Fire otherwise treats --help as a conversion setting after a filename
     # and exits with an error when required positional arguments are absent.
     if any(flag in args for flag in ("-h", "--help")):

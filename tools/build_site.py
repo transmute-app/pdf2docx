@@ -304,6 +304,7 @@ def build():
             timeout=90,
         )
         preview(root / "report.pdf", output / "converted.png")
+        shutil.copyfile(root / "report.pdf", output / "rendered.pdf")
     nested_sample(output)
     continued_sample(output)
     margin_sample(output)
