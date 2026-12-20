@@ -155,3 +155,13 @@ def test_opaque_mask_probe_does_not_copy_sample_bytes(opacity, expected, monkeyp
 
         monkeypatch.setattr(fitz.Pixmap, "samples", property(forbidden))
         assert ImagesExtractor(page)._soft_mask_is_opaque(item) is expected
+
+
+@pytest.mark.parametrize("length", [0, 5, 7])
+def test_partial_sample_view_cannot_prove_a_mask_is_opaque(monkeypatch, length):
+    from types import SimpleNamespace
+
+    mask = SimpleNamespace(n=1, width=2, height=3, samples_mv=memoryview(bytes([255]) * length))
+    monkeypatch.setattr(fitz, "Pixmap", lambda *_: mask)
+    page = SimpleNamespace(parent=None)
+    assert not ImagesExtractor(page)._soft_mask_is_opaque((1, 2, 2, 3))

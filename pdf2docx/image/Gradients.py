@@ -53,7 +53,7 @@ def _visible_bounds(page, seqnos):
     The ordinary drawing rectangle can extend far beyond the visible PDF
     column. MuPDF's scissor includes the intersection of enclosing clips.
     """
-    clips = []
+    clips: list[tuple[int, fitz.Rect]] = []
     for drawing in page.get_cdrawings(extended=True):
         level = drawing["level"]
         while clips and clips[-1][0] >= level:
@@ -82,7 +82,7 @@ def extract_gradients(page, drawings, settings):
 
     visible = dict(_visible_bounds(page, seqnos))
     extractor = ImagesExtractor(page, ImageSettings.from_settings(settings))
-    pictures = []
+    pictures: list[dict] = []
     with extractor.reuse_clips():
         for group in bands:
             bounds = fitz.Rect()
