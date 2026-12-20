@@ -127,7 +127,7 @@ with Converter("report.pdf") as converter:
       <dt><code>Converter(path)</code></dt>
       <dd>Open a PDF from a path or pass <code>stream=pdf_bytes</code> for an in-memory file. Use <code>password=</code> to open an encrypted PDF.</dd>
       <dt><code>convert(output)</code></dt>
-      <dd>Write to a path or a binary stream. Pass <code>pages=[0, 2]</code> for the first and third pages. Use <code>raw_exceptions=True</code> to stop on a page error.</dd>
+      <dd>Write to a path or a binary stream. Pass <code>pages=[0, 2]</code> for the first and third pages. On the development branch, a page error stops conversion by default. Use <code>ignore_page_error=True</code> without <code>raw_exceptions=True</code> to allow partial results. For stream output, use a fresh or truncated buffer.</dd>
       <dt><code>convert_batched(output)</code></dt>
       <dd>Use a filesystem destination and a positive integer <code>batch_size</code>. Select pages with the same range or list options. Batched conversion stops on page errors and runs without multiprocessing.</dd>
       <dt><code>extract_tables()</code></dt>

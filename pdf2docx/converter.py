@@ -1,4 +1,5 @@
 '''PDF to Docx Converter.'''
+from io import BytesIO, UnsupportedOperation
 import json
 import logging
 import os
@@ -7,11 +8,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import AnyStr, IO, Union
+from weakref import ref
 
 import pymupdf as fitz
 from docx import Document
 
-from .common.docx import save_staged_docx
+from .common.docx import staged_file
+from .common.share import new_page
 from .page.Page import Page
 from .page.Pages import Pages
 
@@ -43,7 +46,8 @@ class Converter:
             password (str): Password for encrypted pdf. Default to None if not encrypted.
         '''
         # fitz object
-        self.filename_pdf = os.fspath(pdf_file) if pdf_file else None
+        self.filename_pdf = str(Path(pdf_file).absolute()) if pdf_file else None
+        self._source_buffer = ref(stream) if isinstance(stream, BytesIO) else None
         self.password = str(password or "")
 
         if not pdf_file and not stream:
@@ -85,7 +89,7 @@ class Converter:
         return {
             'debug'                          : False,  # plot layout if True
             'ocr'                            : 0,      # ocr status: 0 - no ocr; 1 - to do ocr; 2 - ocr-ed pdf
-            'ignore_page_error'              : True,   # not break the conversion process due to failure of a certain page if True
+            'ignore_page_error'              : False,  # partial results require explicit opt-in
             'multi_processing'               : False,  # convert pages with multi-processing if True
             'cpu_count'                      : 0,      # working cpu count when convert pages with multi-processing
             'min_section_height'             : 20.0,   # The minimum height of a valid section.
@@ -205,10 +209,41 @@ class Converter:
         return self
 
 
-    def _check_destination(self, destination):
-        if self.filename_pdf and isinstance(destination, (str, bytes, os.PathLike)):
-            if os.path.exists(destination) and os.path.samefile(self.filename_pdf, destination):
+    def _check_destinations(self, *outputs):
+        """Compare paths, hard links and open files before writing anything."""
+        seen = {}
+        for index, target in enumerate((self.filename_pdf, *outputs)):
+            if target is None:
+                continue
+            if index and self._source_buffer and target is self._source_buffer():
                 raise ValueError("The output must differ from the source PDF")
+            try:
+                if isinstance(target, (str, bytes, os.PathLike)):
+                    info = os.stat(target)
+                else:
+                    info = os.fstat(target.fileno())
+            except FileNotFoundError:
+                # Uncreated debug outputs can collide on case-insensitive volumes.
+                key = str(Path(os.fsdecode(target)).resolve()).casefold()
+            except (AttributeError, UnsupportedOperation):
+                continue  # In-memory or sequential writer without a file descriptor.
+            else:
+                key = (info.st_dev, info.st_ino)
+            if key in seen:
+                if seen[key] == 0:
+                    raise ValueError("The output must differ from the source PDF")
+                raise ValueError("Each output must use a different file")
+            seen[key] = index
+
+
+    def _docx_destination(self, output):
+        if output is None:
+            if not self.filename_pdf:
+                raise ConversionException("Please specify a docx file name or a file-like object to write.")
+            return Path(self.filename_pdf).with_suffix(".docx")
+        if isinstance(output, (str, bytes, os.PathLike)):
+            return Path(os.fsdecode(output)).absolute()
+        return output
 
 
     def make_docx(self, filename_or_stream=None, *, on_progress=None, **kwargs):
@@ -227,13 +262,8 @@ class Converter:
         if not parsed_pages:
             raise ConversionException('No parsed pages. Please parse page first.')
 
-        if not filename_or_stream:
-            if self.filename_pdf:
-                filename_or_stream = os.path.splitext(self.filename_pdf)[0] + ".docx"
-            else:
-                raise ConversionException("Please specify a docx file name or a file-like object to write.")
-
-        self._check_destination(filename_or_stream)
+        destination = self._docx_destination(filename_or_stream)
+        self._check_destinations(destination)
 
         # create page by page        
         docx_file = Document() 
@@ -254,13 +284,23 @@ class Converter:
             if on_progress is not None:
                 on_progress(i, num_pages)
 
-        if not isinstance(filename_or_stream, (str, bytes, os.PathLike)):
-            docx_file.save(filename_or_stream)
-            return
-
-        destination = Path(os.fsdecode(filename_or_stream))
-        with TemporaryDirectory(dir=destination.parent) as scratch:
-            save_staged_docx(docx_file, destination, Path(scratch))
+        if isinstance(destination, Path):
+            with staged_file(destination) as staged:
+                docx_file.save(str(staged))
+        else:
+            # A trailing ZIP directory can hide the new document or corrupt both.
+            try:
+                position = destination.tell()
+                destination.seek(0, os.SEEK_END)
+            except (AttributeError, OSError):
+                if getattr(destination, "seekable", lambda: False)():
+                    raise  # Never guess the position of a seekable stream.
+            else:
+                end = destination.tell()
+                destination.seek(position)
+                if position < end:
+                    raise ValueError("Use a fresh DOCX stream or seek to the end before writing")
+            docx_file.save(destination)
 
 
     # -----------------------------------------------------------------------
@@ -291,9 +331,13 @@ class Converter:
 
     def serialize(self, filename:str):
         '''Write parsed pages to specified JSON file.'''
-        with open(filename, 'w', encoding='utf-8') as f:
-            f.write(json.dumps(self.store(), indent=4))
-    
+        self._check_destinations(filename)
+        with staged_file(Path(filename).absolute()) as staged:
+            self._write_layout(staged)
+
+    def _write_layout(self, path):
+        path.write_text(json.dumps(self.store(), indent=4), encoding="utf-8")
+
 
     def deserialize(self, filename:str):
         '''Load parsed pages from specified JSON file.'''
@@ -315,23 +359,26 @@ class Converter:
             debug_pdf (str): New pdf file storing layout information. Default to add prefix ``debug_``.
             layout_file (str): New json file storing parsed layout data. Default to ``layout.json``.
         '''
-        # include debug information
-        # fitz object in debug mode: plot page layout
-        # file path for this debug pdf: demo.pdf -> debug_demo.pdf
-        path, filename = os.path.split(self.filename_pdf)
-        if not debug_pdf: debug_pdf = os.path.join(path, f'debug_{filename}')
-        if not layout_file: layout_file  = os.path.join(path, 'layout.json')
-        kwargs.update({
-            'debug'         : True,
-            'debug_doc'     : fitz.Document(),
-            'debug_filename': debug_pdf
-        })
+        source = Path(self.filename_pdf)
+        word = self._docx_destination(docx_filename)
+        plots = Path(debug_pdf).absolute() if debug_pdf else source.with_name(f"debug_{source.name}")
+        layout = Path(layout_file).absolute() if layout_file else source.with_name("layout.json")
+        self._check_destinations(word, plots, layout)
 
-        # parse and create docx
-        self.convert(docx_filename, pages=[i], **kwargs)
-        
-        # layout information for debugging
-        self.serialize(layout_file)
+        with fitz.Document() as debug_doc, staged_file(plots) as pdf, staged_file(layout) as data:
+            settings = self.default_settings
+            settings.update(kwargs)
+            if settings["multi_processing"]:
+                raise ConversionException("Debug mode cannot run with multiprocessing")
+            progress = settings.pop("on_progress", None)
+            settings.update(debug=True, debug_doc=debug_doc)
+            self.parse(pages=[i], **settings)
+            if not len(debug_doc):
+                page = self._pages[i]
+                new_page(debug_doc, page.width, page.height, "Empty page")
+            debug_doc.save(str(pdf))
+            self._write_layout(data)
+            self.make_docx(word, on_progress=progress, **settings)
 
     def convert(self, docx_filename: Union[str, IO[AnyStr]] = None, start: int = 0, end: int = None, pages: list = None,
                 *, on_progress=None, **kwargs):
@@ -399,8 +446,8 @@ class Converter:
 
         if type(batch_size) is not int or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
-        destination = Path(output)
-        self._check_destination(destination)
+        destination = Path(output).absolute()
+        self._check_destinations(destination)
         self._authenticate()
         options = self.default_settings
         unknown = kwargs.keys() - options.keys()

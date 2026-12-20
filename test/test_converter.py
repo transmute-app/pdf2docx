@@ -166,21 +166,27 @@ def test_converter_context(report):
     assert interrupted.fitz_doc.is_closed
 
 
-def test_failed_batch_preserves_existing_document(report, tmp_path, monkeypatch):
+@pytest.mark.parametrize("batched", [False, True])
+def test_failed_render_preserves_existing_document(report, tmp_path, monkeypatch, batched):
     output = tmp_path / "existing.docx"
     output.write_bytes(b"previous conversion")
     render = Page.make_docx
 
     def fail_on_third_page(page, document):
         if page.id == 2:
-            assert list(tmp_path.rglob("image1.png"))
+            if batched:
+                assert list(tmp_path.rglob("image1.png"))
             raise RuntimeError("render error")
         render(page, document)
 
     monkeypatch.setattr(Page, "make_docx", fail_on_third_page)
     with closing(Converter(stream=report)) as converter:
-        with pytest.raises(RuntimeError, match="render error"):
-            converter.convert_batched(output, batch_size=2)
+        if batched:
+            with pytest.raises(RuntimeError, match="render error"):
+                converter.convert_batched(output, batch_size=2)
+        else:
+            with pytest.raises(ConversionException, match="render error"):
+                converter.convert(output)
     assert output.read_bytes() == b"previous conversion"
     assert list(tmp_path.iterdir()) == [output]
 
@@ -267,6 +273,34 @@ def test_output_aliases_source(report, tmp_path, batched):
             with pytest.raises(ValueError, match="source PDF"):
                 convert(output)
             assert source.read_bytes() == report
+
+
+def test_diagnostic_paths_cannot_overwrite_input_or_each_other(report, tmp_path):
+    source = tmp_path / "report.pdf"
+    source.write_bytes(report)
+    with Converter(source) as converter:
+        with pytest.raises(ValueError, match="source PDF"):
+            converter.serialize(source)
+        with pytest.raises(ValueError, match="source PDF"):
+            converter.debug_page(1, debug_pdf=source)
+        with pytest.raises(ValueError, match="different file"):
+            converter.debug_page(1, layout_file=source.with_suffix(".docx"))
+    assert source.read_bytes() == report
+    assert list(tmp_path.iterdir()) == [source]
+
+
+def test_protect_existing_stream_data(report):
+    source = BytesIO(report)
+    source.seek(0, 2)
+    output = BytesIO(b"previous document")
+    with Converter(stream=source) as converter:
+        with pytest.raises(ValueError, match="source PDF"):
+            converter.convert(source, pages=[1])
+        with pytest.raises(ValueError, match="fresh DOCX"):
+            converter.make_docx(output)
+    assert source.getvalue() == report
+    assert output.tell() == 0
+    assert output.getvalue() == b"previous document"
 
 
 @pytest.mark.parametrize("selection", [

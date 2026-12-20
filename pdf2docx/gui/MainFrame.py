@@ -123,6 +123,11 @@ class MainFrame(Frame):
             docx_path = os.path.join(self.docx_folder, f'{name}.docx')
             docx_paths.append(docx_path)
         
+        if len({path.casefold() for path in docx_paths}) != len(docx_paths):
+            messagebox.showerror(title="Duplicate output names",
+                message="Some PDFs would write to the same DOCX. Rename them or convert separately.")
+            return
+
         if any([os.path.exists(path) for path in docx_paths]) and \
             not messagebox.askokcancel(title='Existed target file', 
                 message='Docx files with same target name are found under selected folder. '
