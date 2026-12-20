@@ -79,3 +79,69 @@ def test_collapsed_cell_has_no_border_to_measure():
     assert cell._get_border_stroke([rule]).width == 0
     with pytest.raises(ValueError, match="Parse cell borders"):
         cell.parse_shading([])
+
+
+@pytest.mark.parametrize("direction", ["row", "col"])
+@pytest.mark.parametrize("segments, expected", [
+    ([(0, 50), (0, 50)], 0),
+    ([(0, 45), (15, 70)], 0),
+    ([(0, 74), (10, 30)], 0),
+    ([(0, 45), (45, 75)], 1),
+    ([(0, 60), (40, 75)], 1),
+    ([(-30, 35), (60, 130)], 1),
+])
+def test_painted_length_counts_each_interval_once(direction, segments, expected):
+    cell = CellStructure((0, 0, 100, 100))
+    rules = [stroke((a, 0, b, 0) if direction == "row" else (0, a, 0, b), 1)
+             for a, b in segments]
+    assert cell._get_border_stroke(rules, direction).width == expected
+
+
+def test_border_style_is_independent_of_painted_length():
+    cell = CellStructure((0, 0, 100, 100))
+    base = stroke((0, 0, 100, 0), 1.5)
+    thin = stroke((0, 0, 100, 0), 0.5)
+    assert cell._get_border_stroke([base, thin]) is base
+    thin.color = 0xFF0000
+    assert cell._get_border_stroke([base, thin]).width == 0
+    guide = stroke((0, 0, 100, 0), 0)
+    assert cell._get_border_stroke([guide, base]).width == 0
+    assert cell._get_border_stroke([stroke((0, 0, 50, 0)), guide]).width == 0
+
+
+@pytest.mark.parametrize("side", ["top", "bottom", "left", "right"])
+def test_nested_segments_do_not_create_reversed_or_overlapping_gaps(side):
+    from pdf2docx.common.Element import Element
+    from pdf2docx.shape.Shapes import Shapes
+
+    outer = Element().update_bbox((0, 0, 100, 100))
+    position = 0 if side in {"top", "left"} else 100
+    horizontal = side in {"top", "bottom"}
+    pieces = [(20, 40), (0, 80), (95, 100)]
+    borders = Shapes([stroke((a, position, b, position) if horizontal else (position, a, position, b), 0)
+                      for a, b in pieces])
+    TableStructure._check_outer_strokes(outer, {position: borders}, side, 6)
+    assert len(borders) == 4
+    added = borders[-1]
+    assert ((added.x0, added.x1) if horizontal else (added.y0, added.y1)) == (80, 95)
+
+
+def test_duplicate_partial_rule_never_becomes_a_full_word_border():
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=300, height=300)
+        for x in (40, 140, 240):
+            page.draw_line((x, 80), (x, 140))
+        for y in (80, 140):
+            page.draw_line((40, y), (240, y))
+        page.draw_line((140, 110), (240, 110))
+        for _ in range(2):
+            page.draw_line((40, 110), (90, 110))
+        for i, name in enumerate(("City", "Total", "Austin", "483")):
+            page.insert_text((50 + 100 * (i % 2), 99 + 30 * (i // 2)), name, fontsize=9)
+        data = pdf.tobytes()
+    out = BytesIO()
+    with Converter(stream=data) as cv:
+        cv.convert(out)
+    [table] = Document(out).tables
+    assert not table._tbl.xpath("./w:tr[1]/w:tc[1]/w:tcPr/w:tcBorders/w:bottom/@w:sz")
+    assert table._tbl.xpath("./w:tr[1]/w:tc[2]/w:tcPr/w:tcBorders/w:bottom/@w:sz")
