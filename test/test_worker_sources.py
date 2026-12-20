@@ -88,3 +88,16 @@ def test_worker_mode_preserves_live_edits_and_selection(source, monkeypatch, mem
             assert "Second" in text and "Revision" in text and "First" not in text
     with fitz.open(source) as pdf:
         assert "Revision" not in pdf[1].get_text()
+
+
+@pytest.mark.parametrize("change_count", [True, False])
+def test_worker_does_not_reopen_original_after_serializing_edits(source, change_count):
+    output = BytesIO()
+    with Converter(source) as cv:
+        page = cv.fitz_doc.new_page() if change_count else cv.fitz_doc[1]
+        page.insert_text((45, 145), "Serialized edit")
+        # On recent PyMuPDF versions even saving to memory can clear is_dirty.
+        cv.fitz_doc.tobytes(garbage=4 if change_count else 0)
+        cv.convert(output, pages=[-1], multi_processing=True, cpu_count=1)
+        assert cv.store()["page_cnt"] == (3 if change_count else 2)
+    assert "Serialized edit" in [p.text for p in Document(output).paragraphs]

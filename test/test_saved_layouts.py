@@ -127,3 +127,51 @@ def test_incomplete_worker_outputs_leave_previous_destination(source, tmp_path, 
             pdf.convert(dest, pages=[0, 2], multi_processing=True)
         assert not pdf.pages
     assert dest.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("add_page", [True, False])
+def test_live_page_count_matches_inspection_conversion_and_snapshots(source, add_page):
+    with Converter(stream=source) as pdf:
+        if add_page:
+            pdf.fitz_doc.new_page().insert_text((50, 90), "Page D")
+            expected = ["Page A", "Page B", "Page C", "Page D"]
+        else:
+            pdf.fitz_doc.delete_page(1)
+            expected = ["Page A", "Page C"]
+        report = pdf.inspect()
+        assert len(report["pages"]) == report["page_count"] == pdf.page_count == len(expected)
+        assert pdf.compare(pdf.fitz_doc.tobytes())["selected_page_count"] == len(expected)
+        pdf.convert(BytesIO(), multi_processing=True, cpu_count=1)
+        saved = pdf.store()
+        assert saved["page_cnt"] == len(expected)
+        pdf.restore(saved)
+        assert _words(pdf) == expected
+
+    assert pdf.page_count == len(expected)
+    pdf.clear_layout()
+    pdf.restore(saved)
+    assert _words(pdf) == expected
+
+
+def test_close_remembers_edits_even_without_reading_the_count(source):
+    with Converter(stream=source) as pdf:
+        pdf.fitz_doc.delete_page(-1)
+    assert pdf.page_count == 2
+
+
+@pytest.mark.parametrize("add_page", [True, False])
+def test_stale_layout_must_be_replaced_before_merging(source, add_page):
+    with Converter(stream=source) as pdf:
+        pdf.parse(pages=[0])
+        original = pdf.store()
+        if add_page:
+            pdf.fitz_doc.new_page()
+        else:
+            pdf.fitz_doc.delete_page(0)
+        with Converter(stream=pdf.fitz_doc.tobytes()) as edited:
+            current = edited.parse(pages=[0]).store()
+        with pytest.raises(ValueError, match="page count changed"):
+            pdf.restore(current, merge=True)
+        assert pdf.store() == original
+        pdf.restore(current)
+        assert _words(pdf) == ["Page A" if add_page else "Page B"]

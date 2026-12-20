@@ -47,6 +47,8 @@ def restore_layout(parts, count, *, previous=(), selected=None):
     Size the result from the open PDF, never an allocation count in JSON.
     Read worker files one at a time and retain only the restored page objects.
     """
+    if previous and len(previous) != count:
+        raise ValueError("PDF page count changed. Clear or replace the existing layout before merging.")
     restored = {}
 
     def check_index(index):
