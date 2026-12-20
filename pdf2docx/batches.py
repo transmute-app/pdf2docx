@@ -5,7 +5,6 @@
 import gc
 from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from docx import Document
 from docx.image.image import Image
@@ -13,7 +12,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
 
-from .common.docx import save_staged_docx
+from .common.docx import staged_file
 from .font.Fonts import Fonts
 from .page.Page import Page
 from .page.Pages import Pages
@@ -65,10 +64,9 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, options: dict, start, to
 def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, on_progress=None) -> None:
     fonts = Fonts.extract(pdf)
     options.update(raw_exceptions=True, ignore_page_error=False)
-    with TemporaryDirectory(dir=output.parent) as scratch:
-        directory = Path(scratch)
+    with staged_file(output) as staged:
         document = Document()
-        _spool_images(document, directory)
+        _spool_images(document, staged.parent)
         total = len(indexes)
         for start in range(0, total, batch_size):
             batch = indexes[start:start + batch_size]
@@ -76,4 +74,4 @@ def convert_batches(pdf, output: Path, batch_size: int, options: dict, indexes, 
             # Layout objects have cyclic parent links holding large bitmaps.
             gc.collect()
 
-        save_staged_docx(document, output, directory)
+        document.save(str(staged))

@@ -33,6 +33,10 @@ with Converter("report.pdf") as converter:
     converter.convert("report.docx", raw_exceptions=True)
 ```
 
+By default, a page error stops conversion before replacing the destination file.
+For partial results, use `converter.convert("report.docx", ignore_page_error=True)`
+without `raw_exceptions=True`. Use a fresh or truncated buffer for stream output.
+
 To select specific pages, pass zero-based indexes such as `pages=[0, 2]`.
 Ranges use an exclusive end, so `start=1, end=3` selects pages two and three.
 An empty selection such as `pages=[]` or `end=0` raises `ConversionException`

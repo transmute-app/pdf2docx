@@ -1,6 +1,8 @@
 '''docx operation methods based on ``python-docx``.'''
 
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from docx.shared import Pt
 try:
@@ -20,13 +22,19 @@ from .share import rgb_value
 from lxml import etree
 
 
-def save_staged_docx(document, output: Path, directory: Path):
-    """Replace a filesystem destination only after saving and preserving its mode."""
-    staged = directory / "result.docx"
-    document.save(str(staged))
-    if output.is_file():
-        staged.chmod(output.stat().st_mode & 0o777)
-    staged.replace(output)
+@contextmanager
+def staged_file(output: Path):
+    """Replace the destination only after its contents are complete."""
+    if output.is_dir():
+        raise IsADirectoryError(str(output))
+    if output.exists() and not output.is_file():
+        raise ValueError("Output must be a regular file")
+    with TemporaryDirectory(dir=output.parent) as scratch:
+        staged = Path(scratch) / f"result{output.suffix}"
+        yield staged
+        if output.is_file():
+            staged.chmod(output.stat().st_mode & 0o777)
+        staged.replace(output)
 
 
 # ---------------------------------------------------------
