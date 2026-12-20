@@ -17,7 +17,7 @@ from ..image.Charts import extract_charts
 from ..image.Equations import extract_equations
 from ..image.Gradients import extract_gradients
 from ..shape.Paths import Paths, displayed_drawings
-from ..common.constants import xml_text
+from ..common.constants import valid_link_uri
 from ..common.share import (RectType, debug_plot, rgb_value)
 
 
@@ -257,7 +257,7 @@ class RawPageFitz(RawPage):
                 destination = {"target_page": target}
             elif link["kind"] == fitz.LINK_URI:
                 uri = link.get("uri")
-                if not uri or xml_text(uri) != uri:
+                if not valid_link_uri(uri):
                     # Never rewrite a malformed destination. Keep its visible text.
                     continue
                 destination = {"uri": uri}

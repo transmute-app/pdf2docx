@@ -52,7 +52,7 @@ from ..common import constants
 
 class Shape(Element):
     ''' Shape object.'''
-    def __init__(self, raw:dict=None):        
+    def __init__(self, raw: dict | None = None):
         raw = raw or {}
         self.color = rgb24(raw.get('color', 0))
         
@@ -140,7 +140,7 @@ class Stroke(Shape):
     ''' Horizontal or vertical stroke of a path. 
         The semantic meaning may be table border, or text style line like underline and strike-through.
     '''
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         raw = raw or {}
         # NOTE: real page CS
         self._start = fitz.Point(raw.get('start', (0.0, 0.0)))
@@ -340,8 +340,9 @@ class Hyperlink(Shape):
     highlight), hyperlink is also abstracted to be a ``Shape``.
     '''
 
-    def __init__(self, raw:dict=None):
+    def __init__(self, raw: dict | None = None):
         '''Initialize from raw dict. Note the type must be determined in advance.'''
+        raw = raw or {}
         super().__init__(raw)
 
         self.uri = raw.get('uri', '')
@@ -365,6 +366,6 @@ class Hyperlink(Shape):
         '''Default semantic type for a Hyperlink: always hyperlink.'''
         return RectType.HYPERLINK.value
 
-    def parse_semantic_type(self, blocks:list=None):
+    def parse_semantic_type(self, blocks: list | None = None):
         '''Semantic type of Hyperlink shape is determined, i.e. ``RectType.HYPERLINK``.'''
         self._potential_type = self.default_type

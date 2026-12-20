@@ -44,6 +44,11 @@ def xml_text(text: str) -> str:
     return _INVALID_XML.sub("", text)
 
 
+def valid_link_uri(uri: object) -> bool:
+    """Never silently rewrite a link target to make it fit in XML."""
+    return isinstance(uri, str) and bool(uri.strip()) and not _INVALID_XML.search(uri)
+
+
 # -------------------------------------
 # font parameters
 # -------------------------------------
