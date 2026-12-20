@@ -19,6 +19,7 @@ from .errors import page_operation
 from .page.Page import Page
 from .page.Pages import Pages
 from .page.outline import outline_by_page
+from .table.word import render_page
 
 
 class _DiskImage(Part):
@@ -65,7 +66,7 @@ def _append_batch(pdf, document, indexes, fonts: Fonts, outline, options: dict, 
     pages.parse(pdf, fonts=fonts, outline=outline, finalize=True, **options)
     for completed, page in enumerate(pages, start + 1):
         with page_operation(page, "rendering", options):
-            page.make_docx(document)
+            render_page(page, document, options)
         if on_progress is not None:
             on_progress(completed, total)
 

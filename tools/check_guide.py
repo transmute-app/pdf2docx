@@ -71,6 +71,10 @@ def verify(folder, sources, code):
         doc = Document(path)
         if not doc.sections:
             raise ValueError(f"No sections in {path.name}")
+        if path.name == "readings.docx":
+            table, = doc.tables
+            if len(table.rows) != 6 or table.cell(5, 0).text != "August":
+                raise ValueError("The continued table should be editable as one grid")
         if path.name == "outlined.docx":
             titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
             if titles != ["Energy production"]:
