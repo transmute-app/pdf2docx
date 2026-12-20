@@ -49,7 +49,7 @@ class ImagesExtractor:
         """
         self._page = page
         self._image_settings = image_settings or ImageSettings()
-        self._display_lists = None
+        self._display_lists: dict[bool, fitz.DisplayList] | None = None
 
     @contextmanager
     def reuse_clips(self):
@@ -251,7 +251,7 @@ class ImagesExtractor:
             infos = self._page.get_image_info(hashes=False, xrefs=False)
             if len(names) != len(infos):
                 return None
-            occurrences = {item[0]: [] for item in items}
+            occurrences: dict[int, list[tuple[fitz.Rect, fitz.Matrix]]] = {item[0]: [] for item in items}
             for name, info in zip(names, infos):
                 item = resources.get(name)
                 if not item or item[2:4] != (info["width"], info["height"]):
@@ -273,7 +273,7 @@ class ImagesExtractor:
                 order = form_paints(self._page, items, len(infos))
             if order is None or len(order) != len(infos):
                 return None
-            positions = {xref: [] for xref in resources}
+            positions: dict[int, list[tuple[fitz.Rect, fitz.Matrix]]] = {xref: [] for xref in resources}
             for xref, info in zip(order, infos):
                 if not xref or resources[xref][2:4] != (info["width"], info["height"]):
                     return None
@@ -362,7 +362,10 @@ class ImagesExtractor:
         # alive while reducing the borrowed buffer to a single value.
         import numpy as np
 
-        return bool(np.frombuffer(mask.samples_mv, dtype=np.uint8).min(initial=255) == 255)
+        samples = np.frombuffer(mask.samples_mv, dtype=np.uint8)
+        if not samples.size or samples.size != mask.width * mask.height:
+            return False
+        return bool(np.min(samples) == 255)
 
     def _unlisted_blocks(self, placements):
         """Recover inline images and widget appearances missing from get_images.
@@ -547,10 +550,9 @@ class ImagesExtractor:
 
         # clip page and convert to opencv image
         pixmap = self.clip_page_to_pixmap(rm_image=True, zoom=1.0)
-        src = self._pixmap_to_cv_image(pixmap)
-
-        # gray and binary
-        gray = cv.cvtColor(src, cv.COLOR_BGR2GRAY)
+        if not pixmap.width or not pixmap.height:
+            return []
+        gray = self._pixmap_to_cv_image(pixmap, grayscale=True)
         _, binary = cv.threshold(gray, 253, 255, cv.THRESH_BINARY_INV)
 
         # external bbox: split images with recursive xy cut
@@ -569,6 +571,7 @@ class ImagesExtractor:
         # plot detected images for debug
         debug = False
         if debug:
+            src = self._pixmap_to_cv_image(pixmap)
             # plot projection profile for each sub-image
             for i, (x0, y0, x1, y1) in enumerate(external_bboxes):
                 arr = xy_project_profile(src[y0:y1, x0:x1, :], binary[y0:y1, x0:x1])
@@ -699,14 +702,23 @@ class ImagesExtractor:
         return pix
 
     @staticmethod
-    def _pixmap_to_cv_image(pixmap: fitz.Pixmap):
-        """Convert fitz Pixmap to opencv image.
-
-        Args:
-            pixmap (fitz.Pixmap): PyMuPDF Pixmap.
-        """
+    def _pixmap_to_cv_image(pixmap: fitz.Pixmap, *, grayscale=False):
+        """Convert a live RGB page raster to an independent OpenCV array."""
         import cv2 as cv
         import numpy as np
 
-        img_byte = pixmap.tobytes()
-        return cv.imdecode(np.frombuffer(img_byte, np.uint8), cv.IMREAD_COLOR)
+        if pixmap.n == 3 and not pixmap.alpha:
+            # Page clips use RGB. Read the borrowed pixels while the pixmap
+            # is alive, skipping PNG compression, decoding and a BGR copy.
+            rgb = np.ndarray(
+                (pixmap.height, pixmap.width, 3), dtype=np.uint8,
+                buffer=pixmap.samples_mv, strides=(pixmap.stride, 3, 1),
+            )
+            return cv.cvtColor(rgb, cv.COLOR_RGB2GRAY if grayscale else cv.COLOR_RGB2BGR)
+
+        # Preserve MuPDF's color and alpha handling for other pixmaps.
+        data = np.frombuffer(pixmap.tobytes(), np.uint8)
+        bgr = cv.imdecode(data, cv.IMREAD_COLOR)
+        if bgr is None:
+            raise ValueError("Could not decode page image for contour detection")
+        return cv.cvtColor(bgr, cv.COLOR_BGR2GRAY) if grayscale else bgr

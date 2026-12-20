@@ -75,7 +75,7 @@ def extract_charts(page, drawings, blocks, images, links, settings):
     if not panels:
         return drawings, blocks, []
 
-    pictures = []
+    pictures: list[dict] = []
     for bounds in sorted(backgrounds, key=lambda r: -r.get_area()):
         if not any(bounds.contains(panel) for panel in panels):
             continue

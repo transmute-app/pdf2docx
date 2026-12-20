@@ -102,7 +102,7 @@ def extract_equations(page, drawings, blocks, images, links, settings):
     # unrelated blocks. Group nearby fragments before interpreting a rule.
     graph = rectangle_connections([line["bbox"] for line, _ in candidates], 0.9 * size, 0.45 * size)
     used = set()
-    pictures = []
+    pictures: list[dict] = []
     for group in graph_bfs(graph):
         parts = [candidates[i] for i in sorted(group)]
         marked = any(_math(line, text) for line, text in parts)
