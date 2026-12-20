@@ -14,19 +14,23 @@ from pdf2docx import Converter
 from pdf2docx.image.Charts import _chart_panels
 
 
+def draw_bars(page, vertical=False, equal=False):
+    for i in range(17):
+        offset = 49 + 9 * i
+        length = 50 if equal else 50 + 6 * i
+        if vertical:
+            box = (offset, 215 - length, offset + 7, 215)
+        else:
+            box = (44, offset, 44 + length, offset + 7)
+        page.draw_rect(box, fill=(0.1, 0.4, 0.8), color=None)
+        page.insert_text((48, offset + 6), f"Row {i}", fontsize=6)
+
+
 def report(*, vertical=False, equal=False, linked=False, crossing=False, large=False):
     with fitz.open() as pdf:
         page = pdf.new_page(width=280, height=300)
         page.draw_rect((35, 40, 230, 230), fill=(1, 1, 1), color=None)
-        for i in range(17):
-            offset = 49 + 9 * i
-            length = 50 if equal else 50 + 6 * i
-            if vertical:
-                box = (offset, 215 - length, offset + 7, 215)
-            else:
-                box = (44, offset, 44 + length, offset + 7)
-            page.draw_rect(box, fill=(0.1, 0.4, 0.8), color=None)
-            page.insert_text((48, offset + 6), f"Row {i}", fontsize=6)
+        draw_bars(page, vertical, equal)
         if linked:
             page.insert_link({
                 "kind": fitz.LINK_URI, "uri": "https://example.org", "from": fitz.Rect(40, 44, 80, 57)
@@ -99,3 +103,50 @@ def test_skip_chart_without_discarding_labels():
     assert "Figure 1. Rainfall" in text
     assert all(f"Row {i}" in text for i in range(17))
     assert not body.xpath(".//w:drawing")
+
+
+@pytest.mark.parametrize("inner", [True, False])
+@pytest.mark.parametrize("ignore_images", [True, False])
+def test_dashboard_keeps_table_and_caption_editable(inner, ignore_images):
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=500, height=600)
+        page.draw_rect((10, 10, 450, 500), color=None, fill=(1, 1, 1))
+        if inner:
+            page.draw_rect((35, 40, 230, 230), color=None, fill=(1, 1, 1))
+        draw_bars(page)
+        page.insert_text((35, 255), "Quarterly report", fontsize=9)
+        for x in (40, 140, 240):
+            page.draw_line((x, 280), (x, 340))
+        for y in (280, 310, 340):
+            page.draw_line((40, y), (240, y))
+        rows = [["City", "Total"], ["Austin", "483"]]
+        for i, row in enumerate(rows):
+            for j, word in enumerate(row):
+                page.insert_text((50 + 100 * j, 299 + 30 * i), word, fontsize=9)
+        data = pdf.tobytes()
+
+    out = BytesIO()
+    with Converter(stream=data) as cv:
+        assert cv.extract_tables(ignore_images=ignore_images) == [rows]
+        cv.convert(out, ignore_images=ignore_images)
+    doc = Document(out)
+    assert "Quarterly report" in [p.text for p in doc.paragraphs]
+    [table] = doc.tables
+    assert [[cell.text.strip() for cell in row.cells] for row in table.rows] == rows
+    descriptions = doc.element.body.xpath(".//wp:docPr/@descr")
+    if inner and not ignore_images:
+        [description] = descriptions
+        assert "Row 16" in description and "Austin" not in description
+    else:
+        assert not descriptions
+
+
+@pytest.mark.parametrize("end", [225, 245])
+def test_chart_must_not_consume_unrelated_or_crossing_rule(end):
+    with fitz.open(stream=report(), filetype="pdf") as pdf:
+        pdf[0].draw_line((215, 50), (end, 50))
+        data = pdf.tobytes()
+    out = BytesIO()
+    with Converter(stream=data) as cv:
+        cv.convert(out)
+    assert not Document(out).element.body.xpath(".//wp:docPr/@descr")
