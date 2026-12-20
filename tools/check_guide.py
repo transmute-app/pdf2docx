@@ -21,7 +21,7 @@ SITE = ROOT / "build" / "site"
 
 def samples():
     """Use the guide's real downloads plus fixtures for page ranges and OCR."""
-    data = {name: (SITE / name).read_bytes() for name in ("report.pdf", "arrays.pdf", "readings.pdf")}
+    data = {name: (SITE / name).read_bytes() for name in ("report.pdf", "arrays.pdf", "readings.pdf", "months.pdf")}
     with fitz.open() as pdf:
         for i in range(22):
             pdf.new_page().insert_text((55, 55), f"Page {i + 1}")
@@ -75,6 +75,14 @@ def verify(folder, sources, code):
             table, = doc.tables
             if len(table.rows) != 6 or table.cell(5, 0).text != "August":
                 raise ValueError("The continued table should be editable as one grid")
+        if path.name in ("months.docx", "body.docx"):
+            text = " ".join(doc.element.body.xpath(".//w:t/text()"))
+            if "FIELD REPORT" in text or "Page 1 of 3" in text or "June" not in text:
+                raise ValueError("Unexpected text in the body of the monthly report")
+            footers = [s.footer.paragraphs[0].text for s in doc.sections]
+            wanted = [f"Page {i} of 3" for i in range(1, 4)] if path.name == "months.docx" else [""] * 3
+            if footers != wanted:
+                raise ValueError("Unexpected monthly report page numbers")
         if path.name == "outlined.docx":
             titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
             if titles != ["Energy production"]:

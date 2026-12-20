@@ -114,8 +114,10 @@ before saving. Wait for the method to return before opening the DOCX.
 Raising from the callback stops conversion.
 
 Use `heading_styles="outline"` to apply Word heading styles to matching
-PDF bookmarks. The printed title stays editable. See the
-[page selection and heading examples](https://pdf2docx.transmute.sh/reference/#selection).
+PDF bookmarks. The printed title stays editable. Pass
+`headers_footers="word"` to place repeated page labels in Word headers and
+footers, or `"remove"` to omit them. Both options default to `"off"`.
+See the [page selection, heading and margin examples](https://pdf2docx.transmute.sh/reference/#selection).
 
 ### Image quality on the development branch
 

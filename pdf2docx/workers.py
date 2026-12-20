@@ -11,6 +11,7 @@ from traceback import format_exc
 from .errors import ConversionException, checkpoint, wait_timeout
 from .page.Page import Page
 from .page.layout import restore_layout
+from .page.running import find_running_text
 
 
 def _chunks(indexes, requested):
@@ -27,13 +28,13 @@ def _chunks(indexes, requested):
         start = stop
 
 
-def _parse_segment(source, password, indexes, settings, destination):
+def _parse_segment(source, password, indexes, settings, running, destination):
     from .converter import Converter
 
     with Converter(source, password) as converter:
         converter._authenticate()
         converter.pages.reset([Page(id=i, skip_parsing=False) for i in indexes])
-        converter.pages.parse(converter.fitz_doc, finalize=True, **settings)
+        converter.pages.parse(converter.fitz_doc, running=running, finalize=True, **settings)
         data = converter.store()
         data["page_cnt"] = len(converter.fitz_doc)
         with destination.open("w", encoding="utf-8") as stream:
@@ -119,11 +120,13 @@ def parse_in_workers(converter, indexes, settings):
             # avoiding a separate pickle of the PDF for each worker.
             source = scratch / "input.pdf"
             source.write_bytes(converter.fitz_doc.stream)
+        running = find_running_text(converter.fitz_doc, indexes, settings)
         jobs, paths = [], []
         for i, segment in enumerate(_chunks(indexes, settings["cpu_count"])):
             path = scratch / f"pages-{i}.json"
             paths.append(path)
-            jobs.append((_parse_segment, (source, converter.password, segment, settings, path)))
+            labels = {idx: running[idx] for idx in segment if idx in running}
+            jobs.append((_parse_segment, (source, converter.password, segment, settings, labels, path)))
         _run_workers(jobs)
 
         def results():

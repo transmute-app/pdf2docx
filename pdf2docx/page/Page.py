@@ -47,6 +47,7 @@ from ..common.docx import (add_margin_label, add_section, current_section, recor
                            set_columns)
 from ..text.Line import Line
 from .BasePage import BasePage
+from .running_docx import write_running_text
 from ..layout.Sections import Sections
 from ..image.ImageBlock import ImageBlock
 
@@ -96,6 +97,8 @@ class Page(BasePage):
         # floating images are separate node under page
         self.float_images = float_images or BaseCollection()
         self.margin_labels = []
+        self.running = {}
+        self.running_rules = {}
 
         self._finalized = False
 
@@ -116,6 +119,11 @@ class Page(BasePage):
             'footer'  : self.footer,
             'floats'  : self.float_images.store()
         }
+        if self.running_rules:
+            res["running_rules"] = {key: value.copy() for key, value in self.running_rules.items()}
+        if self.running:
+            res["running"] = {role: [line.store() for line in row]
+                              for role, row in self.running.items()}
         if self.margin_labels:
             res["margin_labels"] = [line.store() for line in self.margin_labels]
         return res
@@ -138,6 +146,11 @@ class Page(BasePage):
 
         # float images
         self._restore_float_images(data.get('floats', []))
+        self.running_rules = {key: value.copy()
+                              for key, value in data.get("running_rules", {}).items()}
+        self.running = {role: [Line(line) for line in row]
+                        for role, row in data.get("running", {}).items()
+                        if role in ("header", "footer")}
         self.margin_labels = [Line(line) for line in data.get("margin_labels", [])]
 
         # Suppose layout is finalized when restored; otherwise, set False explicitly
@@ -152,9 +165,10 @@ class Page(BasePage):
         '''Parse page layout.'''
         self.sections.parse(**settings)
         if settings.get("_compact"):
-            for line in self.margin_labels:
-                for span in line.spans:
-                    span.compact()
+            for row in (self.margin_labels, *self.running.values()):
+                for line in row:
+                    for span in line.spans:
+                        span.compact()
         self._finalized = True
         return self.sections # for debug plot
 
@@ -210,6 +224,9 @@ class Page(BasePage):
         section.right_margin = Pt(right)
         section.top_margin = Pt(top)
         section.bottom_margin = Pt(bottom)
+
+        if self.running or getattr(doc.part, "_pdf2docx_running", None):
+            write_running_text(self, doc, section)
 
         for line in self.margin_labels:
             add_margin_label(doc, line, self.height)

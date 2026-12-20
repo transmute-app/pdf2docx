@@ -20,6 +20,17 @@ def _page(raw, index):
     for key in ("sections", "floats", "margin_labels"):
         if not isinstance(raw.get(key, []), list):
             raise ValueError(f"Invalid {key} on layout page {index}")
+    running = raw.get("running", {})
+    rules = raw.get("running_rules", {})
+    if (not isinstance(running, dict) or not isinstance(rules, dict)
+            or not rules.keys() <= running.keys() <= {"header", "footer"}
+            or any(not isinstance(row, list) or not 1 <= len(row) <= 3 for row in running.values())):
+        raise ValueError(f"Invalid running text on layout page {index}")
+    for rule in rules.values():
+        if (not isinstance(rule, dict) or not isinstance(rule.get("above"), bool)
+                or type(rule.get("color")) is not int or not 0 <= rule["color"] <= 0xFFFFFF
+                or not all(_dimension(rule.get(k)) for k in ("width", "gap", "left", "right"))):
+            raise ValueError(f"Invalid running text separator on layout page {index}")
     try:
         return Page().restore(raw)
     except (AttributeError, KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
