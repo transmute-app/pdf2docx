@@ -51,6 +51,20 @@ class TextDirection(Enum):
     TOP_BOTTOM = 3
 
 
+def snap_direction(direction: tuple[float, float]) -> tuple[float, float]:
+    """Ignore up to two points of baseline drift per thousand points.
+
+    A nearly axis-aligned unit vector can otherwise make all the text in a
+    rotated label disappear. Preserve the sign for subsequent page rotation.
+    """
+    x, y = direction
+    if abs(y) <= 0.002 and abs(abs(x) - 1) <= 1e-5:
+        return (1.0 if x > 0 else -1.0, 0.0)
+    if abs(x) <= 0.002 and abs(abs(y) - 1) <= 1e-5:
+        return (0.0, 1.0 if y > 0 else -1.0)
+    return direction
+
+
 class TextAlignment(Enum):
     '''Text alignment.
 

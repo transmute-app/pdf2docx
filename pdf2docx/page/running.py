@@ -7,6 +7,7 @@ import re
 
 import pymupdf as fitz
 
+from ..common.share import snap_direction
 from ..errors import checkpoint
 from ..shape.Shape import Stroke
 from ..text.Line import Line
@@ -65,7 +66,7 @@ def _candidates(page, hidden):
         return
     raw = page.get_text("dict", flags=fitz.TEXT_MEDIABOX_CLIP | fitz.TEXT_CID_FOR_UNKNOWN_UNICODE)
     lines = [line for block in raw["blocks"] for line in block["lines"]
-             if line["dir"] == (1, 0) and not line["wmode"]]
+             if snap_direction(line["dir"]) == (1, 0) and not line["wmode"]]
     if len(lines) < 2:
         return
     for role in ("header", "footer"):
