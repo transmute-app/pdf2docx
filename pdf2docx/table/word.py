@@ -1,9 +1,44 @@
-"""Join successive ruled table fragments in the rendered Word document."""
+"""Render pages with optional table filtering and continuation across pages."""
+
+from copy import copy
 
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from ..common.docx import resolve_page_links
+from ..errors import ConversionException
+from ..layout.Column import Column
+from ..layout.Section import Section
+from ..page.Page import Page
 from .continuation import table_edge
+
+
+def _tables_page(page, include_stream):
+    """Lay out a flat reading-order copy without changing the parsed source."""
+    view = Page(id=page.id, width=page.width, height=page.height, margin=page.margin)
+    target = Column().update_bbox(view.working_bbox)
+    for section in page.sections:
+        for column in section:
+            blocks = column.blocks
+            tables = blocks.table_blocks if include_stream else blocks.lattice_table_blocks
+            for table in tables:
+                # Reuse the native rows, merged cells, nested content and images.
+                # Only the outer positioning of each table needs to change.
+                placed = copy(table)
+                placed.left_space = 0
+                placed.before_space = 6 if target.blocks else 0
+                target.blocks.append(placed)
+    if not target.blocks:
+        return None
+    view.sections.append(Section(columns=[target]))
+    return view
+
+
+def finish_document(document, options):
+    """Reject an empty tables-only export before replacing the destination."""
+    if options["tables_only"] and not document.tables:
+        raise ConversionException("No matching tables on the selected pages.")
+    resolve_page_links(document, page_bookmarks=options["page_bookmarks"])
 
 
 def _adjacent_table(separator, remove, *, before):
@@ -51,7 +86,12 @@ def _merge(document, page_id, repeat):
 
 def render_page(page, document, options):
     """Preserve normal page rendering, then optionally connect boundary rows."""
-    page.make_docx(document)
+    output = _tables_page(page, options["extract_stream_table"]) if options["tables_only"] else page
+    if output is None:
+        return
+    output.make_docx(document)
+    # Match continuations against the original page. Removing a caption or
+    # paragraph must not make two independent grids appear adjacent.
     if not options["join_tables"]:
         return
     part = document.part

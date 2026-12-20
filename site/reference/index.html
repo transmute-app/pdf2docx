@@ -161,6 +161,18 @@ with Converter("report.pdf") as pdf:
         for row in table:
             print(row)</code></pre>
       <div class="snippet"><code>pdf2docx table report.pdf</code></div>
+      <h3 id="tables-only">Save just the tables in Word</h3>
+      <p>Compare the <a href="../report.pdf" download>sample report</a> with its <a href="../tables.docx" download>tables-only Word file</a>. The editable grid keeps its borders, header styling and cell contents. The title, chart and surrounding text are omitted.</p>
+      <pre><code>from pdf2docx import Converter
+
+with Converter("report.pdf") as pdf:
+    pdf.convert(
+        "tables.docx",
+        tables_only=True,
+    )</code></pre>
+      <div class="snippet"><code>pdf2docx convert report.pdf tables.docx --tables_only</code></div>
+      <p>Tables appear in reading order. Pages with no matching table are left out. If the whole selection has no tables, conversion raises <code>ConversionException</code> and leaves the destination untouched. Progress still counts every selected PDF page.</p>
+      <p>By default this includes ruled tables. Set <code>extract_stream_table=True</code> to include tables inferred from spacing. Nested tables stay in their cells. You can also use <code>join_tables=True</code> for continued grids. The converter still analyzes the page to find its tables.</p>
       <h3>Find a table on the page</h3>
       <p>Pass <code>include_metadata=True</code> for a dictionary per table. The <code>rows</code> field contains the same cells. The <code>page_index</code> is zero-based and <code>bbox</code> gives the left, top, right and bottom edges in points from the displayed page’s upper-left corner.</p>
       <pre><code>from pdf2docx import Converter

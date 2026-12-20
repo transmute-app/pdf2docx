@@ -342,3 +342,18 @@ def test_joined_tables_can_retain_all_source_page_markers(tmp_path, batched):
     table, = doc.tables
     assert table.cell(3, 0)._tc.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage2"]
     assert table.cell(5, 0)._tc.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage3"]
+
+
+@pytest.mark.parametrize("caption,expected", [(None, 1), ("Another table", 2)])
+def test_tables_only_keeps_original_join_boundaries(caption, expected, tmp_path):
+    from docx import Document
+
+    target = tmp_path / "tables.docx"
+    with Converter(stream=split_report(caption=caption, repeated=True)) as cv:
+        cv.convert_batched(target, batch_size=1, tables_only=True, join_tables=True, page_bookmarks=True)
+    doc = Document(target)
+    assert len(doc.tables) == expected
+    assert not any(p.text.strip() for p in doc.paragraphs)
+    assert doc.element.body.xpath(".//w:bookmarkStart/@w:name") == ["PdfPage1", "PdfPage2"]
+    if expected == 1:
+        assert [[c.text for c in row.cells] for row in doc.tables[0].rows] == ALL_ROWS
