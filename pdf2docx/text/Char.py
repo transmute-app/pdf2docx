@@ -14,7 +14,7 @@ Data structure refer to this `link <https://pymupdf.readthedocs.io/en/latest/tex
 
 from ..common.constants import xml_text
 from ..common.Element import Element
-from ..shape.Shape import Shape
+from ..shape.Shape import Hyperlink, Shape
 
 
 class Char(Element):
@@ -48,6 +48,11 @@ class Char(Element):
         # intersection?
         s = self.bbox & rect.bbox
         if s.is_empty: return False
+        # A link is a text area. Its padding can touch neighboring lines,
+        # which should not inherit its destination. Underlines and strikeouts
+        # are thin strokes and need only cover the advance of the glyph.
+        if isinstance(rect, Hyperlink):
+            return s.width > 0.5 * self.bbox.width and s.height > 0.5 * self.bbox.height
         if horizontal: return s.width > 0.5*self.bbox.width
         return s.height > 0.5*self.bbox.height
 
