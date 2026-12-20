@@ -168,7 +168,7 @@ class RawPage(BasePage, ABC):
         # Picture-only pages still have content anchored to the page. Keep
         # their origin even after discarding the empty inline placeholders.
         if not self.blocks and not self.blocks.floating_image_blocks and not shapes:
-            return (constants.ITP,) * 4
+            return self._blank_margin()
 
         x0, y0, x1, y1 = self.bbox
         u0, v0, u1, v1 = self.blocks.bbox | shapes.bbox

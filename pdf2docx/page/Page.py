@@ -45,6 +45,7 @@ from docx.shared import Pt
 from ..api_types import TableRows
 from ..table.extract import ExtractedTable, describe_table, selected_tables
 from docx.enum.section import WD_SECTION
+from ..common import constants
 from ..common.Collection import BaseCollection
 from ..common.share import debug_plot
 from ..common.docx import (add_margin_label, add_section, current_section, record_page_start, set_line_numbering,
@@ -160,6 +161,13 @@ class Page(BasePage):
                         if role in ("header", "footer")}
         self.line_number_start = data.get("line_number_start")
         self.margin_labels = [Line(line) for line in data.get("margin_labels", [])]
+
+        # Older snapshots used one-inch margins even when they overlapped
+        # on blank labels. Keep custom margins and positioned content intact.
+        if (min(self.width, self.height) <= 2 * constants.ITP
+                and tuple(self.margin) == (constants.ITP,) * 4
+                and not (self.sections or self.float_images or self.margin_labels or self.running)):
+            self.margin = self._blank_margin()
 
         # Suppose layout is finalized when restored; otherwise, set False explicitly
         # out of this method.
