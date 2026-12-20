@@ -88,15 +88,14 @@ class Image(Element):
         return res
 
 
-    def plot(self, page, color:tuple):
-        '''Plot image bbox with diagonal lines (for debug purpose).
-        
-        Args: 
-            page (fitz.Page): Plotting page.
-        '''
-        page.draw_line(self.bbox.tl, self.bbox.br, color=color, width=0.5)
-        page.draw_line(self.bbox.bl, self.bbox.tr, color=color, width=0.5)
-        super().plot(page, stroke=color)
+    def plot(self, page, stroke: tuple = (1, 0, 0), width: float = 0.5,
+             fill: tuple | None = None, dashes: str | None = None, *, color: tuple | None = None):
+        """Draw the image bounds and diagonals. Accept the original color keyword."""
+        if color is not None:
+            stroke = color
+        page.draw_line(self.bbox.tl, self.bbox.br, color=stroke, width=width, dashes=dashes)
+        page.draw_line(self.bbox.bl, self.bbox.tr, color=stroke, width=width, dashes=dashes)
+        super().plot(page, stroke, width, fill, dashes)
 
 
     def make_docx(self, paragraph):

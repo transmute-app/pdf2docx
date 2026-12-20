@@ -131,9 +131,14 @@ class Shape(Element):
         return self.default_type
 
 
-    def plot(self, page, color):
-        '''Plot rectangle shapes with ``PyMuPDF``.'''
-        page.draw_rect(self.bbox, color=color, fill=color, width=0, overlay=True)
+    def plot(self, page, stroke: tuple = (0, 0, 0), width: float = 0,
+             fill: tuple | None = None, dashes: str | None = None, *, color: tuple | None = None):
+        """Draw shapes over the page, filled with the chosen color by default."""
+        if color is not None:
+            stroke = color
+        if fill is None and width == 0:
+            fill = stroke
+        page.draw_rect(self.bbox, color=stroke, fill=fill, width=width, dashes=dashes, overlay=True)
 
 
 class Stroke(Shape):

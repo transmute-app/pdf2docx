@@ -148,15 +148,10 @@ class TextBlock(Block):
             self.lines.append(line_or_lines)
 
 
-    def plot(self, page):
-        '''Plot block/line/span area for debug purpose.
-        
-        Args:
-            page (fitz.Page): pdf page.
-        '''
-        # block border in blue
-        blue = rgb_component_from_name('blue')   
-        super().plot(page, stroke=blue, dashes='[3.0 3.0] 0')
+    def plot(self, page, stroke: tuple = (0, 0, 1), width: float = 0.5,
+             fill: tuple | None = None, dashes: str | None = "[3.0 3.0] 0"):
+        """Draw the block outline, then the individual lines and spans."""
+        super().plot(page, stroke, width, fill, dashes)
 
         # lines and spans
         for line in self.lines:

@@ -52,15 +52,6 @@ class ImageBlock(Image, Block):
         )
         return res
 
-    
-    def plot(self, page):
-        '''Plot image bbox with diagonal lines (for debug purpose).
-        
-        Args: 
-            page (fitz.Page): pdf page to plot.
-        '''
-        super().plot(page, color=(1,0,0))
-
 
     def make_docx(self, p):
         '''Create floating image behind text. 
