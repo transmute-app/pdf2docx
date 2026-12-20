@@ -13,7 +13,7 @@ from pdf2docx.common.Collection import Collection
 from pdf2docx.text.Line import Line
 
 
-def sales(rotation):
+def sales(rotation, drift=0):
     with fitz.open() as pdf:
         page = pdf.new_page(width=300, height=320)
         for x in (20, 120, 220):
@@ -21,15 +21,17 @@ def sales(rotation):
         for y in (30, 165, 215):
             page.draw_line((20, y), (220, y))
         for x, label in ((45, "North"), (145, "South")):
-            page.insert_text((x, 44 if rotation == 270 else 145), label, rotate=rotation)
+            origin = fitz.Point(x, 44 if rotation == 270 else 145)
+            page.insert_text(origin, label, rotate=rotation, morph=(origin, fitz.Matrix(drift)))
             page.insert_text((x, 194), label + " sales")
         return pdf.tobytes()
 
 
 @pytest.mark.parametrize("rotation, direction", [(270, "tbRl"), (90, "btLr")])
 @pytest.mark.parametrize("mode", ["regular", "restored", "batched"])
-def test_vertical_header_cells_are_editable(tmp_path, rotation, direction, mode):
-    data = sales(rotation)
+@pytest.mark.parametrize("drift", [0, -0.042])
+def test_vertical_header_cells_are_editable(tmp_path, rotation, direction, mode, drift):
+    data = sales(rotation, drift)
     out = tmp_path / "headings.docx"
     with Converter(stream=data) as converter:
         if mode == "regular":

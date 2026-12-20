@@ -19,7 +19,7 @@ from ..image.Equations import extract_equations
 from ..image.Gradients import extract_gradients
 from ..shape.Paths import Paths, displayed_drawings
 from ..common.constants import valid_link_uri
-from ..common.share import RectType, debug_plot, rect_coords, rgb_value
+from ..common.share import RectType, debug_plot, rect_coords, rgb_value, snap_direction
 
 
 def _condensed_spacing(span):
@@ -167,6 +167,8 @@ class RawPageFitz(RawPage):
                 if len(spans) != len(line["spans"]):
                     line["spans"] = spans
                     line["bbox"] = bounds(spans)
+                if "dir" in line:
+                    line["dir"] = snap_direction(line["dir"])
                 self._repair_type3_bounds(line)
                 if measure and line.get("dir") == (1, 0) and not line.get("wmode"):
                     for span in spans:
